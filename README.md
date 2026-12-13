@@ -8,13 +8,21 @@ Phase 1 desktop starter, local only. No hosted service or GitHub remote has been
 
 Desktop features: standalone application window, native PDF Open/Save dialogs, File/Edit/View/Help menus, Ctrl+O to open, and Ctrl+Shift+S to export. Packaged builds run offline without Node, npm, a browser, or a development server.
 
-Implemented: demo pattern, single-page PDF import, uniform percentage/target-width scaling, live Letter/A4 printable-area preview, orientation, margins, overlap, and vector PDF export with tile labels, alignment guides, assembly map, and a 50 mm calibration square. Preview and export use the same physical geometry.
+Implemented: multipage PDF import with thumbnail/range selection, separate-template or grid assembly modes, uniform percentage/target-width scaling, live Letter/A4 printable-area preview, orientation, margins, overlap, and vector PDF export with source-page tile labels, assembly maps, and one 50 mm calibration square per export. Preview and export use the same physical geometry.
 
-Not implemented: multipage assembly, size-layer selection/preservation, scans/photos, garment grading, embroidery, saved projects, or direct printer integration. Unsupported rotated/cropped PDFs are rejected rather than silently resized. Export has a 200-tile limit.
+Not implemented: size-layer selection/preservation, scans/photos, garment grading, embroidery, saved projects, or direct printer integration. Unsupported rotated/cropped selected pages are rejected rather than silently resized; unsupported unselected instruction pages do not block import. Export has a combined 200-tile limit.
 
 ## Open the Windows app
 
-Build output: `release/StitchScale-0.1.0-Windows-x64.exe`. Double-click the portable executable; no installer is required. This is an unsigned development build. Work stays in memory and is cleared when the app closes; save your exported PDF before exiting.
+Build output: `release/0.2.0/StitchScale-0.2.0-Windows-x64.exe`. Double-click the portable executable; no installer is required. This is an unsigned development build. Work stays in memory and is cleared when the app closes; save your exported PDF before exiting.
+
+## Choose only the templates
+
+1. Open a PDF. Multipage files show a thumbnail selector before import.
+2. Click **From here to end** on the first template page, check individual pages, or enter a range such as `8-12, 15` and click **Select range**. Page numbers refer to positions in the original PDF, including instructions.
+3. Choose **Separate templates** for independent pages. Use **One pattern joined in a grid** when the pages make up a larger pattern; set the source grid's columns, trim, and overlap. Grid pages follow PDF order, left to right then top to bottom, and must have matching sizes.
+4. Click **Use selected pages**, set your scale, and preview each template using the page selector above the workspace. All selected templates share the same scale.
+5. Save the printable PDF. It contains only selected artwork, plus assembly maps and one calibration page. Use **Choose pages / assembly** to revise the selection later.
 
 ## Develop
 
@@ -54,6 +62,8 @@ Print at **100% / Actual Size**. Print only the calibration page first and measu
 src/App.tsx          Workspace, import, and preview
 src/lib/layout.ts    Units, validation, and tile geometry
 src/lib/pattern.ts   Demo pattern and supported PDF import
+src/lib/pages.ts     Page-range parsing, selection, and vector grid assembly
+src/components/     Thumbnail page selector and assembly controls
 src/lib/export.ts    Printable vector PDF generation
 src/lib/*.test.ts    Geometry and PDF regression checks
 electron/           Desktop window, sandboxed preload, native file handling

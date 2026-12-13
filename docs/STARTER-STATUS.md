@@ -1,20 +1,21 @@
 # Starter status — 2026-12-13
 
-Converted the local repository to an Electron desktop application. Windows x64 portable executable: `release/StitchScale-0.1.0-Windows-x64.exe`. Desktop is now the selected implementation path.
+Desktop version 0.2.0 adds multipage PDFs and a template-page selector. Windows x64 portable executable: `release/0.2.0/StitchScale-0.2.0-Windows-x64.exe`. Versioned output preserves older builds that may still be running.
 
 ## Checks performed
 
-- 16 automated tests: physical conversions, exact tile boundaries, continuity across overlap, both orientations and paper sizes, invalid settings, excessive jobs, and exported PDF sheet dimensions/content bounding boxes.
+- 36 automated renderer/core tests: physical geometry, range parsing, selected-page copying, skipping unsupported instruction pages, grid composition with trim/overlap, mixed-size handling, blank pages, and exported content excluding instructions.
 - Lint and TypeScript/production build.
 - Two additional native-file validation tests.
-- A real Electron integration smoke test using production assets: isolated/sandboxed renderer, preload bridge, PDF import with its PDF.js worker, native IPC save, saved page geometry, cancellation, and invalid payload rejection. Native dialog choices are stubbed for this test.
-- Windows portable packaging completed; the unpacked packaged executable was launched and its workspace and native Open dialog were observed using Windows computer use. The dialog was left untouched for the user.
+- A real Electron integration smoke test using production assets: isolated/sandboxed renderer, PDF.js worker, native IPC, single/multipage import, thumbnail rendering, tail/range selection, template navigation, reselect/cancel behavior, separate/grid exports, and absence of instructions from saved output. Native dialog choices are stubbed for unattended execution.
+- Windows 0.2.0 portable packaging completed. The packaged archive was checked for its version, desktop entry, relative assets, and new selector. The previous 0.1.0 packaged app was launched and observed through Windows computer use; the update does not close or replace any running older app.
 - The desktop development launcher smoke test also passed, including Vite's development CSP and native IPC workflow. The production dependency audit reported zero known vulnerabilities.
 - Dependencies locked in package-lock.json. Packaging tools still report moderate transitive advisories; the high-severity tar dependency was patched. See DESKTOP.md.
 
 ## Pending
 
-- Broad import compatibility across real user files, including password handling and unsupported PDF errors. Initial single-page import is verified inside Electron.
+- Broad import compatibility across real user files, including password handling and unsupported PDF errors. Single/multipage import and selection are verified inside Electron with synthetic fixtures.
+- Real tiled patterns need their grid columns, source trim and source overlap checked visually against the PDF's assembly instructions. Automatic join detection, custom page reordering, and nonuniform trim are not implemented.
 - Manual native Save/overwrite interaction and representative end-to-end jobs. The automated integration test covers save/cancellation with dialog responses stubbed.
 - Physical printer calibration and assembled-page measurements.
 - Representative pattern samples, embroidery machine/formats/hoop, and resize examples.

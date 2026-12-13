@@ -3,11 +3,26 @@ import { makeLayout } from './lib/layout'
 import type { Layout, Paper } from './lib/layout'
 import { demoPattern } from './lib/pattern'
 import type { Pattern } from './lib/pattern'
-import { exportPattern } from './lib/export'
+import { exportPatterns } from './lib/export'
+import { DEFAULT_ASSEMBLY, formatPageRange } from './lib/pages'
+import type { Assembly } from './lib/pages'
+import type { PdfSource } from './lib/import'
+import { PageSelector } from './components/PageSelector'
 import './App.css'
 
 function App() {
-  const [pattern, setPattern] = useState<Pattern | null>(null)
+  const [patterns, setPatterns] = useState<Pattern[]>([])
+  const [activePattern, setActivePattern] = useState(0)
+  const pattern = patterns[activePattern] ?? null
+  const [source, setSource] = useState<PdfSource | null>(null)
+  const [selectedPages, setSelectedPages] = useState<number[]>([])
+  const [assembly, setAssembly] = useState<Assembly>(DEFAULT_ASSEMBLY)
+  const [selection, setSelection] = useState<{
+    source: PdfSource
+    pages: number[]
+    assembly: Assembly
+  } | null>(null)
+  const sources = useRef(new Set<PdfSource>())
   const [scale, setScale] = useState('100')
   const [paper, setPaper] = useState<Paper>('Letter')
   const [landscape, setLandscape] = useState(false)
@@ -21,46 +36,92 @@ function App() {
 
   useEffect(() => {
     let active = true
+    const openedSources = sources.current
     demoPattern()
       .then((p) => {
-        if (active) setPattern(p)
+        if (active) setPatterns([p])
       })
       .catch(() => {
         if (active) setError('Could not load the demo. Refresh to try again.')
       })
     return () => {
       active = false
+      for (const doc of openedSources) void doc.close()
+      openedSources.clear()
     }
   }, [])
 
-  let layout: Layout | null = null
+  let layouts: Layout[] = []
   let layoutError = ''
   if (pattern) {
     try {
-      layout = makeLayout(pattern.width, pattern.height, {
-        scale: Number(scale) / 100,
-        paper,
-        landscape,
-        margin: Number(margin),
-        overlap: Number(overlap),
-      })
+      layouts = patterns.map((item) =>
+        makeLayout(item.width, item.height, {
+          scale: Number(scale) / 100,
+          paper,
+          landscape,
+          margin: Number(margin),
+          overlap: Number(overlap),
+        }),
+      )
+      if (layouts.reduce((sum, item) => sum + item.tiles.length, 0) > 200)
+        throw new Error(
+          'The selected templates exceed 200 printed tiles in total. Reduce the scale or select fewer pages.',
+        )
     } catch (e) {
       layoutError =
         e instanceof Error ? e.message : 'Check your layout settings.'
+      layouts = []
     }
+  }
+  const layout = layouts[activePattern] ?? null
+  const tileCount = layouts.reduce((sum, item) => sum + item.tiles.length, 0)
+
+  function closeSource(doc: PdfSource) {
+    sources.current.delete(doc)
+    void doc.close()
+  }
+
+  function commitSelection(
+    doc: PdfSource,
+    pages: number[],
+    options: Assembly,
+    next: Pattern[],
+  ) {
+    if (source !== doc) {
+      if (source) closeSource(source)
+      setScale('100')
+    }
+    setSource(doc)
+    setSelectedPages(pages)
+    setAssembly(options)
+    setPatterns(next)
+    setActivePattern(0)
+    setSelection(null)
+    setMessage(
+      `${pages.length} template page${pages.length === 1 ? '' : 's'} ready. Unselected PDF pages will not be printed.`,
+    )
   }
 
   async function load(file: File) {
     setBusy(true)
     setError('')
     setMessage('Opening PDF…')
+    let opened: PdfSource | undefined
     try {
-      const { importPattern } = await import('./lib/import')
-      const next = await importPattern(file)
-      setPattern(next)
-      setScale('100')
-      setMessage('PDF opened. Dimensions come from the original page size.')
+      const { openPdfSource, importSelectedPages } =
+        await import('./lib/import')
+      opened = await openPdfSource(file)
+      sources.current.add(opened)
+      if (opened.pageCount === 1) {
+        const next = await importSelectedPages(opened, [1], DEFAULT_ASSEMBLY)
+        commitSelection(opened, [1], DEFAULT_ASSEMBLY, next)
+      } else {
+        setSelection({ source: opened, pages: [], assembly: DEFAULT_ASSEMBLY })
+        setMessage('Choose the template pages you want to use.')
+      }
     } catch (e) {
+      if (opened) closeSource(opened)
       setError(e instanceof Error ? e.message : 'Could not open this PDF.')
       setMessage('')
     } finally {
@@ -68,13 +129,39 @@ function App() {
     }
   }
 
+  async function applySelection(pages: number[], options: Assembly) {
+    if (!selection) return
+    setBusy(true)
+    setError('')
+    try {
+      const { importSelectedPages } = await import('./lib/import')
+      const next = await importSelectedPages(selection.source, pages, options)
+      commitSelection(selection.source, pages, options, next)
+    } catch (e) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : 'Could not prepare the selected pages.',
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function cancelSelection() {
+    if (selection && selection.source !== source) closeSource(selection.source)
+    setSelection(null)
+    setError('')
+    setMessage('Page selection canceled. Your previous pattern is still open.')
+  }
+
   async function download() {
-    if (!pattern || !layout) return
+    if (!pattern || !layout || selection) return
     setBusy(true)
     setError('')
     setMessage('Preparing printable PDF…')
     try {
-      const bytes = await exportPattern(pattern, layout)
+      const bytes = await exportPatterns(patterns, layouts)
       if (window.stitchscale) {
         const saved = await window.stitchscale.savePdf(bytes)
         setMessage(
@@ -134,7 +221,7 @@ function App() {
 
   useEffect(() =>
     window.stitchscale?.onCommand((command) => {
-      if (busy) return
+      if (busy || selection) return
       if (command === 'open') void open()
       if (command === 'export') void download()
     }),
@@ -197,7 +284,7 @@ function App() {
                 disabled={busy}
                 onClick={() => void open()}
               >
-                ＋ Open a PDF <span>Single page · up to 25 MB</span>
+                ＋ Open a PDF <span>Choose template pages · up to 25 MB</span>
               </button>
               <input
                 ref={input}
@@ -223,9 +310,30 @@ function App() {
                   </small>
                 </div>
               </div>
+              {source && (
+                <>
+                  <button
+                    className="choose-pages"
+                    disabled={busy}
+                    onClick={() => {
+                      setError('')
+                      setSelection({ source, pages: selectedPages, assembly })
+                    }}
+                  >
+                    Choose pages / assembly
+                  </button>
+                  <p className="page-selection-summary">
+                    Using PDF pages {formatPageRange(selectedPages)} of{' '}
+                    {source.pageCount} ·{' '}
+                    {assembly.mode === 'grid'
+                      ? 'Joined in a grid'
+                      : 'Separate templates'}
+                  </p>
+                </>
+              )}
               <p className="hint">
-                Already tiled or layered? Assembly and size-layer tools are
-                coming in the next phase.
+                Select just the templates and skip instructions. Join tiled
+                patterns in a grid, or keep independent templates separate.
               </p>
             </section>
             <section>
@@ -290,8 +398,9 @@ function App() {
                 </div>
               </div>
               <p className="hint">
-                Proportions stay linked. Scaling also changes seam allowances;
-                garment grading needs a different workflow.
+                All selected templates use the same scale. Proportions stay
+                linked. Scaling also changes seam allowances; garment grading
+                needs a different workflow.
               </p>
             </section>
             <section>
@@ -374,12 +483,47 @@ function App() {
               </button>
               <p className="export-meta">
                 {layout
-                  ? `${layout.tiles.length} pattern sheets + map & calibration`
+                  ? `${tileCount} pattern sheets + ${patterns.length} assembly map${patterns.length === 1 ? '' : 's'} & calibration`
                   : 'Adjust settings to prepare your export'}
               </p>
             </section>
           </aside>
           <section className="preview" aria-label="Pattern preview">
+            {source && (
+              <div className="template-navigation">
+                <button
+                  aria-label="Previous template"
+                  disabled={activePattern === 0 || busy}
+                  onClick={() => setActivePattern(activePattern - 1)}
+                >
+                  ←
+                </button>
+                <label htmlFor="active-template">Preview</label>
+                <select
+                  id="active-template"
+                  value={activePattern}
+                  disabled={busy}
+                  onChange={(e) => setActivePattern(Number(e.target.value))}
+                >
+                  {patterns.map((item, i) => (
+                    <option key={i} value={i}>
+                      PDF {item.sourcePages?.length === 1 ? 'page' : 'pages'}{' '}
+                      {formatPageRange(item.sourcePages ?? [])}
+                    </option>
+                  ))}
+                </select>
+                <span>
+                  {activePattern + 1} / {patterns.length}
+                </span>
+                <button
+                  aria-label="Next template"
+                  disabled={activePattern === patterns.length - 1 || busy}
+                  onClick={() => setActivePattern(activePattern + 1)}
+                >
+                  →
+                </button>
+              </div>
+            )}
             <div className="preview-toolbar">
               <div>
                 <span className="live-dot" />
@@ -515,6 +659,17 @@ function App() {
           </span>
         </footer>
       </main>
+      {selection && (
+        <PageSelector
+          source={selection.source}
+          initialPages={selection.pages}
+          initialAssembly={selection.assembly}
+          busy={busy}
+          error={error}
+          onApply={(pages, options) => void applySelection(pages, options)}
+          onCancel={cancelSelection}
+        />
+      )}
     </div>
   )
 }

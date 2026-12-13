@@ -7,6 +7,7 @@ export type Pattern = {
   height: number
   bytes: Uint8Array
   preview: string
+  sourcePages?: number[]
 }
 
 export async function demoPattern(): Promise<Pattern> {

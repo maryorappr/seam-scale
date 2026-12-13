@@ -1,7 +1,7 @@
 appId: app.stitchscale.desktop
 productName: StitchScale
 directories:
-  output: release
+  output: release/${version}
 files:
   - dist/**/*
   - electron/main.cjs

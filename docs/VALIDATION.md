@@ -8,6 +8,8 @@ Check unit conversions, exact coverage boundaries, orientation, multi-tile overl
 
 `npm run test:desktop` builds production assets and launches a real Electron window. It verifies sandbox/preload settings, imports a generated PDF through the native bridge, renders it using the actual PDF.js worker, exports/saves through IPC, inspects the saved PDF dimensions/page count, checks cancellation preserves the source, and rejects invalid save payloads. Native dialog choices are stubbed so the test is unattended; manual OS-dialog interaction is still pending.
 
+The multipage fixture contains a rotated instruction page followed by two templates. The test renders all thumbnails, selects the template tail, navigates between templates, verifies range selection and cancellation, exports independent templates and a joined grid, and checks decoded saved-PDF content contains both templates and no instruction content. Core tests also cover sparse ranges, mixed sizes, unsupported selected geometry, blank pages, and trimmed/overlapped grid dimensions.
+
 ## Manual desktop checks
 
 - Change scale/target width; verify proportional height.

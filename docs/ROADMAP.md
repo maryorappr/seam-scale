@@ -23,8 +23,8 @@ Exit: supported input dimensions are retained, preview/export agree, crossing li
 
 ## Phase 2 — Practical pattern MVP (another 3–6 weeks estimate)
 
-1. Add multipage selection and manual assembly: page ordering, border trimming, overlap.
-2. Reconstruct one continuous pattern before scaling; never independently resize old tiles.
+1. Implemented: multipage thumbnail/range/tail selection, independent template navigation, and grid assembly with columns, uniform edge trim, and source overlap. Custom reordering and nonuniform trims remain future work.
+2. Implemented: reconstruct one continuous grid pattern before scaling; never independently resize old tiles when grid mode is selected. Separate mode is explicitly for independent templates.
 3. Normalize rotated/cropped PDF pages with physical-dimension regression checks.
 4. Add scans/images with two-point calibration and deskew. Photo perspective correction is an additional enhancement.
 5. Add two-point target measurement, explicit inch/mm display, pan/zoom, page inspection, and selected-page export.

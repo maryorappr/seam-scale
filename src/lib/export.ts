@@ -2,6 +2,7 @@ import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 import { MM_TO_PT as P } from './layout'
 import type { Layout } from './layout'
 import type { Pattern } from './pattern'
+import { formatPageRange } from './pages'
 
 const ink = rgb(0.13, 0.3, 0.27)
 const guide = rgb(0.5, 0.5, 0.5)
@@ -10,6 +11,11 @@ export const CALIBRATION_MM = 50
 export async function exportPattern(
   pattern: Pattern,
   layout: Layout,
+  options: {
+    includeCalibration?: boolean
+    label?: string
+    prefix?: string
+  } = {},
 ): Promise<Uint8Array> {
   const doc = await PDFDocument.create()
   doc.setTitle('StitchScale - tiled pattern')
@@ -36,7 +42,15 @@ export async function exportPattern(
       size: fontSize,
       color: ink,
     })
-  text(map, 'StitchScale / Assembly map', margin, ph - margin - 8, 18)
+  text(
+    map,
+    options.label
+      ? `${options.label} / Assembly map`
+      : 'StitchScale / Assembly map',
+    margin,
+    ph - margin - 8,
+    18,
+  )
   text(
     map,
     `${layout.width.toFixed(1)} x ${layout.height.toFixed(1)} mm | ${(scale * 100).toFixed(1)}% | ${layout.tiles.length} tiles`,
@@ -73,31 +87,33 @@ export async function exportPattern(
       Math.max(3, Math.min(10, tile.height * mapScale)),
     )
   }
-  const calibration = doc.addPage(size)
-  text(calibration, 'Print this page first', margin, ph - margin - 10, 18)
-  text(
-    calibration,
-    'Measure the square in both directions: 50 mm x 50 mm.',
-    margin,
-    ph - margin - 23,
-    10,
-  )
-  text(
-    calibration,
-    'Use 100% / Actual Size. Disable Fit and Shrink.',
-    margin,
-    ph - margin - 31,
-    10,
-  )
-  calibration.drawRectangle({
-    x: margin * P,
-    y: (ph - margin - 100) * P,
-    width: CALIBRATION_MM * P,
-    height: CALIBRATION_MM * P,
-    borderColor: ink,
-    borderWidth: 0.5,
-  })
-  text(calibration, '50 mm', margin, ph - margin - 109)
+  if (options.includeCalibration !== false) {
+    const calibration = doc.addPage(size)
+    text(calibration, 'Print this page first', margin, ph - margin - 10, 18)
+    text(
+      calibration,
+      'Measure the square in both directions: 50 mm x 50 mm.',
+      margin,
+      ph - margin - 23,
+      10,
+    )
+    text(
+      calibration,
+      'Use 100% / Actual Size. Disable Fit and Shrink.',
+      margin,
+      ph - margin - 31,
+      10,
+    )
+    calibration.drawRectangle({
+      x: margin * P,
+      y: (ph - margin - 100) * P,
+      width: CALIBRATION_MM * P,
+      height: CALIBRATION_MM * P,
+      borderColor: ink,
+      borderWidth: 0.5,
+    })
+    text(calibration, '50 mm', margin, ph - margin - 109)
+  }
   const source = await PDFDocument.load(pattern.bytes)
   const original = source.getPage(0)
   for (const tile of layout.tiles) {
@@ -155,11 +171,41 @@ export async function exportPattern(
       })
     text(
       page,
-      `${tile.label} | ${(scale * 100).toFixed(1)}% | Actual Size`,
+      `${options.prefix ?? ''}${tile.label} | ${(scale * 100).toFixed(1)}% | Actual Size`,
       margin,
       margin / 2 - 1,
       7,
     )
   }
   return doc.save()
+}
+
+export async function exportPatterns(
+  patterns: Pattern[],
+  layouts: Layout[],
+): Promise<Uint8Array> {
+  if (!patterns.length || patterns.length !== layouts.length)
+    throw new Error('Choose template pages before exporting.')
+  if (layouts.reduce((total, layout) => total + layout.tiles.length, 0) > 200)
+    throw new Error('The selection exceeds 200 printed tiles.')
+  const combined = await PDFDocument.create()
+  combined.setTitle('StitchScale - selected templates')
+  combined.setCreator('StitchScale')
+  for (let i = 0; i < patterns.length; i++) {
+    const numbers = patterns[i].sourcePages
+    const range = numbers ? formatPageRange(numbers) : ''
+    const label = numbers
+      ? `PDF ${numbers.length === 1 ? 'page' : 'pages'} ${range}`
+      : undefined
+    const document = await PDFDocument.load(
+      await exportPattern(patterns[i], layouts[i], {
+        includeCalibration: i === 0,
+        label,
+        prefix: numbers ? `P${numbers[0]}-` : '',
+      }),
+    )
+    const pages = await combined.copyPages(document, document.getPageIndices())
+    pages.forEach((page) => combined.addPage(page))
+  }
+  return combined.save()
 }

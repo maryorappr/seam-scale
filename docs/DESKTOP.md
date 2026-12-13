@@ -26,11 +26,12 @@ npm run test:desktop:dev
 npm run dist
 ```
 
-`dist` builds a portable Windows x64 executable in `release/`. `pack` builds `release/win-unpacked/` for inspection. Package downloads require network access on the build machine; the packaged app runs offline. The launcher clears inherited `ELECTRON_RUN_AS_NODE`, which otherwise makes Electron run as a Node process under some developer tools.
+`dist` builds a portable Windows x64 executable in `release/<version>/`. `pack` builds `release/<version>/win-unpacked/` for inspection. Versioned directories avoid overwriting an older app that is still running. Package downloads require network access on the build machine; the packaged app runs offline. The launcher clears inherited `ELECTRON_RUN_AS_NODE`, which otherwise makes Electron run as a Node process under some developer tools.
 
 ## File behavior
 
-- Open accepts a PDF selected in the native dialog; the existing single-page import constraints still apply.
+- Open accepts a PDF selected in the native dialog. Multipage files open a thumbnail/range selector; single-page files open directly. Only selected pages are imported. Physical-geometry restrictions apply to selected pages, so unsupported unselected instruction pages do not block the templates.
+- Select independent templates or join selected pages in a grid before scaling. Grid columns, uniform edge trim, and source overlap are editable. Reopen Choose pages / assembly to change your selection.
 - Save writes the tiled PDF to the native Save dialog's selected destination. Canceling either dialog preserves the current pattern.
 - Ctrl+O opens a PDF. Ctrl+Shift+S exports the printable PDF.
 - Files remain local. There is no upload service, telemetry, auto-updater, or project persistence yet.

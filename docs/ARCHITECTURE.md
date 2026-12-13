@@ -25,7 +25,13 @@ Electron desktop application with a Vite/React/TypeScript renderer. PDF.js rende
 
 ## Supported import contract
 
-Phase 1 accepts a single-page PDF at its declared physical dimensions. Multipage, encrypted, rotated, and nonstandard crop/origin pages are rejected explicitly. Invalid imports retain the prior pattern. Optional-content/size-layer PDFs should be flattened first until visibility parity is validated. Size-layer selection/preservation is not yet supported.
+PDFs up to 25 MB / 1,000 pages can be inspected. Multipage files show thumbnails rendered lazily through a serial queue. Selection uses original PDF page positions and supports ranges, sparse checkboxes, or a tail selection. At most 200 source pages may be selected, with a combined 200-tile output limit.
+
+Only selected pages are checked for supported physical geometry. Rotated/cropped instruction pages that are not selected are allowed. Selected custom-unit/rotated/nonstandard-crop pages remain unsupported; encrypted documents are also unsupported. Layered PDFs should be flattened until visibility parity is validated.
+
+`preparePages` copies selected pages into independent single-page vector documents, or embeds them into one grid document with user-specified columns, uniform edge trim, and source overlap. The grid uses ascending PDF page order across rows; its selected pages must share physical dimensions. Grid composition happens before scaling and home-paper tiling. Independent templates may have different sizes, but share one scale factor.
+
+The renderer retains a preview per prepared template and navigation uses original page numbers. Export combines each template's map/tiles with a single calibration page; tile IDs include a source-page prefix. Selection and import failures or cancellation preserve the previous workspace. Source PDF worker lifetimes are explicitly closed on replacement, canceled new imports, and window teardown.
 
 ## Future module boundaries
 
