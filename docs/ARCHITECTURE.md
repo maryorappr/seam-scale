@@ -1,6 +1,15 @@
 # Architecture
 
-Browser-only Vite/React/TypeScript. PDF.js renders import previews; pdf-lib embeds original page content into exports. Exports do not use preview screenshots. Original bytes stay immutable in memory. No server, uploads, telemetry, or persistence.
+Electron desktop application with a Vite/React/TypeScript renderer. PDF.js renders import previews; pdf-lib embeds original page content into exports. Exports do not use preview screenshots. Original bytes stay immutable in renderer memory. No server, uploads, telemetry, or project persistence.
+
+## Desktop boundary
+
+- Main process owns the window, native menus, and file dialogs. It reads only the PDF selected in Open and writes only the destination selected in Save.
+- A sandboxed, isolated preload exposes `openPdf`, `savePdf`, and a bounded menu-command subscription. Renderer Node integration is disabled; no generic IPC or filesystem/path API is exposed.
+- File IPC validates the calling window/main frame and its exact application URL. Input files are limited to 25 MB; output payloads to 100 MB, with PDF-header validation.
+- Production loads bundled assets using relative paths from the application archive. Development uses a loopback Vite server launched and closed with Electron.
+- CSP restricts scripts/workers/assets to application sources; inline style attributes support the existing React layout. New windows, renderer navigation, webviews, and permission requests are blocked.
+- The web preview uses the browser file input/download fallback; desktop uses the native bridge.
 
 ## Physical geometry
 
@@ -27,4 +36,4 @@ Phase 1 accepts a single-page PDF at its declared physical dimensions. Multipage
 5. Output adapters: vector PDF, placement templates, machine files.
 6. Embroidery engine: command-aware I/O, digitizing objects, regeneration, quality diagnostics.
 
-A format library is an adapter, not a digitizing engine. Desktop/Python integration stays optional until real needs justify installers and sidecars.
+A format library is an adapter, not a digitizing engine. The desktop shell is implemented; a Python sidecar remains a separate future integration if embroidery processing requires it.

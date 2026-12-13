@@ -1,16 +1,22 @@
 {
   "name": "stitchscale",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/dev.mjs",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "vitest run",
+    "test": "vitest run src && node --test electron/files.test.cjs",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "dev:web": "vite --host 127.0.0.1",
+    "start": "node scripts/electron.mjs .",
+    "test:desktop": "npm run build && node scripts/electron.mjs scripts/desktop-smoke.cjs",
+    "dist": "npm run build && electron-builder --win portable --x64",
+    "pack": "npm run build && electron-builder --dir --win --x64",
+    "test:desktop:dev": "node scripts/dev.mjs --smoke"
   },
   "dependencies": {
     "pdf-lib": "^1.17.1",
@@ -23,10 +29,19 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
     "oxlint": "^1.94.0",
     "prettier": "^3.10.2",
     "typescript": "~7.0.2",
     "vite": "^8.4.0",
     "vitest": "^5.1.2"
+  },
+  "main": "electron/main.cjs",
+  "description": "A desktop workspace for scaling sewing patterns and preparing printable PDFs",
+  "author": "StitchScale contributors",
+  "license": "UNLICENSED",
+  "overrides": {
+    "tar": "^8.1.8"
   }
 }

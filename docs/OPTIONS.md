@@ -2,7 +2,7 @@
 
 Decision date: 2026-12-12. Working title: StitchScale; brand/domain availability has not been checked.
 
-## A. Browser pattern-printing app — selected starting point
+## A. Browser pattern-printing app — original alternative
 
 Local-processing React/TypeScript app for measuring, scaling, previewing, and exporting tiled PDFs. Add embroidery viewing and placement after validating printing.
 
@@ -11,9 +11,9 @@ Local-processing React/TypeScript app for measuring, scaling, previewing, and ex
 - Scope: uniform scaling, not body-measurement garment grading.
 - Estimate: 1–2 weeks for a narrow usable prototype, another 3–6 weeks for a practical pattern MVP.
 
-## B. Desktop sewing and embroidery workspace
+## B. Desktop sewing and embroidery workspace — selected
 
-Reuse the interface in a desktop shell; add a local Python sidecar if embroidery processing warrants it.
+Reuse the interface in an Electron desktop shell; add a local Python sidecar if embroidery processing warrants it. The Windows shell, native PDF dialogs, menus, and portable packaging are now implemented. Embroidery remains future work.
 
 - Advantage: filesystem workflows, larger projects, integration with Python embroidery tools.
 - Tradeoff: installers, signing, updates, sidecar management, more platform testing.
@@ -33,14 +33,14 @@ Estimates assume one experienced full-time developer and should be revised after
 
 ## Decision
 
-Start with A. Share one millimeter-based layout between preview and export. Keep a path to B. Gate C behind measured sew-out results.
+The user selected B on 2026-12-12. Desktop is now the primary target. Retain the shared millimeter-based layout and optional web preview for development. Gate C behind measured sew-out results.
 
 ## Assumptions to validate
 
 1. Immediate need is uniform scaling for craft patterns, templates, or appliqué. Garment grading is a separate scope.
 2. Letter/A4 and PDF exports cover initial printing needs.
 3. Machine model, actual stitchable hoop dimensions, file formats, resize amounts, fabrics/stabilizers, and Embrilliance failure examples remain unknown.
-4. Local browser processing is acceptable; no account or cloud sync is needed.
+4. Local desktop processing is required; no account or cloud sync is needed. Initial packaging targets Windows x64, the current development machine.
 
 ## References
 

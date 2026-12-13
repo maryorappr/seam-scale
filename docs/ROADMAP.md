@@ -14,7 +14,9 @@ Exit: a representative file set, expected measurements, and agreed scope.
 - [x] Letter/A4, orientation, margins, overlap, numbered paper coverage preview.
 - [x] Vector PDF tiles, alignment guides, assembly map, calibration square.
 - [x] Automated geometry and PDF export checks.
-- [ ] Verify supported import/export and controls in a real browser.
+- [x] Electron desktop window, native PDF Open/Save dialogs, native menus and keyboard shortcuts.
+- [x] Verify supported import/export in the production desktop renderer, including PDF.js worker and native IPC round-trips.
+- [ ] Manually exercise OS file dialogs, menu shortcuts, and packaged distribution on representative user files.
 - [ ] Test representative user files and physical prints.
 
 Exit: supported input dimensions are retained, preview/export agree, crossing lines assemble continuously, and measured output meets a tolerance agreed for the user's printer. Proposed starting tolerance: ±0.5 mm over 100 mm, subject to printer capability. A code starter alone does not complete Phase 1.
@@ -28,7 +30,7 @@ Exit: supported input dimensions are retained, preview/export agree, crossing li
 5. Add two-point target measurement, explicit inch/mm display, pan/zoom, page inspection, and selected-page export.
 6. Add size-layer selection and verify identical visibility in preview/export. Flatten selected visibility when required; PDF embedding alone does not guarantee layer semantics.
 7. Save/reopen a versioned project containing sources and transforms.
-8. Test on agreed Windows browsers/printers and improve keyboard accessibility/error recovery.
+8. Test the Windows desktop app with agreed printers and improve keyboard accessibility/error recovery.
 
 Exit: representative patterns complete without Acrobat editing; reopening retains scale; unsupported cases are explicit; physical printing and assembly pass.
 
@@ -58,7 +60,7 @@ Exit: agreed design classes/ranges show acceptable physical results. Otherwise r
 
 ## Phase 5 — Distribution and polish
 
-Choose static web/PWA versus desktop based on evidence. Add offline support, crash recovery, larger-file performance work, release docs, and legally redistributable regression fixtures. Select the project license and review dependency distribution obligations. Create a hosted remote/release when a destination is selected.
+Desktop is selected. Windows x64 portable packaging is the initial distribution format. Add an installer if needed, code signing, crash recovery, project persistence, larger-file performance work, release docs, and legally redistributable regression fixtures. Select the project license and review dependency distribution obligations. Create a hosted remote/release when a destination is selected. macOS/Linux builds and testing remain separate work.
 
 Exit: opening/installing, importing, saving/reopening, exporting, and recovery work on supported platforms.
 

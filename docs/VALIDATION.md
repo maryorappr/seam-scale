@@ -4,7 +4,11 @@
 
 Check unit conversions, exact coverage boundaries, orientation, multi-tile overlap continuity, input rejection, exported PDF counts/dimensions/content, TypeScript build, and lint.
 
-## Browser smoke test
+## Desktop integration smoke test
+
+`npm run test:desktop` builds production assets and launches a real Electron window. It verifies sandbox/preload settings, imports a generated PDF through the native bridge, renders it using the actual PDF.js worker, exports/saves through IPC, inspects the saved PDF dimensions/page count, checks cancellation preserves the source, and rejects invalid save payloads. Native dialog choices are stubbed so the test is unattended; manual OS-dialog interaction is still pending.
+
+## Manual desktop checks
 
 - Change scale/target width; verify proportional height.
 - Change paper/orientation/margins/overlap; compare counts/preview.
@@ -12,6 +16,8 @@ Check unit conversions, exact coverage boundaries, orientation, multi-tile overl
 - Try multipage, corrupt, rotated/cropped files and invalid/excessive layout values. Verify clear errors and retained original source.
 - Resize window, navigate by keyboard, inspect accessible labels/status.
 - Verify import/export require no upload service.
+- Use File > Open / Export, Ctrl+O / Ctrl+Shift+S, native cancellation, and overwrite confirmation.
+- Launch the packaged executable without a Vite server or Node installed.
 
 ## Physical printing — pending user's printer
 

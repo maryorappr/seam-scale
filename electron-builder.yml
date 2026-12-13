@@ -1,0 +1,18 @@
+appId: app.stitchscale.desktop
+productName: StitchScale
+directories:
+  output: release
+files:
+  - dist/**/*
+  - electron/main.cjs
+  - electron/preload.cjs
+  - electron/files.cjs
+  - package.json
+asar: true
+win:
+  target:
+    - target: portable
+      arch:
+        - x64
+  signAndEditExecutable: false
+artifactName: StitchScale-${version}-Windows-${arch}.${ext}

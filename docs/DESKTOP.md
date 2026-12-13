@@ -1,0 +1,52 @@
+# Desktop development and packaging
+
+Windows x64 is the initial supported packaging target. Electron reuses the existing pattern workspace with native file dialogs and application menus. macOS/Linux source portability does not imply tested distribution support.
+
+## Commands
+
+```sh
+npm ci
+npm run dev
+```
+
+`dev` starts a private loopback Vite server and the Electron window, then stops the server when the app exits. It chooses an available port starting at 5174. Hot reload updates the renderer; restart after changes to Electron main/preload files.
+
+```sh
+npm run build
+npm start
+```
+
+This uses bundled production assets, with no development server.
+
+```sh
+npm test
+npm run lint
+npm run test:desktop
+npm run test:desktop:dev
+npm run dist
+```
+
+`dist` builds a portable Windows x64 executable in `release/`. `pack` builds `release/win-unpacked/` for inspection. Package downloads require network access on the build machine; the packaged app runs offline. The launcher clears inherited `ELECTRON_RUN_AS_NODE`, which otherwise makes Electron run as a Node process under some developer tools.
+
+## File behavior
+
+- Open accepts a PDF selected in the native dialog; the existing single-page import constraints still apply.
+- Save writes the tiled PDF to the native Save dialog's selected destination. Canceling either dialog preserves the current pattern.
+- Ctrl+O opens a PDF. Ctrl+Shift+S exports the printable PDF.
+- Files remain local. There is no upload service, telemetry, auto-updater, or project persistence yet.
+- Close/reopen starts with the demo. This release saves printable output, not an editable project.
+- Print the exported PDF at 100% / Actual Size. Direct printer control is not implemented.
+
+## Security and testing
+
+The renderer is sandboxed with context isolation and no Node integration. The preload exposes only two file operations and menu commands; the main process validates IPC origin and payloads. Native dialog selections own all filesystem destinations. External navigation/new windows and permission requests are blocked. The development server permits Vite's inline refresh preamble; packaged builds retain the stricter script policy.
+
+The integration smoke test uses a real production renderer and native IPC/file handling. OS dialog responses are replaced with temporary fixture paths for unattended execution; this does not certify manual dialog interactions or printer behavior. `release/desktop-preview.png` is a generated renderer capture from the test and is ignored by Git.
+
+When running Electron inside a tool sandbox, Windows AppContainer ACL restrictions may prevent the sandboxed Chromium child from loading the runtime. Run native integration/packaging checks using the normal user execution context. Do not disable Chromium's sandbox or alter global filesystem permissions as a workaround.
+
+## Distribution limitations
+
+The build is unsigned and currently uses Electron's default application icon. Signing, installer polish, project persistence, updates, and additional platforms remain later work. No hosted release or GitHub remote has been created.
+
+The packaging toolchain currently reports moderate transitive dependency advisories in older glob/minimatch consumers. The high-severity tar dependency was updated using a tar 8 override. These are development/build dependencies; check `npm audit --omit=dev` separately for shipped production dependencies. Avoid `npm audit fix --force`, which currently proposes a builder downgrade. Revisit the override and transitive advisories when upgrading the packaging toolchain.

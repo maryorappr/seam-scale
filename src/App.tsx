@@ -75,6 +75,15 @@ function App() {
     setMessage('Preparing printable PDF…')
     try {
       const bytes = await exportPattern(pattern, layout)
+      if (window.stitchscale) {
+        const saved = await window.stitchscale.savePdf(bytes)
+        setMessage(
+          saved
+            ? `Saved ${saved.name}. Print the calibration page first at 100% / Actual Size.`
+            : 'Save canceled. Your pattern is still open.',
+        )
+        return
+      }
       const url = URL.createObjectURL(
         new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }),
       )
@@ -96,6 +105,41 @@ function App() {
     }
   }
 
+  async function open() {
+    if (!window.stitchscale) {
+      input.current?.click()
+      return
+    }
+    setBusy(true)
+    setError('')
+    setMessage('Choose a pattern PDF…')
+    try {
+      const selected = await window.stitchscale.openPdf()
+      if (selected) {
+        await load(
+          new File([new Uint8Array(selected.bytes)], selected.name, {
+            type: 'application/pdf',
+          }),
+        )
+      } else {
+        setMessage('Open canceled. Your pattern is still open.')
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not open this PDF.')
+      setMessage('')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  useEffect(() =>
+    window.stitchscale?.onCommand((command) => {
+      if (busy) return
+      if (command === 'open') void open()
+      if (command === 'export') void download()
+    }),
+  )
+
   const viewWidth = layout
     ? Math.max(
         layout.width,
@@ -114,12 +158,15 @@ function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <a className="brand" href="./" aria-label="StitchScale home">
+        <div className="brand" aria-label="StitchScale">
           <span className="brand-mark" aria-hidden="true">
             s
           </span>
-          stitchscale<span className="alpha">EARLY BUILD</span>
-        </a>
+          stitchscale
+          <span className="alpha">
+            {window.stitchscale ? 'DESKTOP · EARLY BUILD' : 'EARLY BUILD'}
+          </span>
+        </div>
         <span className="privacy">
           <span />
           Files stay on your device
@@ -148,7 +195,7 @@ function App() {
               <button
                 className="import"
                 disabled={busy}
-                onClick={() => input.current?.click()}
+                onClick={() => void open()}
               >
                 ＋ Open a PDF <span>Single page · up to 25 MB</span>
               </button>
@@ -318,7 +365,11 @@ function App() {
                 onClick={() => void download()}
                 disabled={busy || !layout}
               >
-                {busy ? 'Working…' : 'Export printable PDF'}{' '}
+                {busy
+                  ? 'Working…'
+                  : window.stitchscale
+                    ? 'Save printable PDF'
+                    : 'Export printable PDF'}{' '}
                 <span aria-hidden="true">↗</span>
               </button>
               <p className="export-meta">
