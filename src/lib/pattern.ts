@@ -8,6 +8,7 @@ export type Pattern = {
   bytes: Uint8Array
   preview: string
   sourcePages?: number[]
+  rasterized?: boolean
 }
 
 export async function demoPattern(): Promise<Pattern> {

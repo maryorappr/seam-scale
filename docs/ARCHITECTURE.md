@@ -27,7 +27,11 @@ Electron desktop application with a Vite/React/TypeScript renderer. PDF.js rende
 
 PDFs up to 25 MB / 1,000 pages can be inspected. Multipage files show thumbnails rendered lazily through a serial queue. Selection uses original PDF page positions and supports ranges, sparse checkboxes, or a tail selection. At most 200 source pages may be selected, with a combined 200-tile output limit.
 
-Only selected pages are checked for supported physical geometry. Rotated/cropped instruction pages that are not selected are allowed. Selected custom-unit/rotated/nonstandard-crop pages remain unsupported; encrypted documents are also unsupported. Layered PDFs should be flattened until visibility parity is validated.
+Only selected pages are checked for supported physical geometry. Rotated/cropped instruction pages that are not selected are allowed. Selected custom-unit/rotated/nonstandard-crop pages remain unsupported in the vector import path. Layered PDFs should be flattened until visibility parity is validated.
+
+PDF.js permissions identify encrypted PDFs that can be opened without an opening password. For these sources, the importer serially renders only selected pages to PNG at a target 300 dpi, capped at 6,000 pixels on an axis and 24 million pixels per page. A fresh PDF embeds those images at the original PDF.js viewport dimensions, preserving physical size and normalizing page transforms. Grid composition and printing then use the ordinary path. Source page numbers are mapped back to the original document after selection. No original file is modified. This fallback is explicitly image-based, so large enlargements can soften lines. It does not merely set pdf-lib's `ignoreEncryption` flag, which cannot decrypt encrypted content streams.
+
+Thumbnail and print-resolution rendering share a queue, avoiding overlapping PDF.js page cleanup/render operations. Opening-password requests reject promptly with an actionable message while preserving the previous workspace.
 
 `preparePages` copies selected pages into independent single-page vector documents, or embeds them into one grid document with user-specified columns, uniform edge trim, and source overlap. The grid uses ascending PDF page order across rows; its selected pages must share physical dimensions. Grid composition happens before scaling and home-paper tiling. Independent templates may have different sizes, but share one scale factor.
 

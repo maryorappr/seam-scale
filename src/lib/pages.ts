@@ -20,6 +20,19 @@ export type PreparedPage = {
   sourcePages: number[]
 }
 
+export function validatePageSelection(
+  selected: number[],
+  count: number,
+): number[] {
+  const numbers = [...new Set(selected)].sort((a, b) => a - b)
+  if (!numbers.length) throw new Error('Select at least one template page.')
+  if (numbers.length > 200)
+    throw new Error('Select no more than 200 template pages at a time.')
+  if (numbers.some((n) => !Number.isInteger(n) || n < 1 || n > count))
+    throw new Error('The selection contains an invalid page number.')
+  return numbers
+}
+
 export function parsePageRange(value: string, count: number): number[] {
   if (!value.trim()) return []
   const selected = new Set<number>()
@@ -56,16 +69,7 @@ export async function preparePages(
   assembly: Assembly,
 ): Promise<PreparedPage[]> {
   const source = await PDFDocument.load(bytes)
-  const numbers = [...new Set(selected)].sort((a, b) => a - b)
-  if (!numbers.length) throw new Error('Select at least one template page.')
-  if (numbers.length > 200)
-    throw new Error('Select no more than 200 template pages at a time.')
-  if (
-    numbers.some(
-      (n) => !Number.isInteger(n) || n < 1 || n > source.getPageCount(),
-    )
-  )
-    throw new Error('The selection contains an invalid page number.')
+  const numbers = validatePageSelection(selected, source.getPageCount())
   const pages = numbers.map((n) => {
     const page = source.getPage(n - 1)
     if (!page.node.Contents())

@@ -12,6 +12,8 @@ The multipage fixture contains a rotated instruction page followed by two templa
 
 ## Manual desktop checks
 
+`npm run test:encrypted` generates a genuinely AES-encrypted 18-page PDF that reproduces pdf-lib's encrypted-document error. In a real Electron renderer it selects pages 16–18, joins two columns with 10 mm source overlap, exports, and inspects decoded image pixels, 300 dpi raster sizes, physical dimensions, and original source-page labels. Colored markers establish that all three templates survive and the instruction pages are excluded. A separate opening-password fixture verifies prompt failure and retention of the previous workspace. Native file dialog choices are stubbed.
+
 - Change scale/target width; verify proportional height.
 - Change paper/orientation/margins/overlap; compare counts/preview.
 - Import supported PDF, export, reopen, inspect content.

@@ -23,6 +23,7 @@ npm test
 npm run lint
 npm run test:desktop
 npm run test:desktop:dev
+npm run test:encrypted
 npm run dist
 ```
 
@@ -35,6 +36,7 @@ npm run dist
 - Save writes the tiled PDF to the native Save dialog's selected destination. Canceling either dialog preserves the current pattern.
 - Ctrl+O opens a PDF. Ctrl+Shift+S exports the printable PDF.
 - Files remain local. There is no upload service, telemetry, auto-updater, or project persistence yet.
+- Encrypted PDFs that open without a password use a high-resolution raster fallback, retaining physical page dimensions. Large enlargements may look softer; ordinary PDFs keep their vector path. Opening-password PDFs produce a clear error and preserve the previous workspace.
 - Close/reopen starts with the demo. This release saves printable output, not an editable project.
 - Print the exported PDF at 100% / Actual Size. Direct printer control is not implemented.
 

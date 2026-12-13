@@ -8,13 +8,15 @@ Phase 1 desktop starter, local only. No hosted service or GitHub remote has been
 
 Desktop features: standalone application window, native PDF Open/Save dialogs, File/Edit/View/Help menus, Ctrl+O to open, and Ctrl+Shift+S to export. Packaged builds run offline without Node, npm, a browser, or a development server.
 
-Implemented: multipage PDF import with thumbnail/range selection, separate-template or grid assembly modes, uniform percentage/target-width scaling, live Letter/A4 printable-area preview, orientation, margins, overlap, and vector PDF export with source-page tile labels, assembly maps, and one 50 mm calibration square per export. Preview and export use the same physical geometry.
+Implemented: multipage PDF import with thumbnail/range selection, separate-template or grid assembly modes, uniform percentage/target-width scaling, live Letter/A4 printable-area preview, orientation, margins, overlap, and PDF export with source-page tile labels, assembly maps, and one 50 mm calibration square per export. Ordinary PDFs retain vector artwork. Encrypted PDFs that open without a password use high-resolution image imports. Preview and export use the same physical geometry.
 
 Not implemented: size-layer selection/preservation, scans/photos, garment grading, embroidery, saved projects, or direct printer integration. Unsupported rotated/cropped selected pages are rejected rather than silently resized; unsupported unselected instruction pages do not block import. Export has a combined 200-tile limit.
 
 ## Open the Windows app
 
-Build output: `release/0.2.0/StitchScale-0.2.0-Windows-x64.exe`. Double-click the portable executable; no installer is required. This is an unsigned development build. Work stays in memory and is cleared when the app closes; save your exported PDF before exiting.
+Build output: `release/0.2.1/StitchScale-0.2.1-Windows-x64.exe`. Double-click the portable executable; no installer is required. This is an unsigned development build. Work stays in memory and is cleared when the app closes; save your exported PDF before exiting.
+
+Version 0.2.1 fixes the encrypted-document error encountered after selecting pages. Selected pages of these PDFs are rendered at up to 300 dpi while retaining exact physical dimensions, then assembled/scaled normally. Large enlargements can soften image-based lines. Documents requiring an opening password still need a copy that opens without one.
 
 ## Choose only the templates
 
@@ -40,6 +42,7 @@ npm test
 npm run lint
 npm run build
 npm run test:desktop
+npm run test:encrypted
 npm run dist
 ```
 

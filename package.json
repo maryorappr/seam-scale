@@ -1,7 +1,7 @@
 {
   "name": "stitchscale",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev.mjs",
@@ -16,7 +16,8 @@
     "test:desktop": "npm run build && node scripts/electron.mjs scripts/desktop-smoke.cjs",
     "dist": "npm run build && electron-builder --win portable --x64",
     "pack": "npm run build && electron-builder --dir --win --x64",
-    "test:desktop:dev": "node scripts/dev.mjs --smoke"
+    "test:desktop:dev": "node scripts/dev.mjs --smoke",
+    "test:encrypted": "npm run build && node scripts/electron.mjs scripts/encrypted-smoke.cjs"
   },
   "dependencies": {
     "pdf-lib": "^1.17.1",
@@ -32,6 +33,7 @@
     "electron": "^45.7.0",
     "electron-builder": "^26.18.0",
     "oxlint": "^1.94.0",
+    "pdfkit": "^0.21.0",
     "prettier": "^3.10.2",
     "typescript": "~7.0.2",
     "vite": "^8.4.0",

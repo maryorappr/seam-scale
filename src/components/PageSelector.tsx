@@ -196,6 +196,12 @@ export function PageSelector({
             ),
           )}
         </div>
+        {source.needsFlattening && (
+          <p className="selector-hint">
+            This PDF will use high-resolution page images. Physical dimensions
+            are preserved; very large enlargements may look softer.
+          </p>
+        )}
         <div className="assembly-options">
           <div>
             <label htmlFor="assembly-mode">Use selected pages as</label>
