@@ -2,6 +2,8 @@ const { contextBridge, ipcRenderer } = require('electron')
 
 contextBridge.exposeInMainWorld('stitchscale', {
   platform: process.platform,
+  loadPreferences: () => ipcRenderer.invoke('preferences:load'),
+  savePreferences: (value) => ipcRenderer.invoke('preferences:save', value),
   openPdf: () => ipcRenderer.invoke('pattern:open'),
   savePdf: (bytes) => ipcRenderer.invoke('pattern:save', bytes),
   openProject: () => ipcRenderer.invoke('project:open'),
@@ -22,6 +24,8 @@ contextBridge.exposeInMainWorld('stitchscale', {
           'save-project-and-close',
           'undo',
           'redo',
+          'preferences',
+          'pieces',
         ].includes(command)
       )
         callback(command)

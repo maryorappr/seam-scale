@@ -3,11 +3,13 @@ import type { useProjectDocument } from './useProjectDocument'
 import type { PdfSource } from '../lib/import'
 import { encodeProject, decodeProject } from '../lib/project-file'
 import { demoPattern } from '../lib/pattern'
+import type { DocumentSettings } from '../lib/document'
 import { emptyDocument } from '../lib/document'
 
 type Props = {
   project: ReturnType<typeof useProjectDocument>
   busy: boolean
+  initialDefaults: DocumentSettings | null
   blocked: boolean
   setBusy: (value: boolean) => void
   setError: (value: string) => void
@@ -17,6 +19,7 @@ type Props = {
 export function useProjectFiles({
   project,
   busy,
+  initialDefaults,
   blocked,
   setBusy,
   setError,
@@ -47,10 +50,12 @@ export function useProjectFiles({
     if (source) registerSource(source)
     return { ...decoded.document, patterns, source }
   }
+  const defaultsReady = initialDefaults !== null
   // Initialization intentionally runs once per mount. Its operations use the
   // initial reset callback; document edits must never re-run recovery.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
+    if (!initialDefaults) return
     let active = true
     setBusy(true)
     void (async () => {
@@ -58,7 +63,11 @@ export function useProjectFiles({
         const recovery = await window.stitchscale?.recoverProject()
         const document = recovery
           ? await restore(recovery)
-          : { ...emptyDocument(), patterns: [await demoPattern()] }
+          : {
+              ...emptyDocument(),
+              ...initialDefaults,
+              patterns: [await demoPattern()],
+            }
         if (!active) {
           await document.source?.close()
           return
@@ -70,7 +79,11 @@ export function useProjectFiles({
           )
       } catch (error) {
         if (active) {
-          project.reset({ ...emptyDocument(), patterns: [await demoPattern()] })
+          project.reset({
+            ...emptyDocument(),
+            ...initialDefaults,
+            patterns: [await demoPattern()],
+          })
           setError(
             `Could not recover the previous session: ${error instanceof Error ? error.message : 'Unknown error'}. Open a saved project to continue.`,
           )
@@ -86,13 +99,15 @@ export function useProjectFiles({
       active = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [defaultsReady])
   useEffect(() => {
     void window.stitchscale?.documentStatus({
       dirty: project.dirty,
+      canUndo: project.canUndo,
+      canRedo: project.canRedo,
       busy: busy || blocked,
     })
-  }, [project.dirty, busy, blocked])
+  }, [project.dirty, project.canUndo, project.canRedo, busy, blocked])
   useEffect(() => {
     if (!ready || !project.document.patterns.length || !window.stitchscale)
       return
@@ -204,6 +219,7 @@ export function useProjectFiles({
   }
   return {
     file,
+    startNewProject: () => setFile(null),
     ready,
     recoveryStatus,
     picker,

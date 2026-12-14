@@ -1,3 +1,5 @@
+import { usePreferences } from './usePreferences'
+import type { Preferences } from '../lib/preferences'
 import { useProjectFiles } from './useProjectFiles'
 import { documentLayouts } from '../lib/project-file'
 import { useProjectDocument } from './useProjectDocument'
@@ -16,6 +18,9 @@ import { fromMm } from '../lib/units'
 
 export function useWorkspace() {
   const project = useProjectDocument()
+  const preferences = usePreferences()
+  const [preferencesOpen, setPreferencesOpen] = useState(false)
+  const [showPieces, setShowPieces] = useState(false)
   const {
     patterns,
     source,
@@ -30,29 +35,8 @@ export function useWorkspace() {
     unit,
     setUnit,
     guideStyle,
-    setGuideStyle,
-    guideSize,
-    setGuideSize,
-    guideDarkness,
-    setGuideDarkness,
-    showLabels,
-    setShowLabels,
-    calibrationPreset,
-    setCalibrationPreset,
-    calibrationSize,
-    setCalibrationSize,
     includeCalibration,
-    setIncludeCalibration,
     skipBlank,
-    setSkipBlank,
-    paper,
-    setPaper,
-    landscape,
-    setLandscape,
-    margin,
-    setMargin,
-    overlap,
-    setOverlap,
   } = project
   const [requestedPattern, setActivePattern] = useState(0)
   const activePattern = Math.min(
@@ -66,9 +50,11 @@ export function useWorkspace() {
     assembly: Assembly
   } | null>(null)
   const sources = useRef(new Set<PdfSource>())
-  const [highlightPages, setHighlightPages] = useState(false)
+  const [highlightOverride, setHighlightPages] = useState<boolean>()
+  const highlightPages = highlightOverride ?? preferences.value.highlightPages
   const [editingPages, setEditingPages] = useState(true)
-  const [snapPages, setSnapPages] = useState(true)
+  const [snapOverride, setSnapPages] = useState<boolean>()
+  const snapPages = snapOverride ?? preferences.value.snapPages
   const [selectedPieceId, setSelectedPieceId] = useState<string | null>(null)
   const [pdfPreview, setPdfPreview] = useState<{
     document: ExportDocument
@@ -78,7 +64,7 @@ export function useWorkspace() {
     blankKeys: string[]
   } | null>(null)
   const [zoom, setZoom] = useState(100)
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState(true)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const input = useRef<HTMLInputElement>(null)
@@ -86,7 +72,8 @@ export function useWorkspace() {
   const projectFiles = useProjectFiles({
     project,
     busy,
-    blocked: !!selection || !!pdfPreview,
+    initialDefaults: preferences.ready ? preferences.value.defaults : null,
+    blocked: !!selection || !!pdfPreview || preferencesOpen,
     setBusy,
     setError,
     setMessage,
@@ -120,6 +107,22 @@ export function useWorkspace() {
   const layout = layouts[activePattern] ?? null
   const tileCount = layouts.reduce((sum, item) => sum + item.tiles.length, 0)
 
+  async function savePreferences(next: Preferences, apply: boolean) {
+    const settings = { ...next.defaults, scale, heightScale, linked }
+    if (apply) documentLayouts({ ...project.document, ...settings })
+    await preferences.save(next)
+    if (next.highlightPages !== preferences.value.highlightPages)
+      setHighlightPages(undefined)
+    if (next.snapPages !== preferences.value.snapPages) setSnapPages(undefined)
+    if (apply) project.update(settings)
+    setPreferencesOpen(false)
+    setMessage(
+      apply
+        ? 'Preferences saved. Updated units and print settings for this project.'
+        : 'Preferences saved. New PDFs will use your defaults.',
+    )
+  }
+
   function closeSource(doc: PdfSource) {
     sources.current.delete(doc)
     void doc.close()
@@ -144,8 +147,14 @@ export function useWorkspace() {
       excludedTiles: [],
       includedTiles: [],
       layerVisibility: visibility,
-      ...(source !== doc ? { scale: '100', heightScale: '100' } : {}),
+      ...(source !== doc ? preferences.value.defaults : {}),
     })
+    if (source !== doc) {
+      projectFiles.startNewProject()
+      setHighlightPages(undefined)
+      setSnapPages(undefined)
+    }
+    setShowPieces(false)
     setActivePattern(0)
     setSelection(null)
     setMessage(
@@ -241,7 +250,7 @@ export function useWorkspace() {
         )
       )
         throw new Error(
-          'That arrangement would put a named piece outside the canvas. Adjust or remove that piece region first.',
+          'That arrangement would put a named piece outside the canvas. Open Edit > Named pattern pieces to adjust or remove that region.',
         )
       if (
         layouts.reduce(
@@ -456,7 +465,9 @@ export function useWorkspace() {
 
   useEffect(() =>
     window.stitchscale?.onCommand((command) => {
-      if (busy || selection || pdfPreview) return
+      if (busy || selection || pdfPreview || preferencesOpen) return
+      if (command === 'preferences') setPreferencesOpen(true)
+      if (command === 'pieces') setShowPieces(true)
       if (command === 'undo') project.undo()
       if (command === 'redo') project.redo()
       if (command === 'open-project') void projectFiles.openProject()
@@ -472,6 +483,12 @@ export function useWorkspace() {
   return {
     project,
     projectFiles,
+    preferences,
+    preferencesOpen,
+    setPreferencesOpen,
+    savePreferences,
+    showPieces,
+    setShowPieces,
     selectedPieceId,
     setSelectedPieceId,
     patterns,
@@ -492,37 +509,16 @@ export function useWorkspace() {
     unit,
     setUnit,
     guideStyle,
-    setGuideStyle,
-    guideSize,
-    setGuideSize,
-    guideDarkness,
-    setGuideDarkness,
-    highlightPages,
-    setHighlightPages,
-    showLabels,
-    setShowLabels,
-    calibrationPreset,
-    setCalibrationPreset,
-    calibrationSize,
-    setCalibrationSize,
     includeCalibration,
-    setIncludeCalibration,
     editingPages,
     setEditingPages,
     snapPages,
     setSnapPages,
     skipBlank,
-    setSkipBlank,
     pdfPreview,
     setPdfPreview,
-    paper,
-    setPaper,
-    landscape,
-    setLandscape,
-    margin,
-    setMargin,
-    overlap,
-    setOverlap,
+    highlightPages,
+    setHighlightPages,
     zoom,
     setZoom,
     busy,

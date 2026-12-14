@@ -162,6 +162,12 @@ async function run() {
     await evaluate('document.querySelector("#active-template").options.length'),
     2,
   )
+  assert.equal(
+    await evaluate(
+      'getComputedStyle(document.querySelector(".template-navigation button:disabled")).cursor',
+    ),
+    'default',
+  )
   await evaluate(
     'document.querySelector(".template-navigation button:last-child").click()',
   )
@@ -226,7 +232,7 @@ async function run() {
   )
   await evaluate('document.querySelector(".selector-apply").click()')
   await until(
-    '!document.querySelector(".page-selector") && document.querySelector("#active-template").options.length === 1',
+    '!document.querySelector(".page-selector") && !document.querySelector(".template-navigation") && !!document.querySelector(".grid-editor")',
   )
   await evaluate('document.querySelector("button.export").click()')
   await until(
@@ -346,6 +352,7 @@ async function run() {
   await until(
     '!document.querySelector(".export").disabled && Math.abs(document.querySelectorAll(".source-page")[0].transform.baseVal.consolidate().matrix.e) < 0.01',
   )
+  await evaluate('document.querySelector("#tab-size").click()')
   await selectValue('measurement-unit', 'in')
   assert.ok(
     Math.abs(
@@ -405,6 +412,7 @@ async function run() {
       'document.querySelectorAll(".print-boundary-highlight").length > 0',
     ),
   )
+  await evaluate('document.querySelector("#tab-print").click()')
   await inputValue('guide-darkness', 80)
   assert.equal(
     await evaluate(
@@ -448,6 +456,8 @@ async function run() {
   await selectValue('measurement-unit', 'in')
   await evaluate('document.querySelector("#sheet-labels").click()')
   await evaluate('document.querySelector("#snap-pages").click()')
+  await capture('print-settings-preview.png')
+  await evaluate('document.querySelector("#tab-pattern").click()')
   await capture('workspace-editing-preview.png')
   await fs.mkdir(path.join(__dirname, '../release'), { recursive: true })
   const image = await contents.capturePage()

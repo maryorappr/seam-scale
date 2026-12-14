@@ -2,54 +2,64 @@ import type { useWorkspace } from '../hooks/useWorkspace'
 import type { Paper, Settings } from '../lib/layout'
 import { fromMm, toMm, measurement } from '../lib/units'
 import { CALIBRATION_PRESETS } from '../lib/calibration'
-export function PrintControls({
-  workspace,
+import type { DocumentSettings } from '../lib/document'
+export function PrintFields({
+  settings,
+  update,
+  prefix = '',
 }: {
-  workspace: ReturnType<typeof useWorkspace>
+  settings: DocumentSettings
+  update: (fields: Partial<DocumentSettings>, key?: string) => void
+  prefix?: string
 }) {
   const {
-    patterns,
     unit,
-    guideStyle,
-    setGuideStyle,
-    guideSize,
-    setGuideSize,
-    guideDarkness,
-    setGuideDarkness,
-    showLabels,
-    setShowLabels,
     calibrationPreset,
-    setCalibrationPreset,
+    separateCalibration,
+    guideStyle,
+    guideSize,
+    guideDarkness,
+    showLabels,
     calibrationSize,
-    setCalibrationSize,
     includeCalibration,
-    setIncludeCalibration,
     skipBlank,
-    setSkipBlank,
     paper,
-    setPaper,
     landscape,
-    setLandscape,
     margin,
-    setMargin,
     overlap,
-    setOverlap,
-    busy,
-    layout,
-    tileCount,
-    displayNumber,
-    download,
-    openPdfPreview,
-  } = workspace
+  } = settings
+  const displayNumber = (mm: number) =>
+    Number(fromMm(mm, unit).toFixed(unit === 'in' || unit === 'ft' ? 4 : 2))
+  const setGuideStyle = (value: DocumentSettings['guideStyle']) =>
+    update({ guideStyle: value }, 'guideStyle')
+  const setGuideSize = (value: DocumentSettings['guideSize']) =>
+    update({ guideSize: value }, 'guideSize')
+  const setGuideDarkness = (value: DocumentSettings['guideDarkness']) =>
+    update({ guideDarkness: value }, 'guideDarkness')
+  const setShowLabels = (value: DocumentSettings['showLabels']) =>
+    update({ showLabels: value }, 'showLabels')
+  const setCalibrationSize = (value: DocumentSettings['calibrationSize']) =>
+    update({ calibrationSize: value }, 'calibrationSize')
+  const setIncludeCalibration = (
+    value: DocumentSettings['includeCalibration'],
+  ) => update({ includeCalibration: value }, 'includeCalibration')
+  const setSkipBlank = (value: DocumentSettings['skipBlank']) =>
+    update({ skipBlank: value }, 'skipBlank')
+  const setPaper = (value: DocumentSettings['paper']) =>
+    update({ paper: value }, 'paper')
+  const setLandscape = (value: DocumentSettings['landscape']) =>
+    update({ landscape: value }, 'landscape')
+  const setMargin = (value: DocumentSettings['margin']) =>
+    update({ margin: value }, 'margin')
+  const setOverlap = (value: DocumentSettings['overlap']) =>
+    update({ overlap: value }, 'overlap')
   return (
-    <section>
-      <p className="step">03 / PAPER & PRINT</p>
-      <h2>Piece it together</h2>
+    <>
       <div className="dimensions">
         <div className="field">
-          <label htmlFor="paper">Paper</label>
+          <label htmlFor={prefix + 'paper'}>Paper</label>
           <select
-            id="paper"
+            id={prefix + 'paper'}
             value={paper}
             onChange={(e) => setPaper(e.target.value as Paper)}
           >
@@ -58,9 +68,9 @@ export function PrintControls({
           </select>
         </div>
         <div className="field">
-          <label htmlFor="orientation">Orientation</label>
+          <label htmlFor={prefix + 'orientation'}>Orientation</label>
           <select
-            id="orientation"
+            id={prefix + 'orientation'}
             value={landscape ? 'landscape' : 'portrait'}
             onChange={(e) => setLandscape(e.target.value === 'landscape')}
           >
@@ -71,10 +81,10 @@ export function PrintControls({
       </div>
       <div className="dimensions">
         <div className="field">
-          <label htmlFor="margin">Margins</label>
+          <label htmlFor={prefix + 'margin'}>Margins</label>
           <div className="input-unit">
             <input
-              id="margin"
+              id={prefix + 'margin'}
               type="number"
               min={fromMm(5, unit)}
               step="any"
@@ -91,10 +101,10 @@ export function PrintControls({
           </div>
         </div>
         <div className="field">
-          <label htmlFor="overlap">Overlap</label>
+          <label htmlFor={prefix + 'overlap'}>Overlap</label>
           <div className="input-unit">
             <input
-              id="overlap"
+              id={prefix + 'overlap'}
               type="number"
               min="0"
               step="any"
@@ -113,9 +123,9 @@ export function PrintControls({
       </div>
       <div className="dimensions">
         <div className="field">
-          <label htmlFor="guide-style">Alignment guides</label>
+          <label htmlFor={prefix + 'guide-style'}>Alignment guides</label>
           <select
-            id="guide-style"
+            id={prefix + 'guide-style'}
             value={guideStyle}
             onChange={(e) =>
               setGuideStyle(
@@ -130,9 +140,9 @@ export function PrintControls({
           </select>
         </div>
         <div className="field">
-          <label htmlFor="guide-size">Mark size</label>
+          <label htmlFor={prefix + 'guide-size'}>Mark size</label>
           <select
-            id="guide-size"
+            id={prefix + 'guide-size'}
             value={guideSize}
             disabled={guideStyle === 'none' || guideStyle === 'dashed'}
             onChange={(e) => setGuideSize(Number(e.target.value))}
@@ -146,12 +156,12 @@ export function PrintControls({
         </div>
       </div>
       <div className="field guide-darkness">
-        <label htmlFor="guide-darkness">
+        <label htmlFor={prefix + 'guide-darkness'}>
           Guide darkness{' '}
-          <output htmlFor="guide-darkness">{guideDarkness}%</output>
+          <output htmlFor={prefix + 'guide-darkness'}>{guideDarkness}%</output>
         </label>
         <input
-          id="guide-darkness"
+          id={prefix + 'guide-darkness'}
           type="range"
           min="10"
           max="100"
@@ -166,7 +176,7 @@ export function PrintControls({
       </div>
       <label className="check-label sheet-labels">
         <input
-          id="sheet-labels"
+          id={prefix + 'sheet-labels'}
           type="checkbox"
           checked={showLabels}
           onChange={(e) => setShowLabels(e.target.checked)}
@@ -174,28 +184,40 @@ export function PrintControls({
         Show small sheet labels
       </label>
       <div className="print-note">
-        <strong>Measure once. Print with confidence.</strong>
+        <strong>Print check</strong>
         <label className="check-label">
           <input
-            id="include-calibration"
+            id={prefix + 'include-calibration'}
             type="checkbox"
             checked={includeCalibration}
             onChange={(e) => setIncludeCalibration(e.target.checked)}
           />
-          Include calibration page
+          Include calibration square
+        </label>
+        <label className="check-label">
+          <input
+            id={prefix + 'separate-calibration'}
+            type="checkbox"
+            disabled={!includeCalibration}
+            checked={separateCalibration}
+            onChange={(e) => update({ separateCalibration: e.target.checked })}
+          />
+          Use a separate page
         </label>
         <div className="field">
-          <label htmlFor="calibration-size">Calibration square</label>
+          <label htmlFor={prefix + 'calibration-size'}>Square size</label>
           <select
-            id="calibration-size"
+            id={prefix + 'calibration-size'}
             value={calibrationPreset}
             disabled={!includeCalibration}
             onChange={(e) => {
-              setCalibrationPreset(e.target.value)
               const preset = CALIBRATION_PRESETS.find(
                 (item) => item.value === e.target.value,
               )
-              if (preset) setCalibrationSize(String(preset.mm))
+              update({
+                calibrationPreset: e.target.value,
+                ...(preset ? { calibrationSize: String(preset.mm) } : {}),
+              })
             }}
           >
             {CALIBRATION_PRESETS.map((item) => (
@@ -208,9 +230,11 @@ export function PrintControls({
         </div>
         {calibrationPreset === 'custom' && (
           <div className="field">
-            <label htmlFor="custom-calibration">Side length ({unit})</label>
+            <label htmlFor={prefix + 'custom-calibration'}>
+              Side length ({unit})
+            </label>
             <input
-              id="custom-calibration"
+              id={prefix + 'custom-calibration'}
               type="number"
               min={fromMm(5, unit)}
               step="any"
@@ -231,13 +255,17 @@ export function PrintControls({
           </div>
         )}
         <p>
-          Print at 100% / Actual Size and measure the square in both directions.
-          Calibration is independent of pattern scaling.
+          {includeCalibration
+            ? (separateCalibration
+                ? 'Print page 2 first.'
+                : 'The square is on the first assembly map.') +
+              ' Use 100% / Actual Size and measure both sides.'
+            : 'Calibration is off.'}
         </p>
       </div>
       <label className="check-label">
         <input
-          id="skip-blank"
+          id={prefix + 'skip-blank'}
           type="checkbox"
           checked={skipBlank}
           onChange={(e) => setSkipBlank(e.target.checked)}
@@ -248,30 +276,47 @@ export function PrintControls({
         Checks the pattern artwork before adding guides. Preview lets you remove
         or restore individual sheets.
       </p>
+    </>
+  )
+}
+export function ExportActions({
+  workspace,
+}: {
+  workspace: ReturnType<typeof useWorkspace>
+}) {
+  const {
+    patterns,
+    project,
+    includeCalibration,
+    busy,
+    layout,
+    tileCount,
+    download,
+    openPdfPreview,
+  } = workspace
+  return (
+    <div className="export-actions">
       <button
         className="preview-export"
         disabled={busy || !layout}
         onClick={() => void openPdfPreview()}
       >
-        Preview PDF before saving
+        Preview PDF
       </button>
       <button
         className="export"
         onClick={() => void download()}
         disabled={busy || !layout}
       >
-        {busy
-          ? 'Working…'
-          : window.stitchscale
-            ? 'Save printable PDF'
-            : 'Export printable PDF'}{' '}
-        <span aria-hidden="true">↗</span>
+        {busy ? 'Working…' : 'Save PDF'} <span aria-hidden="true">↗</span>
       </button>
       <p className="export-meta">
         {layout
-          ? `${tileCount} pattern sheets + ${patterns.length} assembly map${patterns.length === 1 ? '' : 's'}${includeCalibration ? ' & calibration' : ''}`
+          ? project.skipBlank || project.excludedTiles.length
+            ? 'Preview PDF to check the final sheet count'
+            : `${tileCount} pattern sheet${tileCount === 1 ? '' : 's'} + ${patterns.length} assembly map${patterns.length === 1 ? '' : 's'}${includeCalibration && project.separateCalibration ? ' + calibration page' : ''}`
           : 'Adjust settings to prepare your export'}
       </p>
-    </section>
+    </div>
   )
 }

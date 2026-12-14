@@ -21,8 +21,6 @@ export function SourceControls({
   } = workspace
   return (
     <section>
-      <p className="step">01 / YOUR PATTERN</p>
-      <h2>Start with a shape</h2>
       <button className="import" disabled={busy} onClick={() => void open()}>
         ＋ Open a PDF <span>Choose template pages · up to 25 MB</span>
       </button>
@@ -71,10 +69,12 @@ export function SourceControls({
           </p>
         </>
       )}
-      <p className="hint">
-        Select just the templates and skip instructions. Join tiled patterns in
-        a grid, or keep independent templates separate.
-      </p>
+      {!source && (
+        <p className="hint">
+          Select just the templates and skip instructions. Join tiled patterns
+          in a grid, or keep independent templates separate.
+        </p>
+      )}
     </section>
   )
 }

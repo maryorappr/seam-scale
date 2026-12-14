@@ -4,6 +4,10 @@ declare global {
   interface Window {
     stitchscale?: {
       platform: string
+      loadPreferences: () => Promise<unknown>
+      savePreferences: (
+        value: import('./lib/preferences').Preferences,
+      ) => Promise<void>
       openPdf: () => Promise<{ name: string; bytes: Uint8Array } | null>
       savePdf: (bytes: Uint8Array) => Promise<{ name: string } | null>
       openProject: () => Promise<{
@@ -18,6 +22,8 @@ declare global {
       documentStatus: (status: {
         dirty: boolean
         busy: boolean
+        canUndo: boolean
+        canRedo: boolean
       }) => Promise<void>
       finishClose: () => Promise<void>
       recoverProject: () => Promise<Uint8Array | null>
@@ -32,7 +38,9 @@ declare global {
             | 'save-project-as'
             | 'save-project-and-close'
             | 'undo'
-            | 'redo',
+            | 'redo'
+            | 'pieces'
+            | 'preferences',
         ) => void,
       ) => () => void
     }

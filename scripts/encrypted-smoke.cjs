@@ -129,7 +129,7 @@ async function run() {
   )
   assert.equal(
     await evaluate(
-      'document.querySelector("#active-template").selectedOptions[0].textContent',
+      'document.querySelector(".pattern-readout strong").textContent',
     ),
     'PDF pages 16-18',
   )

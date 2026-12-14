@@ -1,4 +1,4 @@
-const { app, dialog } = require('electron')
+const { app, dialog, Menu } = require('electron')
 if (process.env.STITCHSCALE_TEST_DATA_DIR) {
   app.setPath('userData', process.env.STITCHSCALE_TEST_DATA_DIR)
   app.setPath('sessionData', process.env.STITCHSCALE_TEST_DATA_DIR)
@@ -164,6 +164,7 @@ async function run() {
     ),
     arranged,
   )
+  await click('#tab-size')
   await inputValue('scale', 150)
   await inputValue('scale', 155)
   await click('.undo-project')
@@ -175,9 +176,18 @@ async function run() {
   await click('.redo-project')
   assert.equal(await evaluate('document.querySelector("#scale").value'), '155')
   await inputValue('scale', 150)
+  assert.equal(
+    await evaluate('!!document.querySelector(".piece-editor")'),
+    false,
+  )
+  const pieces = () =>
+    Menu.getApplicationMenu().getMenuItemById('pieces').click()
+  pieces()
+  await until('!!document.querySelector(".add-piece")')
   await click('.add-piece')
   await inputValue('piece-name', 'Eyes')
   await click('.apply-piece')
+  await click('.back-controls')
   await click('.save-project')
   await until(
     'document.querySelector(".status").textContent.includes("Saved project saved.stitchscale") && !document.querySelector(".save-project").disabled',
@@ -208,11 +218,15 @@ async function run() {
     await evaluate('document.querySelector(".undo-project").disabled'),
     true,
   )
+  pieces()
+  await until('!!document.querySelector(".piece-editor")')
   assert.ok(
     await evaluate(
       'document.querySelector(".piece-editor").textContent.includes("Eyes")',
     ),
   )
+  await click('.back-controls')
+  await click('#tab-pattern')
   const dialogsBeforeSave = saves
   await click('.save-project')
   await until(

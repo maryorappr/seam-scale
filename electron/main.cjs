@@ -11,6 +11,7 @@ const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { pdfBytes, readPdf, MAX_OUTPUT_BYTES } = require('./files.cjs')
 const { readProject, atomicWrite } = require('./projects.cjs')
+const { loadPreferences, savePreferences } = require('./preferences.cjs')
 const { randomUUID } = require('node:crypto')
 
 app.setName('StitchScale')
@@ -57,6 +58,15 @@ function requireMainFrame(event) {
 }
 
 function registerFiles() {
+  const preferences = path.join(app.getPath('userData'), 'preferences.json')
+  ipcMain.handle('preferences:load', (event) => {
+    requireMainFrame(event)
+    return loadPreferences(preferences)
+  })
+  ipcMain.handle('preferences:save', (event, value) => {
+    requireMainFrame(event)
+    return savePreferences(preferences, value)
+  })
   ipcMain.handle('project:open', async (event) => {
     requireMainFrame(event)
     const result = await dialog.showOpenDialog(mainWindow, {
@@ -99,6 +109,16 @@ function registerFiles() {
     requireMainFrame(event)
     documentDirty = status?.dirty === true
     documentBusy = status?.busy === true
+    const menu = Menu.getApplicationMenu()
+    const enabled = (id, available = true) => {
+      const item = menu?.getMenuItemById(id)
+      if (item) item.enabled = !documentBusy && available === true
+    }
+    enabled('undo-project', status?.canUndo === true)
+    enabled('redo-project', status?.canRedo === true)
+    enabled('redo-alternate', status?.canRedo === true)
+    enabled('preferences')
+    enabled('pieces')
     if (documentDirty) savedForClose = false
     mainWindow.setDocumentEdited(documentDirty)
   })
@@ -201,16 +221,23 @@ function createMenu() {
         submenu: [
           {
             label: 'Undo',
+            id: 'undo-project',
+            enabled: false,
             accelerator: 'CmdOrCtrl+Z',
             click: () => command('undo'),
           },
           {
             label: 'Redo',
+            id: 'redo-project',
+            enabled: false,
             accelerator: 'CmdOrCtrl+Shift+Z',
             click: () => command('redo'),
           },
           {
             label: 'Redo',
+            id: 'redo-alternate',
+            enabled: false,
+            visible: false,
             accelerator: 'CmdOrCtrl+Y',
             click: () => command('redo'),
           },
@@ -219,6 +246,18 @@ function createMenu() {
           { role: 'copy' },
           { role: 'paste' },
           { role: 'selectAll' },
+          { type: 'separator' },
+          {
+            id: 'pieces',
+            label: 'Named pattern pieces…',
+            click: () => command('pieces'),
+          },
+          {
+            id: 'preferences',
+            label: 'Preferences…',
+            accelerator: 'CmdOrCtrl+,',
+            click: () => command('preferences'),
+          },
         ],
       },
       {

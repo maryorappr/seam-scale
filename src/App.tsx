@@ -1,12 +1,10 @@
 import { useWorkspace } from './hooks/useWorkspace'
 import { ProjectToolbar } from './components/ProjectToolbar'
-import { PieceEditor } from './components/PieceEditor'
-import { SourceControls } from './components/SourceControls'
-import { SizingControls } from './components/SizingControls'
-import { PrintControls } from './components/PrintControls'
+import { WorkspaceSidebar } from './components/WorkspaceSidebar'
+import { PreferencesDialog } from './components/PreferencesDialog'
+import { measurement } from './lib/units'
 import { PageSelector } from './components/PageSelector'
 import { PatternCanvas } from './components/PatternCanvas'
-import { GridEditor } from './components/GridEditor'
 import { PdfPreview } from './components/PdfPreview'
 import { formatPageRange } from './lib/pages'
 import './App.css'
@@ -25,9 +23,7 @@ function App() {
     highlightPages,
     setHighlightPages,
     editingPages,
-    setEditingPages,
     snapPages,
-    setSnapPages,
     pdfPreview,
     setPdfPreview,
     zoom,
@@ -40,7 +36,6 @@ function App() {
     layoutError,
     applySelection,
     cancelSelection,
-    reflow,
     movePage,
     excludePreviewSheet,
     savePdfPreview,
@@ -53,175 +48,171 @@ function App() {
             s
           </span>
           stitchscale
-          <span className="alpha">
-            {window.stitchscale ? 'DESKTOP · EARLY BUILD' : 'EARLY BUILD'}
-          </span>
         </div>
-        <span className="privacy">
-          <span />
-          Files stay on your device
-        </span>
-      </header>
-      <main>
         <ProjectToolbar workspace={workspace} />
-        <div className="intro">
-          <div>
-            <p className="eyebrow">FROM SCREEN TO SEWING TABLE</p>
-            <h1>
-              A little bigger.
-              <br />
-              <em>A perfect fit.</em>
-            </h1>
-            <p>Set the size. See the pages. Make something yours.</p>
-          </div>
-          <div className="mode-tag">
-            01 <span>Pattern workspace</span>
-          </div>
-        </div>
-        <div className="workspace">
-          <aside className="controls" aria-label="Pattern and print settings">
-            <fieldset disabled={busy} className="controls-lock">
-              <SourceControls workspace={workspace} />
-              <SizingControls workspace={workspace} />
-              <PieceEditor workspace={workspace} />
-              <PrintControls workspace={workspace} />
-            </fieldset>
-          </aside>
-          <section className="preview" aria-label="Pattern preview">
-            {source && (
-              <div className="template-navigation">
-                <button
-                  aria-label="Previous template"
-                  disabled={activePattern === 0 || busy}
-                  onClick={() => setActivePattern(activePattern - 1)}
-                >
-                  ←
-                </button>
-                <label htmlFor="active-template">Preview</label>
-                <select
-                  id="active-template"
-                  value={activePattern}
-                  disabled={busy}
-                  onChange={(e) => setActivePattern(Number(e.target.value))}
-                >
-                  {patterns.map((item, i) => (
-                    <option key={i} value={i}>
-                      PDF {item.sourcePages?.length === 1 ? 'page' : 'pages'}{' '}
-                      {formatPageRange(item.sourcePages ?? [])}
-                    </option>
-                  ))}
-                </select>
-                <span>
-                  {activePattern + 1} / {patterns.length}
-                </span>
-                <button
-                  aria-label="Next template"
-                  disabled={activePattern === patterns.length - 1 || busy}
-                  onClick={() => setActivePattern(activePattern + 1)}
-                >
-                  →
-                </button>
-              </div>
-            )}
-            {pattern?.parts && assembly.mode === 'grid' && (
-              <GridEditor
-                key={`${pattern.name}:${pattern.sourcePages?.join(',')}:${assembly.columns}:${assembly.rows}`}
-                assembly={assembly}
-                count={pattern.parts.length}
-                busy={busy}
-                editing={editingPages}
-                snap={snapPages}
-                onEditing={setEditingPages}
-                onSnap={setSnapPages}
-                onApply={(options) => void reflow(options)}
-              />
-            )}
-            <div className="preview-toolbar">
-              <div>
-                <span className="live-dot" />
-                LIVE PAPER PREVIEW
-              </div>
+      </header>
+      <main className="workspace">
+        <WorkspaceSidebar workspace={workspace} />
+        <section className="preview" aria-label="Pattern preview">
+          {patterns.length > 1 && (
+            <div className="template-navigation">
               <button
-                className="highlight-pages"
-                aria-pressed={highlightPages}
-                onClick={() => setHighlightPages((value) => !value)}
+                aria-label="Previous template"
+                title="Previous separate template"
+                disabled={activePattern === 0 || busy}
+                onClick={() => setActivePattern(activePattern - 1)}
               >
-                Highlight page boundaries
+                ←
               </button>
-              <label htmlFor="zoom">
-                View{' '}
-                <select
-                  id="zoom"
-                  value={zoom}
-                  onChange={(e) => setZoom(Number(e.target.value))}
-                >
-                  <option value="75">75%</option>
-                  <option value="100">Fit</option>
-                  <option value="150">150%</option>
-                  <option value="200">200%</option>
-                </select>
-              </label>
+              <label htmlFor="active-template">Template</label>
+              <select
+                id="active-template"
+                value={activePattern}
+                disabled={busy}
+                onChange={(e) => setActivePattern(Number(e.target.value))}
+              >
+                {patterns.map((item, i) => (
+                  <option key={i} value={i}>
+                    PDF {item.sourcePages?.length === 1 ? 'page' : 'pages'}{' '}
+                    {formatPageRange(item.sourcePages ?? [])}
+                  </option>
+                ))}
+              </select>
+              <span>
+                {activePattern + 1} / {patterns.length}
+              </span>
+              <button
+                aria-label="Next template"
+                title="Next separate template"
+                disabled={activePattern === patterns.length - 1 || busy}
+                onClick={() => setActivePattern(activePattern + 1)}
+              >
+                →
+              </button>
             </div>
-            <div className="preview-stage">
-              {layout && pattern ? (
-                <PatternCanvas
-                  pattern={pattern}
-                  layout={layout}
-                  zoom={zoom}
-                  highlightPages={highlightPages}
-                  selectedPiece={workspace.project.pieces.find(
-                    (piece) =>
-                      piece.id === workspace.selectedPieceId &&
-                      piece.patternIndex === activePattern,
-                  )}
-                  editing={editingPages && !!pattern.parts}
-                  busy={busy}
-                  snap={snapPages}
-                  sourceOverlap={assembly.overlap}
-                  onMove={movePage}
-                />
-              ) : (
-                <div className="preview-empty">
-                  {layoutError || 'Preparing the pattern…'}
-                </div>
+          )}
+          <div className="preview-toolbar">
+            <div className="pattern-readout">
+              <strong>
+                {source
+                  ? (pattern?.sourcePages?.length === 1
+                      ? 'PDF page '
+                      : 'PDF pages ') +
+                    formatPageRange(pattern?.sourcePages ?? [])
+                  : 'Sample pattern'}
+              </strong>
+              {layout && (
+                <span>
+                  {measurement(layout.width, unit)} ×{' '}
+                  {measurement(layout.height, unit)}
+                </span>
               )}
             </div>
-            {highlightPages && (
-              <p className="page-boundary-legend">
-                Orange: printed sheets
-                {pattern?.parts ? ' · Dashed blue: original PDF pages' : ''} ·
-                Highlights appear on screen only.
-              </p>
+            <button
+              className="highlight-pages"
+              title="Highlight page boundaries on screen"
+              aria-pressed={highlightPages}
+              onClick={() => setHighlightPages(!highlightPages)}
+            >
+              Highlight pages
+            </button>
+            <label htmlFor="zoom">
+              View{' '}
+              <select
+                id="zoom"
+                value={zoom}
+                onChange={(e) => setZoom(Number(e.target.value))}
+              >
+                <option value="75">75%</option>
+                <option value="100">Fit</option>
+                <option value="150">150%</option>
+                <option value="200">200%</option>
+              </select>
+            </label>
+          </div>
+          <div className="preview-stage">
+            {layout && pattern ? (
+              <PatternCanvas
+                pattern={pattern}
+                layout={layout}
+                zoom={zoom}
+                highlightPages={highlightPages}
+                colors={workspace.preferences.value.colors}
+                selectedPiece={
+                  workspace.showPieces
+                    ? workspace.project.pieces.find(
+                        (piece) =>
+                          piece.id === workspace.selectedPieceId &&
+                          piece.patternIndex === activePattern,
+                      )
+                    : undefined
+                }
+                editing={
+                  editingPages &&
+                  !!pattern.parts &&
+                  pattern.parts.length > 1 &&
+                  !workspace.showPieces
+                }
+                busy={busy}
+                snap={snapPages}
+                sourceOverlap={assembly.overlap}
+                onMove={movePage}
+              />
+            ) : (
+              <div className="preview-empty">
+                {layoutError || 'Preparing the pattern…'}
+              </div>
             )}
-            <div className="preview-footer">
-              <span>
-                <i /> Paper boundaries ·{' '}
-                {guideStyle === 'none'
-                  ? 'Alignment guides off'
-                  : `${guideStyle} guides`}
-              </span>
-              <strong>
-                {layout ? `${layout.cols} across × ${layout.rows} down` : '—'}
-              </strong>
-            </div>
-            <div className="status" aria-live="polite">
-              {message ||
-                'Preview zoom changes the view only. Export keeps your exact dimensions.'}
-            </div>
-            {(error || layoutError) && (
-              <p className="error" role="alert">
-                {error || layoutError}
-              </p>
-            )}
-          </section>
-        </div>
-        <footer>
-          <span>Made for the things you make.</span>
-          <span>
-            Pattern printing first. Embroidery planning is on the roadmap.
-          </span>
-        </footer>
+          </div>
+          {highlightPages && (
+            <p className="page-boundary-legend">
+              <i
+                style={{
+                  borderColor: workspace.preferences.value.colors.printedSheets,
+                }}
+              />
+              Printed sheets
+              {pattern?.parts && (
+                <>
+                  <i
+                    style={{
+                      borderColor:
+                        workspace.preferences.value.colors.sourcePages,
+                    }}
+                  />
+                  Original PDF pages
+                </>
+              )}
+              <span>Screen only</span>
+            </p>
+          )}
+          <div className="preview-footer">
+            <span>
+              <i /> Paper boundaries ·{' '}
+              {guideStyle === 'none'
+                ? 'Alignment guides off'
+                : {
+                    corners: 'Corner guides',
+                    crosses: 'Cross guides',
+                    dashed: 'Dashed guides',
+                  }[guideStyle]}
+            </span>
+            <strong>
+              {layout ? `${layout.cols} across × ${layout.rows} down` : '—'}
+            </strong>
+          </div>
+          <div className="status" aria-live="polite">
+            {message ||
+              'Preview zoom changes the view only. Export keeps your exact dimensions.'}
+          </div>
+          {(error || layoutError || workspace.preferences.error) && (
+            <p className="error" role="alert">
+              {error || layoutError || workspace.preferences.error}
+            </p>
+          )}
+        </section>
       </main>
+      {workspace.preferencesOpen && <PreferencesDialog workspace={workspace} />}
       {pdfPreview && (
         <PdfPreview
           document={pdfPreview.document}
@@ -244,10 +235,18 @@ function App() {
       {selection && (
         <PageSelector
           source={selection.source}
-          unit={unit}
+          unit={
+            selection.source === source
+              ? unit
+              : workspace.preferences.value.defaults.unit
+          }
           initialPages={selection.pages}
           initialAssembly={selection.assembly}
-          initialVisibility={workspace.project.layerVisibility}
+          initialVisibility={
+            selection.source === source
+              ? workspace.project.layerVisibility
+              : undefined
+          }
           busy={busy}
           error={error}
           onApply={(pages, options, visibility) =>

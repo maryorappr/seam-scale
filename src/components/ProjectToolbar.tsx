@@ -6,7 +6,8 @@ export function ProjectToolbar({
   workspace: ReturnType<typeof useWorkspace>
 }) {
   const { project, projectFiles, busy, selection, pdfPreview } = workspace
-  const disabled = busy || !!selection || !!pdfPreview
+  const disabled =
+    busy || !!selection || !!pdfPreview || workspace.preferencesOpen
   return (
     <div className="project-toolbar" onBlurCapture={project.endGroup}>
       <div>
@@ -50,6 +51,13 @@ export function ProjectToolbar({
         onClick={project.redo}
       >
         Redo
+      </button>
+      <button
+        className="open-preferences"
+        disabled={disabled}
+        onClick={() => workspace.setPreferencesOpen(true)}
+      >
+        Preferences
       </button>
       <input
         ref={projectFiles.picker}
