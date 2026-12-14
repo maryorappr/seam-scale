@@ -29,6 +29,9 @@ async function readProject(filename) {
 // Same-directory temporary file + flush + rename keeps the previous save intact
 // if writing fails. No caller-supplied temporary paths or renderer paths.
 async function atomicWrite(filename, bytes) {
+  return atomicWriteFile(filename, projectBytes(bytes))
+}
+async function atomicWriteFile(filename, bytes) {
   const temporary = path.join(
     path.dirname(filename),
     `.${path.basename(filename)}.${randomUUID()}.tmp`,
@@ -36,7 +39,7 @@ async function atomicWrite(filename, bytes) {
   let handle
   try {
     handle = await fs.open(temporary, 'wx')
-    await handle.writeFile(projectBytes(bytes))
+    await handle.writeFile(bytes)
     await handle.sync()
     await handle.close()
     handle = null
@@ -46,4 +49,10 @@ async function atomicWrite(filename, bytes) {
     await fs.rm(temporary, { force: true })
   }
 }
-module.exports = { projectBytes, readProject, atomicWrite, MAX_PROJECT_BYTES }
+module.exports = {
+  projectBytes,
+  readProject,
+  atomicWrite,
+  atomicWriteFile,
+  MAX_PROJECT_BYTES,
+}

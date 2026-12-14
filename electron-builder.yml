@@ -8,6 +8,7 @@ files:
   - electron/preload.cjs
   - electron/files.cjs
   - electron/projects.cjs
+  - electron/preferences.cjs
   - package.json
 asar: true
 win:
