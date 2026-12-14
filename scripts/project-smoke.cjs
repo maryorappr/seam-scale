@@ -34,6 +34,11 @@ async function run() {
   const project = path.join(temp, 'saved.stitchscale')
   const output = path.join(temp, 'printed.pdf')
   const doc = await PDFDocument.create()
+  // Exceed fflate's async ZIP/unzip thresholds so the real renderer exercises
+  // Blob workers under the production CSP, rather than only tiny sync fixtures.
+  await doc.attach(require('node:crypto').randomBytes(400_000), 'fixture.bin', {
+    mimeType: 'application/octet-stream',
+  })
   const red = doc.context.register(
     doc.context.obj({ Type: 'OCG', Name: 'Red size' }),
   )
