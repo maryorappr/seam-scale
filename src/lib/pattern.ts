@@ -1,6 +1,7 @@
 import { PDFDocument, rgb } from 'pdf-lib'
 import { MM_TO_PT } from './layout'
 import type { PlacedCell } from './grid'
+import type { Assembly } from './grid'
 
 export type Pattern = {
   name: string
@@ -11,6 +12,23 @@ export type Pattern = {
   sourcePages?: number[]
   rasterized?: boolean
   parts?: PlacedCell[]
+  assembly?: Assembly
+}
+
+const composed = new WeakMap<Pattern, Promise<Pattern>>()
+// Page edits update cheap placement data. Rebuild PDF content only when needed.
+export function materializePattern(pattern: Pattern): Promise<Pattern> {
+  if (!pattern.parts || !pattern.assembly) return Promise.resolve(pattern)
+  let result = composed.get(pattern)
+  if (!result) {
+    result = import('./grid').then(async ({ composeGrid }) => ({
+      ...pattern,
+      ...(await composeGrid(pattern.parts!, pattern.assembly!)),
+    }))
+    composed.set(pattern, result)
+    result.catch(() => composed.delete(pattern))
+  }
+  return result
 }
 
 export async function demoPattern(): Promise<Pattern> {

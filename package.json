@@ -21,6 +21,7 @@
     "test:print-preview": "npm run build && node scripts/electron.mjs scripts/print-preview-smoke.cjs"
   },
   "dependencies": {
+    "fflate": "0.8.4",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",

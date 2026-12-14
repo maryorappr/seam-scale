@@ -1,6 +1,7 @@
 import * as pdfjs from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import type { Pattern } from './pattern'
+import { materializePattern } from './pattern'
 import type { Layout } from './layout'
 import { MM_TO_PT as P } from './layout'
 import { isBlankArtwork } from './blank'
@@ -15,7 +16,8 @@ export async function findBlankTiles(
   const blank: string[] = []
   const pixelsPerMm = 150 / 25.4
   for (let i = 0; i < patterns.length; i++) {
-    const task = pdfjs.getDocument({ data: patterns[i].bytes.slice() })
+    const pattern = await materializePattern(patterns[i])
+    const task = pdfjs.getDocument({ data: pattern.bytes.slice() })
     try {
       const doc = await task.promise
       const page = await doc.getPage(1)
