@@ -15,6 +15,7 @@ import {
 } from './pages'
 import { exportPatterns } from './export'
 import { makeLayout, MM_TO_PT as P } from './layout'
+const SEPARATE = { ...DEFAULT_ASSEMBLY, mode: 'separate' as const }
 
 async function fixture() {
   const doc = await PDFDocument.create()
@@ -62,11 +63,7 @@ describe('page selection', () => {
   )
   it('copies only template pages and ignores unsupported unselected instruction geometry', async () => {
     const doc = await fixture()
-    const results = await preparePages(
-      await doc.save(),
-      [4, 3, 3],
-      DEFAULT_ASSEMBLY,
-    )
+    const results = await preparePages(await doc.save(), [4, 3, 3], SEPARATE)
     expect(results).toHaveLength(2)
     expect(results.map((p) => p.sourcePages)).toEqual([[3], [4]])
     for (const [i, result] of results.entries()) {
@@ -103,7 +100,7 @@ describe('multiple template output', () => {
     const prepared = await preparePages(
       await (await fixture()).save(),
       [3, 4],
-      DEFAULT_ASSEMBLY,
+      SEPARATE,
     )
     const patterns = prepared.map((p) => ({
       ...p,
@@ -156,7 +153,7 @@ describe('multiple template output', () => {
     const doc = await fixture()
     doc.getPage(3).setSize(300, 400)
     const bytes = await doc.save()
-    expect(await preparePages(bytes, [3, 4], DEFAULT_ASSEMBLY)).toHaveLength(2)
+    expect(await preparePages(bytes, [3, 4], SEPARATE)).toHaveLength(2)
     await expect(
       preparePages(bytes, [3, 4], { ...DEFAULT_ASSEMBLY, mode: 'grid' }),
     ).rejects.toThrow('matching page sizes')
@@ -180,11 +177,7 @@ describe('multiple template output', () => {
   it('can preserve a blank selected template', async () => {
     const doc = await PDFDocument.create()
     doc.addPage([300, 400])
-    const [prepared] = await preparePages(
-      await doc.save(),
-      [1],
-      DEFAULT_ASSEMBLY,
-    )
+    const [prepared] = await preparePages(await doc.save(), [1], SEPARATE)
     const pattern = { ...prepared, name: 'blank.pdf', preview: '' }
     const layout = makeLayout(pattern.width, pattern.height, {
       scale: 1,

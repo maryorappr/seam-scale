@@ -138,9 +138,46 @@ export async function importSelectedPages(
   const indices = source.needsFlattening
     ? selected.map((_n, i) => i + 1)
     : selected
-  const prepared = await preparePages(bytes, indices, assembly)
+  const localAssembly =
+    source.needsFlattening && assembly.offsets
+      ? {
+          ...assembly,
+          offsets: Object.fromEntries(
+            selected.map((n, i) => [
+              i + 1,
+              assembly.offsets?.[n] ?? { x: 0, y: 0 },
+            ]),
+          ),
+        }
+      : assembly
+  const prepared = await preparePages(bytes, indices, localAssembly)
   const patterns: Pattern[] = []
   for (const item of prepared) {
+    if (item.parts) {
+      const parts = []
+      for (const part of item.parts) {
+        const task = pdfjs.getDocument({ data: part.bytes.slice() })
+        try {
+          const doc = await task.promise
+          parts.push({
+            ...part,
+            page: source.needsFlattening ? selected[part.page - 1] : part.page,
+            preview: await renderPage(doc, 1, 1200),
+          })
+        } finally {
+          await task.destroy()
+        }
+      }
+      patterns.push({
+        ...item,
+        parts,
+        sourcePages: parts.map((p) => p.page),
+        rasterized: source.needsFlattening,
+        name: source.name,
+        preview: '',
+      })
+      continue
+    }
     const task = pdfjs.getDocument({ data: item.bytes.slice() })
     try {
       const doc = await task.promise

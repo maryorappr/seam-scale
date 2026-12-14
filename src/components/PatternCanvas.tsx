@@ -1,0 +1,248 @@
+import { useRef, useState } from 'react'
+import type { PointerEvent as ReactPointerEvent } from 'react'
+import type { Pattern } from '../lib/pattern'
+import type { Layout } from '../lib/layout'
+import { tileGuides } from '../lib/guides'
+import { measurement } from '../lib/units'
+
+type Props = {
+  pattern: Pattern
+  layout: Layout
+  zoom: number
+  editing: boolean
+  busy: boolean
+  snap: boolean
+  sourceOverlap: number
+  onMove: (page: number, dx: number, dy: number) => void
+}
+type Drag = {
+  page: number
+  startX: number
+  startY: number
+  dx: number
+  dy: number
+}
+
+export function PatternCanvas({
+  pattern,
+  layout,
+  zoom,
+  editing,
+  busy,
+  snap,
+  sourceOverlap,
+  onMove,
+}: Props) {
+  const svg = useRef<SVGSVGElement>(null)
+  const dragRef = useRef<Drag | null>(null)
+  const [drag, setDrag] = useState<Drag | null>(null)
+  const sx = layout.settings.scale
+  const sy = layout.settings.scaleY ?? sx
+  const viewWidth =
+    Math.max(
+      layout.width,
+      layout.cols * (layout.printableWidth - layout.settings.overlap) +
+        layout.settings.overlap,
+    ) + 20
+  const viewHeight =
+    Math.max(
+      layout.height,
+      layout.rows * (layout.printableHeight - layout.settings.overlap) +
+        layout.settings.overlap,
+    ) + 20
+  function point(event: ReactPointerEvent<SVGGElement>) {
+    const matrix = svg.current?.getScreenCTM()
+    if (!matrix) return { x: 0, y: 0 }
+    const position = new DOMPoint(event.clientX, event.clientY).matrixTransform(
+      matrix.inverse(),
+    )
+    return { x: position.x / sx, y: position.y / sy }
+  }
+  function move(event: ReactPointerEvent<SVGGElement>) {
+    if (!dragRef.current) return
+    const p = point(event)
+    const next = {
+      ...dragRef.current,
+      dx: Math.round((p.x - dragRef.current.startX) * 10) / 10,
+      dy: Math.round((p.y - dragRef.current.startY) * 10) / 10,
+    }
+    dragRef.current = next
+    setDrag(next)
+  }
+  return (
+    <svg
+      ref={svg}
+      className={`pattern-canvas ${editing ? 'editing-pages' : ''}`}
+      role="img"
+      aria-label={`Pattern ${measurement(layout.width, layout.settings.unit ?? 'mm')} by ${measurement(layout.height, layout.settings.unit ?? 'mm')}, ${layout.rows} print rows by ${layout.cols} print columns`}
+      viewBox={`0 0 ${viewWidth} ${viewHeight}`}
+      style={{ width: `${zoom}%` }}
+    >
+      <defs>
+        <pattern id="dots" width="5" height="5" patternUnits="userSpaceOnUse">
+          <circle cx="1" cy="1" r="0.18" fill="#c5c9bc" />
+        </pattern>
+      </defs>
+      <rect width={viewWidth} height={viewHeight} fill="url(#dots)" />
+      <g transform="translate(10 10)">
+        <rect width={layout.width} height={layout.height} fill="white" />
+        {pattern.parts ? (
+          pattern.parts.map((part) => {
+            const offset = drag?.page === part.page ? drag : { dx: 0, dy: 0 }
+            const x = (part.x + offset.dx) * sx
+            const y = (part.y + offset.dy) * sy
+            return (
+              <g
+                key={part.page}
+                className={`source-page ${drag?.page === part.page ? 'dragging' : ''}`}
+                data-page={part.page}
+                role={editing ? 'button' : undefined}
+                tabIndex={editing && !busy ? 0 : undefined}
+                aria-label={`Move PDF page ${part.page}`}
+                transform={`translate(${x} ${y})`}
+                onPointerDown={(event) => {
+                  if (!editing || busy || event.button !== 0) return
+                  event.preventDefault()
+                  const p = point(event)
+                  dragRef.current = {
+                    page: part.page,
+                    startX: p.x,
+                    startY: p.y,
+                    dx: 0,
+                    dy: 0,
+                  }
+                  setDrag(dragRef.current)
+                  event.currentTarget.setPointerCapture(event.pointerId)
+                }}
+                onPointerMove={move}
+                onPointerUp={(event) => {
+                  if (!dragRef.current) return
+                  move(event)
+                  const current = dragRef.current!
+                  dragRef.current = null
+                  setDrag(null)
+                  event.currentTarget.releasePointerCapture(event.pointerId)
+                  if (current.dx || current.dy)
+                    onMove(current.page, current.dx, current.dy)
+                }}
+                onPointerCancel={() => {
+                  dragRef.current = null
+                  setDrag(null)
+                }}
+                onKeyDown={(event) => {
+                  if (!editing || busy || !event.key.startsWith('Arrow')) return
+                  event.preventDefault()
+                  const stepX = snap
+                    ? part.width - sourceOverlap
+                    : event.shiftKey
+                      ? 10
+                      : 1
+                  const stepY = snap
+                    ? part.height - sourceOverlap
+                    : event.shiftKey
+                      ? 10
+                      : 1
+                  onMove(
+                    part.page,
+                    event.key === 'ArrowLeft'
+                      ? -stepX
+                      : event.key === 'ArrowRight'
+                        ? stepX
+                        : 0,
+                    event.key === 'ArrowUp'
+                      ? -stepY
+                      : event.key === 'ArrowDown'
+                        ? stepY
+                        : 0,
+                  )
+                }}
+              >
+                <image
+                  href={part.preview}
+                  width={part.width * sx}
+                  height={part.height * sy}
+                  preserveAspectRatio="none"
+                />
+                {editing && (
+                  <>
+                    <rect
+                      className="source-page-outline"
+                      width={part.width * sx}
+                      height={part.height * sy}
+                      fill="transparent"
+                      stroke="#7c9c88"
+                      strokeWidth="0.3"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                    <rect
+                      width="22"
+                      height="6"
+                      x="1"
+                      y="1"
+                      rx="1"
+                      fill="#eff5e9"
+                      opacity="0.92"
+                    />
+                    <text x="3" y="5" fontSize="3.1" fill="#446b51">
+                      PDF {part.page} · drag
+                    </text>
+                    <title>
+                      Drag to move page {part.page}. Arrow keys move a page;
+                      turn off Snap for fine positioning.
+                    </title>
+                  </>
+                )}
+              </g>
+            )
+          })
+        ) : (
+          <image
+            href={pattern.preview}
+            width={layout.width}
+            height={layout.height}
+            preserveAspectRatio="none"
+          />
+        )}
+        <g pointerEvents="none">
+          {layout.tiles.map((tile) => (
+            <g key={tile.label}>
+              <rect
+                x={tile.x}
+                y={tile.y}
+                width={layout.printableWidth}
+                height={layout.printableHeight}
+                fill="none"
+                stroke="#9aab96"
+                strokeWidth="0.15"
+              />
+              {tileGuides(tile, layout).map((line, i) => (
+                <line
+                  key={i}
+                  x1={tile.x + line.x1}
+                  y1={tile.y + line.y1}
+                  x2={tile.x + line.x2}
+                  y2={tile.y + line.y2}
+                  stroke="#71917b"
+                  strokeWidth="0.18"
+                  strokeDasharray={line.dashed ? '0.5 0.9' : undefined}
+                />
+              ))}
+              {layout.settings.showLabels !== false && (
+                <text
+                  className="sheet-label"
+                  x={tile.x + 1}
+                  y={tile.y + 4}
+                  fontSize="2.8"
+                  fill="#567650"
+                  fontFamily="sans-serif"
+                >
+                  {tile.label}
+                </text>
+              )}
+            </g>
+          ))}
+        </g>
+      </g>
+    </svg>
+  )
+}

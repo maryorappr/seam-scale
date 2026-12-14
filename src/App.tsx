@@ -1,13 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import { makeLayout } from './lib/layout'
-import type { Layout, Paper } from './lib/layout'
+import type { Layout, Paper, Settings } from './lib/layout'
 import { demoPattern } from './lib/pattern'
 import type { Pattern } from './lib/pattern'
-import { exportPatterns } from './lib/export'
+import { exportPatterns, exportDocument } from './lib/export'
+import type { ExportDocument } from './lib/export'
 import { DEFAULT_ASSEMBLY, formatPageRange } from './lib/pages'
 import type { Assembly } from './lib/pages'
 import type { PdfSource } from './lib/import'
 import { PageSelector } from './components/PageSelector'
+import { PatternCanvas } from './components/PatternCanvas'
+import { GridEditor } from './components/GridEditor'
+import { PdfPreview } from './components/PdfPreview'
+import { composeGrid, moveGridCell } from './lib/grid'
+import { UNITS, fromMm, toMm, measurement } from './lib/units'
+import type { Unit } from './lib/units'
 import './App.css'
 
 function App() {
@@ -24,6 +31,23 @@ function App() {
   } | null>(null)
   const sources = useRef(new Set<PdfSource>())
   const [scale, setScale] = useState('100')
+  const [heightScale, setHeightScale] = useState('100')
+  const [linked, setLinked] = useState(true)
+  const [unit, setUnit] = useState<Unit>('mm')
+  const [guideStyle, setGuideStyle] =
+    useState<Settings['guideStyle']>('corners')
+  const [guideSize, setGuideSize] = useState(2)
+  const [showLabels, setShowLabels] = useState(true)
+  const [editingPages, setEditingPages] = useState(true)
+  const [snapPages, setSnapPages] = useState(true)
+  const [skipBlank, setSkipBlank] = useState(false)
+  const [pdfPreview, setPdfPreview] = useState<{
+    document: ExportDocument
+    patterns: Pattern[]
+    layouts: Layout[]
+    excluded: string[]
+    blankKeys: string[]
+  } | null>(null)
   const [paper, setPaper] = useState<Paper>('Letter')
   const [landscape, setLandscape] = useState(false)
   const [margin, setMargin] = useState('10')
@@ -58,6 +82,11 @@ function App() {
       layouts = patterns.map((item) =>
         makeLayout(item.width, item.height, {
           scale: Number(scale) / 100,
+          scaleY: Number(linked ? scale : heightScale) / 100,
+          unit,
+          guideStyle,
+          guideSize,
+          showLabels,
           paper,
           landscape,
           margin: Number(margin),
@@ -91,10 +120,14 @@ function App() {
     if (source !== doc) {
       if (source) closeSource(source)
       setScale('100')
+      setHeightScale('100')
     }
     setSource(doc)
     setSelectedPages(pages)
-    setAssembly(options)
+    setAssembly({
+      ...options,
+      rows: options.rows ?? Math.ceil(pages.length / options.columns),
+    })
     setPatterns(next)
     setActivePattern(0)
     setSelection(null)
@@ -114,8 +147,9 @@ function App() {
       opened = await openPdfSource(file)
       sources.current.add(opened)
       if (opened.pageCount === 1) {
-        const next = await importSelectedPages(opened, [1], DEFAULT_ASSEMBLY)
-        commitSelection(opened, [1], DEFAULT_ASSEMBLY, next)
+        const options = { ...DEFAULT_ASSEMBLY, columns: 1, rows: 1 }
+        const next = await importSelectedPages(opened, [1], options)
+        commitSelection(opened, [1], options, next)
       } else {
         setSelection({ source: opened, pages: [], assembly: DEFAULT_ASSEMBLY })
         setMessage('Choose the template pages you want to use.')
@@ -155,38 +189,153 @@ function App() {
     setMessage('Page selection canceled. Your previous pattern is still open.')
   }
 
+  async function reflow(options: Assembly) {
+    if (!pattern?.parts || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const next = await composeGrid(pattern.parts, options)
+      setPatterns((current) =>
+        current.map((item, i) =>
+          i === activePattern ? { ...item, ...next } : item,
+        ),
+      )
+      setAssembly(options)
+      setMessage(
+        'Pattern arrangement updated. The printable PDF uses these page positions.',
+      )
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not update the grid.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function movePage(page: number, dx: number, dy: number) {
+    if (!pattern?.parts || busy) return
+    try {
+      void reflow(
+        moveGridCell(pattern.parts, assembly, page, dx, dy, snapPages),
+      )
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not move that page.')
+    }
+  }
+
+  const displayNumber = (mm: number) =>
+    Number(fromMm(mm, unit).toFixed(unit === 'in' || unit === 'ft' ? 4 : 2))
+
   async function download() {
-    if (!pattern || !layout || selection) return
+    if (!pattern || !layout || selection || pdfPreview) return
     setBusy(true)
     setError('')
     setMessage('Preparing printable PDF…')
     try {
-      const bytes = await exportPatterns(patterns, layouts)
-      if (window.stitchscale) {
-        const saved = await window.stitchscale.savePdf(bytes)
-        setMessage(
-          saved
-            ? `Saved ${saved.name}. Print the calibration page first at 100% / Actual Size.`
-            : 'Save canceled. Your pattern is still open.',
-        )
-        return
-      }
-      const url = URL.createObjectURL(
-        new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }),
-      )
-      const link = document.createElement('a')
-      link.href = url
-      link.download = 'stitchscale-pattern.pdf'
-      document.body.append(link)
-      link.click()
-      link.remove()
-      window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
-      setMessage(
-        'PDF exported. Print the calibration page first at 100% / Actual Size.',
-      )
+      const excluded = skipBlank
+        ? await (
+            await import('./lib/pdf-preview')
+          ).findBlankTiles(patterns, layouts)
+        : []
+      await saveGenerated(await exportPatterns(patterns, layouts, excluded))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Export failed.')
       setMessage('')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function saveGenerated(bytes: Uint8Array): Promise<boolean> {
+    if (window.stitchscale) {
+      const saved = await window.stitchscale.savePdf(bytes)
+      setMessage(
+        saved
+          ? `Saved ${saved.name}. Print the calibration page first at 100% / Actual Size.`
+          : 'Save canceled. Your pattern is still open.',
+      )
+      return !!saved
+    }
+    const url = URL.createObjectURL(
+      new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }),
+    )
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'stitchscale-pattern.pdf'
+    document.body.append(link)
+    link.click()
+    link.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    setMessage(
+      'PDF exported. Print the calibration page first at 100% / Actual Size.',
+    )
+    return true
+  }
+
+  async function openPdfPreview() {
+    if (!layout || busy) return
+    setBusy(true)
+    setError('')
+    setMessage(
+      skipBlank
+        ? 'Checking artwork for blank sheets…'
+        : 'Preparing PDF preview…',
+    )
+    try {
+      const excluded = skipBlank
+        ? await (
+            await import('./lib/pdf-preview')
+          ).findBlankTiles(patterns, layouts)
+        : []
+      const document = await exportDocument(patterns, layouts, excluded)
+      setPdfPreview({
+        document,
+        patterns: [...patterns],
+        layouts: [...layouts],
+        excluded,
+        blankKeys: excluded,
+      })
+      setMessage('PDF preview ready. Save uses exactly the PDF shown here.')
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : 'Could not prepare the PDF preview.',
+      )
+      setMessage('')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function excludePreviewSheet(key: string, exclude: boolean) {
+    if (!pdfPreview || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const excluded = exclude
+        ? [...new Set([...pdfPreview.excluded, key])]
+        : pdfPreview.excluded.filter((item) => item !== key)
+      const document = await exportDocument(
+        pdfPreview.patterns,
+        pdfPreview.layouts,
+        excluded,
+      )
+      setPdfPreview({ ...pdfPreview, document, excluded })
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not update the PDF.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function savePdfPreview() {
+    if (!pdfPreview || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      if (await saveGenerated(pdfPreview.document.bytes)) setPdfPreview(null)
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : 'Could not save the preview PDF.',
+      )
     } finally {
       setBusy(false)
     }
@@ -221,26 +370,11 @@ function App() {
 
   useEffect(() =>
     window.stitchscale?.onCommand((command) => {
-      if (busy || selection) return
+      if (busy || selection || pdfPreview) return
       if (command === 'open') void open()
       if (command === 'export') void download()
     }),
   )
-
-  const viewWidth = layout
-    ? Math.max(
-        layout.width,
-        layout.cols * (layout.printableWidth - Number(overlap)) +
-          Number(overlap),
-      ) + 20
-    : 300
-  const viewHeight = layout
-    ? Math.max(
-        layout.height,
-        layout.rows * (layout.printableHeight - Number(overlap)) +
-          Number(overlap),
-      ) + 20
-    : 380
 
   return (
     <div className="app">
@@ -305,7 +439,7 @@ function App() {
                   <strong>{pattern?.name ?? 'Loading demo…'}</strong>
                   <small>
                     {pattern
-                      ? `${pattern.width.toFixed(1)} × ${pattern.height.toFixed(1)} mm original`
+                      ? `${measurement(pattern.width, unit)} × ${measurement(pattern.height, unit)} original`
                       : 'Preparing your workspace'}
                   </small>
                 </div>
@@ -340,7 +474,36 @@ function App() {
               <p className="step">02 / MAKE IT YOUR SIZE</p>
               <h2>Room to grow</h2>
               <div className="field">
-                <label htmlFor="scale">Scale</label>
+                <label htmlFor="measurement-unit">Measurements</label>
+                <select
+                  id="measurement-unit"
+                  value={unit}
+                  onChange={(e) => setUnit(e.target.value as Unit)}
+                >
+                  {Object.entries(UNITS).map(([value, item]) => (
+                    <option key={value} value={value}>
+                      {item.label} ({value})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <button
+                id="link-dimensions"
+                className={`link-dimensions ${linked ? 'linked' : ''}`}
+                aria-pressed={linked}
+                onClick={() => {
+                  if (linked) setHeightScale(scale)
+                  setLinked(!linked)
+                }}
+              >
+                {linked
+                  ? '↔ Width & height linked'
+                  : '↔ Width & height independent'}
+              </button>
+              <div className="field">
+                <label htmlFor="scale">
+                  {linked ? 'Scale' : 'Width scale'}
+                </label>
                 <div className="input-unit">
                   <input
                     id="scale"
@@ -362,14 +525,10 @@ function App() {
                       id="width"
                       type="number"
                       min="1"
-                      step="0.1"
+                      step="any"
                       value={
                         pattern && scale !== ''
-                          ? Number(
-                              ((pattern.width * Number(scale)) / 100).toFixed(
-                                1,
-                              ),
-                            )
+                          ? displayNumber((pattern.width * Number(scale)) / 100)
                           : ''
                       }
                       onChange={(e) =>
@@ -377,30 +536,59 @@ function App() {
                           e.target.value === ''
                             ? ''
                             : String(
-                                (Number(e.target.value) /
+                                (toMm(Number(e.target.value), unit) /
                                   (pattern?.width ?? 1)) *
                                   100,
                               ),
                         )
                       }
                     />
-                    <span>mm</span>
+                    <span>{unit}</span>
                   </div>
                 </div>
                 <div className="field">
-                  <label htmlFor="height">Height · linked</label>
-                  <output id="height">
-                    {pattern && scale !== ''
-                      ? ((pattern.height * Number(scale)) / 100).toFixed(1)
-                      : '—'}{' '}
-                    <span>mm</span>
-                  </output>
+                  <label htmlFor="height">
+                    Target height{linked ? ' · linked' : ''}
+                  </label>
+                  <div className="input-unit">
+                    <input
+                      id="height"
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={
+                        pattern && (linked ? scale : heightScale) !== ''
+                          ? displayNumber(
+                              (pattern.height *
+                                Number(linked ? scale : heightScale)) /
+                                100,
+                            )
+                          : ''
+                      }
+                      onChange={(e) => {
+                        const value =
+                          e.target.value === ''
+                            ? ''
+                            : String(
+                                (toMm(Number(e.target.value), unit) /
+                                  (pattern?.height ?? 1)) *
+                                  100,
+                              )
+                        if (linked) setScale(value)
+                        else setHeightScale(value)
+                      }}
+                    />
+                    <span>{unit}</span>
+                  </div>
                 </div>
               </div>
               <p className="hint">
-                All selected templates use the same scale. Proportions stay
-                linked. Scaling also changes seam allowances; garment grading
-                needs a different workflow.
+                {linked
+                  ? 'Width and height keep their proportions.'
+                  : 'Width and height can change independently; this stretches the pattern.'}{' '}
+                All selected templates use the same settings. Scaling also
+                changes seam allowances; garment grading needs a different
+                workflow.
               </p>
             </section>
             <section>
@@ -439,12 +627,18 @@ function App() {
                     <input
                       id="margin"
                       type="number"
-                      min="5"
-                      step="1"
-                      value={margin}
-                      onChange={(e) => setMargin(e.target.value)}
+                      min={fromMm(5, unit)}
+                      step="any"
+                      value={margin === '' ? '' : displayNumber(Number(margin))}
+                      onChange={(e) =>
+                        setMargin(
+                          e.target.value === ''
+                            ? ''
+                            : String(toMm(Number(e.target.value), unit)),
+                        )
+                      }
                     />
-                    <span>mm</span>
+                    <span>{unit}</span>
                   </div>
                 </div>
                 <div className="field">
@@ -454,14 +648,63 @@ function App() {
                       id="overlap"
                       type="number"
                       min="0"
-                      step="1"
-                      value={overlap}
-                      onChange={(e) => setOverlap(e.target.value)}
+                      step="any"
+                      value={
+                        overlap === '' ? '' : displayNumber(Number(overlap))
+                      }
+                      onChange={(e) =>
+                        setOverlap(
+                          e.target.value === ''
+                            ? ''
+                            : String(toMm(Number(e.target.value), unit)),
+                        )
+                      }
                     />
-                    <span>mm</span>
+                    <span>{unit}</span>
                   </div>
                 </div>
               </div>
+              <div className="dimensions">
+                <div className="field">
+                  <label htmlFor="guide-style">Alignment guides</label>
+                  <select
+                    id="guide-style"
+                    value={guideStyle}
+                    onChange={(e) =>
+                      setGuideStyle(e.target.value as Settings['guideStyle'])
+                    }
+                  >
+                    <option value="corners">Small corners</option>
+                    <option value="crosses">Small crosses</option>
+                    <option value="dashed">Dashed edges</option>
+                    <option value="none">Off</option>
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="guide-size">Mark size</label>
+                  <select
+                    id="guide-size"
+                    value={guideSize}
+                    disabled={guideStyle === 'none' || guideStyle === 'dashed'}
+                    onChange={(e) => setGuideSize(Number(e.target.value))}
+                  >
+                    {[1, 2, 4].map((value) => (
+                      <option key={value} value={value}>
+                        {measurement(value, unit)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <label className="check-label sheet-labels">
+                <input
+                  id="sheet-labels"
+                  type="checkbox"
+                  checked={showLabels}
+                  onChange={(e) => setShowLabels(e.target.checked)}
+                />
+                Show small sheet labels
+              </label>
               <div className="print-note">
                 <strong>Measure once. Print with confidence.</strong>
                 <p>
@@ -469,6 +712,26 @@ function App() {
                   Actual Size and check it first.
                 </p>
               </div>
+              <label className="check-label">
+                <input
+                  id="skip-blank"
+                  type="checkbox"
+                  checked={skipBlank}
+                  onChange={(e) => setSkipBlank(e.target.checked)}
+                />
+                Skip blank pattern sheets
+              </label>
+              <p className="hint">
+                Checks the pattern artwork before adding guides. Preview lets
+                you remove or restore individual sheets.
+              </p>
+              <button
+                className="preview-export"
+                disabled={busy || !layout}
+                onClick={() => void openPdfPreview()}
+              >
+                Preview PDF before saving
+              </button>
               <button
                 className="export"
                 onClick={() => void download()}
@@ -524,6 +787,19 @@ function App() {
                 </button>
               </div>
             )}
+            {pattern?.parts && assembly.mode === 'grid' && (
+              <GridEditor
+                key={`${pattern.name}:${pattern.sourcePages?.join(',')}:${assembly.columns}:${assembly.rows}`}
+                assembly={assembly}
+                count={pattern.parts.length}
+                busy={busy}
+                editing={editingPages}
+                snap={snapPages}
+                onEditing={setEditingPages}
+                onSnap={setSnapPages}
+                onApply={(options) => void reflow(options)}
+              />
+            )}
             <div className="preview-toolbar">
               <div>
                 <span className="live-dot" />
@@ -545,87 +821,16 @@ function App() {
             </div>
             <div className="preview-stage">
               {layout && pattern ? (
-                <svg
-                  className="pattern-canvas"
-                  role="img"
-                  aria-label={`Pattern ${layout.width.toFixed(1)} by ${layout.height.toFixed(1)} millimeters, ${layout.rows} rows by ${layout.cols} columns`}
-                  viewBox={`0 0 ${viewWidth} ${viewHeight}`}
-                  style={{ width: `${zoom}%` }}
-                >
-                  <defs>
-                    <pattern
-                      id="dots"
-                      width="5"
-                      height="5"
-                      patternUnits="userSpaceOnUse"
-                    >
-                      <circle cx="1" cy="1" r="0.18" fill="#c5c9bc" />
-                    </pattern>
-                  </defs>
-                  <rect
-                    width={viewWidth}
-                    height={viewHeight}
-                    fill="url(#dots)"
-                  />
-                  <g transform="translate(10 10)">
-                    <rect
-                      width={layout.width}
-                      height={layout.height}
-                      fill="white"
-                    />
-                    <image
-                      href={pattern.preview}
-                      width={layout.width}
-                      height={layout.height}
-                      preserveAspectRatio="none"
-                    />
-                    {layout.tiles.map((tile) => (
-                      <g key={tile.label}>
-                        <rect
-                          x={tile.x}
-                          y={tile.y}
-                          width={layout.printableWidth}
-                          height={layout.printableHeight}
-                          fill="none"
-                          stroke="#507f73"
-                          strokeWidth="0.5"
-                        />
-                        {Number(overlap) > 0 && (
-                          <rect
-                            x={tile.x + Number(overlap)}
-                            y={tile.y + Number(overlap)}
-                            width={layout.printableWidth - Number(overlap) * 2}
-                            height={
-                              layout.printableHeight - Number(overlap) * 2
-                            }
-                            fill="none"
-                            stroke="#709a8a"
-                            strokeWidth="0.25"
-                            strokeDasharray="2 2"
-                          />
-                        )}
-                        <rect
-                          x={tile.x + 2}
-                          y={tile.y + 2}
-                          width="13"
-                          height="8"
-                          rx="2"
-                          fill="#245d50"
-                        />
-                        <text
-                          x={tile.x + 8.5}
-                          y={tile.y + 7.7}
-                          fontSize="4.5"
-                          textAnchor="middle"
-                          fill="white"
-                          fontFamily="sans-serif"
-                        >
-                          {tile.label}
-                        </text>
-                      </g>
-                    ))}
-                  </g>
-                </svg>
+                <PatternCanvas
+                  pattern={pattern}
+                  layout={layout}
+                  zoom={zoom}
+                  editing={editingPages && !!pattern.parts}
+                  busy={busy}
+                  snap={snapPages}
+                  sourceOverlap={assembly.overlap}
+                  onMove={movePage}
+                />
               ) : (
                 <div className="preview-empty">
                   {layoutError || 'Preparing the pattern…'}
@@ -634,8 +839,10 @@ function App() {
             </div>
             <div className="preview-footer">
               <span>
-                <i /> Printable footprints <span className="dash">┄</span>{' '}
-                Overlap guides
+                <i /> Paper boundaries ·{' '}
+                {guideStyle === 'none'
+                  ? 'Alignment guides off'
+                  : `${guideStyle} guides`}
               </span>
               <strong>
                 {layout ? `${layout.cols} across × ${layout.rows} down` : '—'}
@@ -659,9 +866,29 @@ function App() {
           </span>
         </footer>
       </main>
+      {pdfPreview && (
+        <PdfPreview
+          document={pdfPreview.document}
+          excluded={pdfPreview.excluded}
+          skippedBlank={
+            pdfPreview.excluded.filter((key) =>
+              pdfPreview.blankKeys.includes(key),
+            ).length
+          }
+          busy={busy}
+          error={error}
+          onExclude={(key, exclude) => void excludePreviewSheet(key, exclude)}
+          onSave={() => void savePdfPreview()}
+          onClose={() => {
+            setPdfPreview(null)
+            setError('')
+          }}
+        />
+      )}
       {selection && (
         <PageSelector
           source={selection.source}
+          unit={unit}
           initialPages={selection.pages}
           initialAssembly={selection.assembly}
           busy={busy}

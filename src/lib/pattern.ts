@@ -1,5 +1,6 @@
 import { PDFDocument, rgb } from 'pdf-lib'
 import { MM_TO_PT } from './layout'
+import type { PlacedCell } from './grid'
 
 export type Pattern = {
   name: string
@@ -9,6 +10,7 @@ export type Pattern = {
   preview: string
   sourcePages?: number[]
   rasterized?: boolean
+  parts?: PlacedCell[]
 }
 
 export async function demoPattern(): Promise<Pattern> {

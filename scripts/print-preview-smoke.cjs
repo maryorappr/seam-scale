@@ -1,0 +1,147 @@
+const { app, dialog } = require('electron')
+const assert = require('node:assert/strict')
+const fs = require('node:fs/promises')
+const os = require('node:os')
+const path = require('node:path')
+const { PDFDocument, rgb } = require('pdf-lib')
+const { start } = require('../electron/main.cjs')
+let temp
+const timeout = setTimeout(() => {
+  console.error('Print preview regression timed out')
+  app.exit(1)
+}, 90_000)
+
+async function run() {
+  temp = await fs.mkdtemp(path.join(os.tmpdir(), 'stitchscale-print-preview-'))
+  const input = path.join(temp, 'blank-tiles.pdf')
+  const output = path.join(temp, 'preview-output.pdf')
+  const P = 72 / 25.4
+  const source = await PDFDocument.create()
+  const artwork = source.addPage([400 * P, 400 * P])
+  artwork.drawRectangle({
+    x: 25 * P,
+    y: 315 * P,
+    width: 60 * P,
+    height: 60 * P,
+    color: rgb(1, 0, 0),
+  })
+  artwork.drawRectangle({
+    x: 220 * P,
+    y: 40 * P,
+    width: 40 * P,
+    height: 40 * P,
+    color: rgb(0, 0, 1),
+  })
+  await fs.writeFile(input, await source.save())
+  let saves = 0
+  dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [input] })
+  dialog.showSaveDialog = async () => {
+    saves++
+    return { canceled: false, filePath: output }
+  }
+  const window = await start({ show: false })
+  const contents = window.webContents
+  contents.setBackgroundThrottling(false)
+  contents.setZoomFactor(1)
+  const evaluate = (code) => contents.executeJavaScript(code)
+  async function until(expression) {
+    const end = Date.now() + 40_000
+    while (Date.now() < end) {
+      if (await evaluate(expression)) return
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
+    throw new Error(
+      `Expected ${expression}\n${await evaluate('document.body.innerText')}`,
+    )
+  }
+  await until('!!document.querySelector(".pattern-canvas")')
+  await evaluate('document.querySelector(".import").click()')
+  await until(
+    'document.querySelector(".source strong").textContent === "blank-tiles.pdf"',
+  )
+  await evaluate('document.querySelector("#skip-blank").click()')
+  await evaluate('document.querySelector(".preview-export").click()')
+  await until(
+    '!!document.querySelector(".pdf-preview[open]") && !document.querySelector(".save-preview").disabled',
+  )
+  assert.equal(saves, 0)
+  assert.equal(
+    await evaluate(
+      'document.querySelectorAll(".pdf-page-list > button").length',
+    ),
+    4,
+  )
+  assert.ok(
+    await evaluate(
+      'document.querySelector(".pdf-preview-heading").textContent.includes("4 blank pattern sheets skipped")',
+    ),
+  )
+  const coloredMap = await evaluate(
+    '(()=>{const c=document.querySelector(".pdf-page-stage canvas"); const p=c.getContext("2d").getImageData(0,0,c.width,c.height).data;let red=0,blue=0;for(let i=0;i<p.length;i+=4){if(p[i]>170&&p[i+1]<100&&p[i+2]<100)red++;if(p[i+2]>170&&p[i]<100&&p[i+1]<100)blue++;}return {red,blue}})()',
+  )
+  assert.ok(
+    coloredMap.red > 20 && coloredMap.blue > 20,
+    'Assembly map must contain both artwork shapes',
+  )
+  await evaluate(
+    'document.querySelectorAll(".pdf-page-list > button")[3].click()',
+  )
+  await until(
+    '!document.querySelector(".save-preview").disabled && document.querySelector(".pdf-page-stage canvas").getAttribute("aria-label").includes("B2")',
+  )
+  await evaluate('document.querySelector(".exclude-sheet").click()')
+  await until(
+    'document.querySelectorAll(".pdf-page-list > button").length === 3 && !document.querySelector(".save-preview").disabled',
+  )
+  assert.equal(saves, 0)
+  await evaluate('document.querySelector(".save-preview").click()')
+  await until(
+    '!document.querySelector(".pdf-preview") && document.querySelector(".status").textContent.includes("Saved preview-output.pdf")',
+  )
+  assert.equal(saves, 1)
+  assert.equal(
+    (await PDFDocument.load(await fs.readFile(output))).getPageCount(),
+    3,
+  )
+  await evaluate('document.querySelector(".preview-export").click()')
+  await until(
+    '!!document.querySelector(".pdf-preview[open]") && !document.querySelector(".save-preview").disabled',
+  )
+  assert.equal(
+    await evaluate(
+      'document.querySelectorAll(".pdf-page-list > button").length',
+    ),
+    4,
+  )
+  await evaluate('document.querySelector(".excluded-sheets button").click()')
+  await until(
+    'document.querySelectorAll(".pdf-page-list > button").length === 5 && !document.querySelector(".save-preview").disabled',
+  )
+  assert.ok(
+    await evaluate(
+      'document.querySelector(".pdf-preview-heading").textContent.includes("3 blank pattern sheets skipped")',
+    ),
+  )
+  await fs.mkdir(path.join(__dirname, '../release'), { recursive: true })
+  await fs.writeFile(
+    path.join(__dirname, '../release/print-preview.png'),
+    (await contents.capturePage()).toPNG(),
+  )
+  await evaluate(
+    'document.querySelector(".pdf-preview-heading > button").click()',
+  )
+  await until('!document.querySelector(".pdf-preview")')
+  assert.equal(saves, 1)
+  clearTimeout(timeout)
+  await fs.rm(temp, { recursive: true, force: true })
+  console.log(
+    'Print preview regression passed: artwork in map, four blank sheets removed despite guides, individual removal/restoration, matching saved page count, and no save dialog before explicit Save.',
+  )
+  app.exit(0)
+}
+run().catch(async (error) => {
+  console.error(error)
+  clearTimeout(timeout)
+  if (temp) await fs.rm(temp, { recursive: true, force: true }).catch(() => {})
+  app.exit(1)
+})

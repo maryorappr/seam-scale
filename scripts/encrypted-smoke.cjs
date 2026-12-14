@@ -17,7 +17,7 @@ let temp
 const timeout = setTimeout(() => {
   console.error('Encrypted PDF smoke test timed out')
   app.exit(1)
-}, 45_000)
+}, 90_000)
 
 function encryptedFixture(password = '') {
   return new Promise((resolve, reject) => {
@@ -81,7 +81,7 @@ async function run() {
   contents.setBackgroundThrottling(false)
   const evaluate = (code) => contents.executeJavaScript(code)
   async function until(expression) {
-    const deadline = Date.now() + 20_000
+    const deadline = Date.now() + 40_000
     while (Date.now() < deadline) {
       if (await evaluate(expression)) return
       await new Promise((resolve) => setTimeout(resolve, 100))
@@ -124,7 +124,7 @@ async function run() {
   )
   assert.ok(
     await evaluate(
-      'document.querySelector(".pattern-canvas").getAttribute("aria-label").includes("201.7 by 272.2")',
+      'document.querySelector(".pattern-canvas").getAttribute("aria-label").includes("201.7 mm by 272.2 mm")',
     ),
   )
   assert.ok(

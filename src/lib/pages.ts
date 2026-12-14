@@ -1,14 +1,11 @@
 import { PDFDocument, PDFName, PDFNumber } from 'pdf-lib'
 import { MM_TO_PT as P } from './layout'
+import { composeGrid } from './grid'
+import type { Assembly, GridCell, PlacedCell } from './grid'
+export type { Assembly } from './grid'
 
-export type Assembly = {
-  mode: 'separate' | 'grid'
-  columns: number
-  trim: number
-  overlap: number
-}
 export const DEFAULT_ASSEMBLY: Assembly = {
-  mode: 'separate',
+  mode: 'grid',
   columns: 2,
   trim: 0,
   overlap: 0,
@@ -18,6 +15,7 @@ export type PreparedPage = {
   width: number
   height: number
   sourcePages: number[]
+  parts?: PlacedCell[]
 }
 
 export function validatePageSelection(
@@ -136,26 +134,28 @@ export async function preparePages(
     overlap >= Math.min(cellWidth, cellHeight) / 2
   )
     throw new Error('Source trim or overlap removes too much of each page.')
-  const rows = Math.ceil(pages.length / columns)
-  const width = cellWidth + (columns - 1) * (cellWidth - overlap)
-  const height = cellHeight + (rows - 1) * (cellHeight - overlap)
-  const doc = await PDFDocument.create()
-  const canvas = doc.addPage([width * P, height * P])
+  const cells: GridCell[] = []
   for (const [i, page] of pages.entries()) {
+    const doc = await PDFDocument.create()
+    const canvas = doc.addPage([cellWidth * P, cellHeight * P])
     const embedded = await doc.embedPage(page, {
       left: trim * P,
       bottom: trim * P,
       right: (pageWidth - trim) * P,
       top: (pageHeight - trim) * P,
     })
-    const x = (i % columns) * (cellWidth - overlap)
-    const y = Math.floor(i / columns) * (cellHeight - overlap)
     canvas.drawPage(embedded, {
-      x: x * P,
-      y: (height - y - cellHeight) * P,
+      x: 0,
+      y: 0,
       width: cellWidth * P,
       height: cellHeight * P,
     })
+    cells.push({
+      page: numbers[i],
+      bytes: await doc.save(),
+      width: cellWidth,
+      height: cellHeight,
+    })
   }
-  return [{ bytes: await doc.save(), width, height, sourcePages: numbers }]
+  return [await composeGrid(cells, assembly)]
 }
