@@ -21,6 +21,7 @@ let allowClose = false
 let closePrompt = false
 let savedForClose = false
 const projectPaths = new Map()
+let recoveryQueue = Promise.resolve()
 
 function entryUrl() {
   const devUrl = !app.isPackaged && process.env.STITCHSCALE_DEV_URL
@@ -118,9 +119,9 @@ function registerFiles() {
       throw error
     }
   })
-  let recoveryQueue = Promise.resolve()
   ipcMain.handle('project:autosave', (event, bytes) => {
     requireMainFrame(event)
+    if (allowClose) return
     const result = recoveryQueue.then(() => atomicWrite(recovery(), bytes))
     recoveryQueue = result.catch(() => {})
     return result
@@ -273,6 +274,7 @@ async function createWindow({ show = true } = {}) {
     event.preventDefault()
     if (closePrompt) return
     closePrompt = true
+    const wasBusy = documentBusy
     void dialog
       .showMessageBox(
         window,
@@ -295,15 +297,23 @@ async function createWindow({ show = true } = {}) {
       )
       .then((result) => {
         closePrompt = false
-        if (documentBusy) return
+        if (wasBusy || documentBusy) return
         if (result.response === 1) {
-          void fs
-            .rm(path.join(app.getPath('userData'), 'recovery.stitchscale'), {
-              force: true,
-            })
+          allowClose = true
+          void recoveryQueue
+            .then(() =>
+              fs.rm(
+                path.join(app.getPath('userData'), 'recovery.stitchscale'),
+                {
+                  force: true,
+                },
+              ),
+            )
             .then(() => {
-              allowClose = true
               window.close()
+            })
+            .catch(() => {
+              allowClose = false
             })
         } else if (result.response === 0)
           window.webContents.send('pattern:command', 'save-project-and-close')
@@ -343,10 +353,21 @@ async function start(options) {
 }
 
 if (require.main === module) {
-  start().catch((error) => {
-    dialog.showErrorBox('StitchScale could not start', error.message)
-    app.exit(1)
-  })
+  const primary = !app.isPackaged || app.requestSingleInstanceLock()
+  if (!primary) app.quit()
+  else {
+    app.on('second-instance', () => {
+      if (mainWindow) {
+        if (mainWindow.isMinimized()) mainWindow.restore()
+        mainWindow.show()
+        mainWindow.focus()
+      }
+    })
+    start().catch((error) => {
+      dialog.showErrorBox('StitchScale could not start', error.message)
+      app.exit(1)
+    })
+  }
 }
 
 module.exports = { start }
