@@ -36,9 +36,9 @@ See the [active Phase 2 task list](PHASE-2.md) for development order and accepta
 2. Implemented: reconstruct one continuous grid pattern before scaling; never independently resize old tiles when grid mode is selected. Separate mode is explicitly for independent templates.
 3. Implemented in 0.4.0: normalize rotated/cropped/custom-unit PDF pages with physical-dimension regressions; vector normalization remains future work.
 4. Add scans/images with two-point calibration and deskew. Photo perspective correction is an additional enhancement.
-5. Implemented: mm/cm/in/ft display, independent width/height scaling, preview zoom, and selected-source-page export. Implemented in Phase 2 development: save one printed sheet from the PDF preview. Two-point target measurement and canvas pan are pending.
+5. Implemented: mm/cm/in/ft display, independent width/height scaling, preview zoom, and selected-source-page export. Implemented in Phase 2 development: save one printed sheet from the PDF preview, pan the canvas and resize from a two-point measurement.
 6. Implemented in 0.4.0: size-layer selection with shared thumbnail/normalized-export visibility and layer-persistence/pixel regressions.
-7. Implemented in 0.4.0: self-contained versioned projects, atomic saves, desktop recovery, bounded undo/redo, lazy composition, and stable named piece-region IDs with derived cross-page fragments. Editable contours and stable sewing-edge IDs remain Phase 3 work.
+7. Implemented in 0.4.0: self-contained versioned projects, atomic saves, desktop recovery, bounded undo/redo, lazy composition, and stable named piece-region IDs with derived cross-page fragments. Manual polygon tracing across aligned pages and separate piece scaling are available. Editable curves, automatic reconstruction and stable sewing-edge IDs remain Phase 3 work.
 8. Test the Windows desktop app with agreed printers and improve keyboard accessibility/error recovery.
 
 Exit: representative patterns complete without Acrobat editing; reopening retains scale; unsupported cases are explicit; physical printing and assembly pass.
