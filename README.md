@@ -4,7 +4,7 @@ A Windows desktop workspace for resizing sewing patterns, planning home printing
 
 ## Status
 
-**0.6.7** places **Print…** in the **Print** tab alongside the paper settings. You can also print from PDF Preview or press **Ctrl+P**. Choose **Original PDF**, **Letter** or **A4** in the Paper menu. The workspace keeps the pattern visible while you edit in Pattern, Size and Print tabs. Use **Edit → Preferences** or **Ctrl+,** to set defaults and screen colors on Windows. The first assembly map includes a 2-inch test square by default. [Read the Phase 1 walkthrough, limits and printer checks](docs/PHASE-1.md).
+**0.6.8** adds a Projects library on Windows. **0.6.6** placed **Print…** in the **Print** tab alongside the paper settings. You can also print from PDF Preview or press **Ctrl+P**. Choose **Original PDF**, **Letter** or **A4** in the Paper menu. The workspace keeps the pattern visible while you edit in Pattern, Size and Print tabs. Use **Edit → Preferences** or **Ctrl+,** to set defaults and screen colors on Windows. The first assembly map includes a 2-inch test square by default. [Read the Phase 1 walkthrough, limits and printer checks](docs/PHASE-1.md).
 
 Pattern preparation desktop MVP. Source repository: [maryorappr/stitchscale](https://github.com/maryorappr/stitchscale). The application processes files locally; no hosted processing service is required.
 
@@ -16,7 +16,7 @@ Version 0.4.0 adds editable project files, undo/redo, automatic desktop recovery
 
 ## Open the Windows app
 
-Build output: `release/0.6.7/StitchScale-0.6.7-Windows-x64.exe`. The unpacked app is `release/0.6.7/win-unpacked/StitchScale.exe`. Double-click to open; no installer is required. These are unsigned development builds. Use **Save project** to keep the editable arrangement in a self-contained `.stitchscale` file. An exported PDF is a separate print output.
+Build output: `release/0.6.8/StitchScale-0.6.8-Windows-x64.exe`. The unpacked app is `release/0.6.8/win-unpacked/StitchScale.exe`. Double-click to open; no installer is required. These are unsigned development builds. Use **Save project** to keep the editable arrangement in a self-contained `.stitchscale` file. An exported PDF is a separate print output.
 
 Version 0.2.1 fixes the encrypted-document error encountered after selecting pages. Selected pages of these PDFs are rendered at up to 300 dpi while retaining exact physical dimensions, then assembled/scaled normally. Large enlargements can soften image-based lines. Documents requiring an opening password still need a copy that opens without one.
 
@@ -44,8 +44,10 @@ Resizing automatically uses your printer paper. Set the preferred paper under **
 
 ## Keep your arrangement
 
+Click **Projects** to open the library. The first **Save project** asks for a name and creates its own folder under the app’s Projects folder. The library shows saved projects by last edit. **Open folder** reveals their location in File Explorer. Use **Browse project files…** to open a portable project from another location, then **Save current project here…** to add a copy to the library. **Save as…** continues to save portable copies to a location you choose.
+
 - **Save project** (Ctrl+S) stores the PDF source, page positions, sizing/print settings, selected layers, sheet exclusions, and named regions. **Save as…** (Ctrl+Alt+S) makes another file.
-- **Open project** (Ctrl+Shift+O) restores it even if the original PDF has moved.
+- **Projects** (Ctrl+Shift+P) lists your saved projects. **Open project file…** (Ctrl+Shift+O) opens a portable file even if its original PDF has moved.
 - **Undo** (Ctrl+Z) and **Redo** (Ctrl+Y or Ctrl+Shift+Z) cover document changes. History is limited to 100 edits and starts fresh after loading.
 - Desktop recovery saves after a one-second pause and restores the last completed session on startup. The toolbar reports its status. Save an explicit project file for a portable copy; the most recent unsaved second can be lost in a crash.
 - Closing with changes offers Save, Discard, or Cancel. Canceling Save keeps the app open.

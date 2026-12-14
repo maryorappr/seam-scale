@@ -1,5 +1,16 @@
 export {}
 
+export type ProjectFile = {
+  id: string
+  name: string
+  libraryKey?: string
+  libraryCreated?: number
+}
+export type ProjectLibrary = {
+  folder: string
+  projects: { key: string; name: string; modified: number }[]
+}
+
 declare global {
   interface Window {
     stitchscale?: {
@@ -11,15 +22,24 @@ declare global {
       openPdf: () => Promise<{ name: string; bytes: Uint8Array } | null>
       printPdf: (bytes: Uint8Array) => Promise<'submitted' | 'canceled'>
       savePdf: (bytes: Uint8Array) => Promise<{ name: string } | null>
-      openProject: () => Promise<{
-        id: string
-        name: string
-        bytes: Uint8Array
-      } | null>
+      listProjects: () => Promise<ProjectLibrary>
+      showProjectsFolder: () => Promise<void>
+      openLibraryProject: (
+        key: string,
+      ) => Promise<ProjectFile & { bytes: Uint8Array }>
+      resumeLibraryProject: (
+        key: string,
+        created: number,
+      ) => Promise<ProjectFile | null>
+      createLibraryProject: (
+        name: string,
+        bytes: Uint8Array,
+      ) => Promise<ProjectFile>
+      openProject: () => Promise<(ProjectFile & { bytes: Uint8Array }) | null>
       saveProject: (
         bytes: Uint8Array,
         id?: string,
-      ) => Promise<{ id: string; name: string } | null>
+      ) => Promise<ProjectFile | null>
       documentStatus: (status: {
         dirty: boolean
         busy: boolean
@@ -36,6 +56,7 @@ declare global {
             | 'export'
             | 'print'
             | 'open-project'
+            | 'projects'
             | 'save-project'
             | 'save-project-as'
             | 'save-project-and-close'

@@ -17,7 +17,9 @@ type AssetPattern = Omit<Pattern, 'bytes' | 'preview' | 'parts'> & {
   parts?: (Omit<PlacedCell, 'bytes' | 'preview'> & { asset: string })[]
 }
 const projectSettings = { ...DEFAULT_SETTINGS, ...DEFAULT_OUTPUT }
+type RecoveryProject = { key: string; created: number }
 type Manifest = {
+  recoveryProject?: RecoveryProject
   format: 'stitchscale'
   version: number
   settings: typeof projectSettings
@@ -84,6 +86,7 @@ export function documentLayouts(document: WorkspaceDocument) {
 }
 export async function encodeProject(
   document: WorkspaceDocument,
+  recoveryProject?: RecoveryProject,
 ): Promise<Uint8Array> {
   check(document.patterns.length, 'Open a pattern before saving a project.')
   documentLayouts(document)
@@ -130,6 +133,7 @@ export async function encodeProject(
   ) as typeof projectSettings
   const manifest: Manifest = {
     format: 'stitchscale',
+    recoveryProject,
     version: PROJECT_VERSION,
     settings,
     selectedPages: document.selectedPages,
@@ -159,6 +163,7 @@ export async function encodeProject(
   return bytes
 }
 export type DecodedProject = {
+  recoveryProject?: RecoveryProject
   document: WorkspaceDocument
   source: { name: string; bytes: Uint8Array } | null
 }
@@ -435,5 +440,16 @@ export async function decodeProject(
     check(data.length <= 25 * 1024 * 1024)
     source = { name: m.source.name, bytes: data }
   }
-  return { document, source }
+  const recovery = m.recoveryProject
+  return {
+    document,
+    source,
+    recoveryProject:
+      recovery &&
+      typeof recovery.key === 'string' &&
+      recovery.key.length <= 80 &&
+      Number.isFinite(recovery.created)
+        ? recovery
+        : undefined,
+  }
 }

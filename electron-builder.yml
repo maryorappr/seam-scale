@@ -9,6 +9,7 @@ files:
   - electron/files.cjs
   - electron/printing.cjs
   - electron/projects.cjs
+  - electron/project-library.cjs
   - electron/preferences.cjs
   - package.json
 asar: true

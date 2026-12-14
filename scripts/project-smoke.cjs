@@ -188,7 +188,7 @@ async function run() {
   await inputValue('piece-name', 'Eyes')
   await click('.apply-piece')
   await click('.back-controls')
-  await click('.save-project')
+  await click('.save-project-as')
   await until(
     'document.querySelector(".status").textContent.includes("Saved project saved.stitchscale") && !document.querySelector(".save-project").disabled',
   )
@@ -206,7 +206,8 @@ async function run() {
   )
   await fs.rename(input, path.join(temp, 'moved-original.pdf'))
   await inputValue('scale', 175)
-  await click('.open-project')
+  await click('.toggle-project-library')
+  await click('.browse-projects')
   await until(
     'document.querySelector("#scale").value === "150" && !document.querySelector(".save-project").disabled',
   )
@@ -270,11 +271,13 @@ async function run() {
   )
   selectedProject = path.join(temp, 'corrupt.stitchscale')
   await fs.writeFile(selectedProject, Buffer.from('PK\x03\x04bad archive'))
-  await click('.open-project')
+  await click('.toggle-project-library')
+  await click('.browse-projects')
   await until(
     'document.querySelector(".error")?.textContent.length > 0 && !document.querySelector(".save-project").disabled',
   )
   assert.equal(await evaluate('document.querySelector("#scale").value'), '160')
+  await click('.toggle-project-library')
   await until(
     'document.querySelector(".project-toolbar").textContent.includes("Recovery copy saved")',
   )
@@ -331,22 +334,29 @@ async function run() {
   await until('!document.querySelector(".save-project").disabled')
   app.quit = () => {} // Keep the harness alive long enough to inspect the final close/save.
   closeResponse = 0
-  cancelSave = true
   window.close()
-  await until(
-    'document.querySelector(".status").textContent.includes("save canceled")',
-  )
+  await until('!!document.querySelector(".project-name-form")')
+  await click('.project-name-form button[type="button"]')
   assert.equal(
     window.isDestroyed(),
     false,
     'Canceling Save during close must retain the document',
   )
-  cancelSave = false
+  await click('.toggle-project-library')
   const closed = new Promise((resolve) => window.once('closed', resolve))
   window.close()
+  await until('!!document.querySelector(".project-name-form")')
+  await inputValue('library-project-name', 'Final pattern')
+  await click('.confirm-library-save')
   await closed
+  const libraryFile = path.join(
+    app.getPath('userData'),
+    'Projects',
+    'Final pattern',
+    'Project.stitchscale',
+  )
   const finalManifest = JSON.parse(
-    strFromU8(unzipSync(await fs.readFile(project))['project.json']),
+    strFromU8(unzipSync(await fs.readFile(libraryFile))['project.json']),
   )
   assert.equal(finalManifest.source.name, 'custom-unit.pdf')
   clearTimeout(timeout)

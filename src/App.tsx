@@ -1,4 +1,5 @@
 import { useWorkspace } from './hooks/useWorkspace'
+import { ProjectLibraryPage } from './components/ProjectLibraryPage'
 import { ProjectToolbar } from './components/ProjectToolbar'
 import { WorkspaceSidebar } from './components/WorkspaceSidebar'
 import { PreferencesDialog } from './components/PreferencesDialog'
@@ -52,7 +53,10 @@ function App() {
         </div>
         <ProjectToolbar workspace={workspace} />
       </header>
-      <main className="workspace">
+      {workspace.projectFiles.libraryOpen && (
+        <ProjectLibraryPage workspace={workspace} />
+      )}
+      <main className="workspace" hidden={workspace.projectFiles.libraryOpen}>
         <WorkspaceSidebar workspace={workspace} />
         <section className="preview" aria-label="Pattern preview">
           {patterns.length > 1 && (

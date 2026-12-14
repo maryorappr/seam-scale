@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { useProjectDocument } from './useProjectDocument'
+import type { ProjectFile } from '../desktop'
 import type { PdfSource } from '../lib/import'
 import { encodeProject, decodeProject } from '../lib/project-file'
 import { demoPattern } from '../lib/pattern'
@@ -26,14 +27,23 @@ export function useProjectFiles({
   setMessage,
   registerSource,
 }: Props) {
-  const [file, setFile] = useState<{ id: string; name: string } | null>(null)
+  const [file, setFile] = useState<ProjectFile | null>(null)
+  const [libraryOpen, setLibraryOpen] = useState(false)
+  const [naming, setNaming] = useState<{ close: boolean } | null>(null)
   const [ready, setReady] = useState(false)
   const [recoveryStatus, setRecoveryStatus] = useState('')
   const picker = useRef<HTMLInputElement>(null)
-  const latest = useRef(project.document)
+  const opening = useRef(false)
+  const libraryKey = file?.libraryKey
+  const libraryCreated = file?.libraryCreated
+  const latest = useRef({
+    document: project.document,
+    libraryKey,
+    libraryCreated,
+  })
   useEffect(() => {
-    latest.current = project.document
-  }, [project.document])
+    latest.current = { document: project.document, libraryKey, libraryCreated }
+  }, [project.document, libraryKey, libraryCreated])
   const autosaveQueue = useRef(Promise.resolve())
   async function restore(bytes: Uint8Array) {
     const decoded = await decodeProject(bytes)
@@ -48,7 +58,10 @@ export function useProjectFiles({
         }),
       )
     if (source) registerSource(source)
-    return { ...decoded.document, patterns, source }
+    return {
+      document: { ...decoded.document, patterns, source },
+      recoveryProject: decoded.recoveryProject,
+    }
   }
   const defaultsReady = initialDefaults !== null
   // Initialization intentionally runs once per mount. Its operations use the
@@ -61,18 +74,27 @@ export function useProjectFiles({
     void (async () => {
       try {
         const recovery = await window.stitchscale?.recoverProject()
-        const document = recovery
-          ? await restore(recovery)
-          : {
-              ...emptyDocument(),
-              ...initialDefaults,
-              patterns: [await demoPattern()],
-            }
+        const restored = recovery ? await restore(recovery) : null
+        const reference = restored?.recoveryProject
+        const recoveredFile = reference
+          ? await window.stitchscale
+              ?.resumeLibraryProject(reference.key, reference.created)
+              .catch(() => null)
+          : null
+        const document = restored?.document ?? {
+          ...emptyDocument(),
+          ...initialDefaults,
+          patterns: [await demoPattern()],
+        }
         if (!active) {
           await document.source?.close()
           return
         }
         project.reset(document)
+        if (recoveredFile) {
+          setFile(recoveredFile)
+          project.markSaved(null)
+        }
         if (recovery)
           setMessage(
             'Recovered your previous session. Save a project file to keep a portable copy.',
@@ -111,14 +133,18 @@ export function useProjectFiles({
   useEffect(() => {
     if (!ready || !project.document.patterns.length || !window.stitchscale)
       return
-    const snapshot = project.document
+    const snapshot = latest.current
     const timer = setTimeout(() => {
       setRecoveryStatus('Saving recovery copy…')
       autosaveQueue.current = autosaveQueue.current
         .catch(() => {})
         .then(async () => {
           if (latest.current !== snapshot) return
-          const bytes = await encodeProject(snapshot)
+          const identity =
+            snapshot.libraryKey && snapshot.libraryCreated !== undefined
+              ? { key: snapshot.libraryKey, created: snapshot.libraryCreated }
+              : undefined
+          const bytes = await encodeProject(snapshot.document, identity)
           if (latest.current !== snapshot) return
           await window.stitchscale!.autosaveProject(bytes)
           setRecoveryStatus('Recovery copy saved')
@@ -130,24 +156,48 @@ export function useProjectFiles({
         )
     }, 1000)
     return () => clearTimeout(timer)
-  }, [project.document, ready])
-  async function saveProject(saveAs = false, close = false) {
+  }, [project.document, ready, libraryKey, libraryCreated])
+  function requestLibrarySave(close = false) {
+    if (busy || blocked) return
+    setError('')
+    setNaming({ close })
+    setLibraryOpen(true)
+  }
+  function showLibrary(open: boolean) {
+    if (busy || blocked) return
+    setError('')
+    setNaming(null)
+    setLibraryOpen(open)
+  }
+  async function saveProject(
+    saveAs = false,
+    close = false,
+    libraryName?: string,
+  ) {
     if (busy || blocked) return false
+    if (window.stitchscale && !file && !saveAs && libraryName === undefined) {
+      requestLibrarySave(close)
+      return false
+    }
     setBusy(true)
     setError('')
     const snapshot = project.document
     try {
       const bytes = await encodeProject(snapshot)
       if (window.stitchscale) {
-        const saved = await window.stitchscale.saveProject(
-          bytes,
-          saveAs ? undefined : file?.id,
-        )
+        const saved =
+          libraryName === undefined
+            ? await window.stitchscale.saveProject(
+                bytes,
+                saveAs ? undefined : file?.id,
+              )
+            : await window.stitchscale.createLibraryProject(libraryName, bytes)
         if (!saved) {
           setMessage('Project save canceled. Your arrangement is still open.')
           return false
         }
         setFile(saved)
+        setNaming(null)
         project.markSaved(snapshot)
         setMessage(`Saved project ${saved.name}.`)
         if (close) await window.stitchscale.finishClose()
@@ -173,17 +223,16 @@ export function useProjectFiles({
       setBusy(false)
     }
   }
-  async function loadProject(
-    bytes: Uint8Array,
-    selected?: { id: string; name: string },
-  ) {
+  async function loadProject(bytes: Uint8Array, selected?: ProjectFile) {
     if (busy || blocked) return
     setBusy(true)
     setError('')
     try {
-      const document = await restore(bytes)
-      project.reset(document)
+      const restored = await restore(bytes)
+      project.reset(restored.document)
       setFile(selected ?? null)
+      setLibraryOpen(false)
+      setNaming(null)
       setMessage(
         'Project loaded. Your arrangement, pieces, and print settings are restored.',
       )
@@ -195,8 +244,8 @@ export function useProjectFiles({
       setBusy(false)
     }
   }
-  async function openProject() {
-    if (busy || blocked) return
+  async function openProject(key?: string) {
+    if (busy || blocked || opening.current) return
     if (
       project.dirty &&
       !window.confirm(
@@ -208,17 +257,31 @@ export function useProjectFiles({
       picker.current?.click()
       return
     }
+    opening.current = true
+    setBusy(true)
+    setError('')
     try {
-      const selected = await window.stitchscale.openProject()
+      const selected =
+        key === undefined
+          ? await window.stitchscale.openProject()
+          : await window.stitchscale.openLibraryProject(key)
       if (selected) await loadProject(selected.bytes, selected)
     } catch (error) {
       setError(
         error instanceof Error ? error.message : 'Could not open the project.',
       )
+    } finally {
+      opening.current = false
+      setBusy(false)
     }
   }
   return {
     file,
+    libraryOpen,
+    showLibrary,
+    naming,
+    cancelNaming: () => setNaming(null),
+    requestLibrarySave,
     startNewProject: () => setFile(null),
     ready,
     recoveryStatus,

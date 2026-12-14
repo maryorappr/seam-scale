@@ -40,6 +40,8 @@ jobs:
         run: node scripts/electron.mjs scripts/alignment-smoke.cjs
       - name: Reduced pattern joins, cut lines and preview quality
         run: node scripts/electron.mjs scripts/reduction-smoke.cjs
+      - name: Central project library and managed recovery
+        run: node scripts/electron.mjs scripts/project-library-smoke.cjs
       - name: Build portable application
         run: npm run dist -- --publish never
       - name: Version and checksum

@@ -821,3 +821,65 @@ output span {
 .strong-join {
   color: #226447;
 }
+
+.workspace[hidden] {
+  display: none;
+}
+.project-library {
+  width: min(100%, 1000px);
+  margin: 0 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: clamp(16px, 4vw, 48px);
+}
+.project-library header,
+.library-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.project-folder {
+  color: #53694e;
+  overflow-wrap: anywhere;
+}
+.library-actions,
+.project-name-form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.project-name-form {
+  margin: 18px 0;
+}
+.project-name-form input {
+  min-width: 0;
+  width: min(100%, 250px);
+}
+.library-list {
+  list-style: none;
+  margin: 20px 0;
+  padding: 0;
+}
+.library-list li {
+  padding: 12px;
+  border-bottom: 1px solid #d8ddcf;
+}
+.library-list small {
+  display: block;
+  color: #53694e;
+}
+.project-library button {
+  padding: 7px 12px;
+  border: 1px solid #b9c8ac;
+  border-radius: 5px;
+  background: #f1f5e9;
+  color: #365132;
+}
+.project-library .save-library-project,
+.project-library .confirm-library-save {
+  background: #285c47;
+  color: white;
+}

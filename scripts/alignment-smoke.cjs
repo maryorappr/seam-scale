@@ -244,11 +244,12 @@ async function run() {
     (await PDFDocument.load(await fs.readFile(out + '.pdf'))).getPageCount(),
     4,
   )
-  await click('.save-project')
+  await click('.save-project-as')
   await until(
     'document.querySelector(".status").textContent.includes("Saved project")',
   )
-  await click('.open-project')
+  await click('.toggle-project-library')
+  await click('.browse-projects')
   await until(
     'document.querySelector(".status").textContent.includes("Project loaded")',
   )

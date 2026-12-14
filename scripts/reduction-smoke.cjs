@@ -149,11 +149,12 @@ async function run() {
   const output = await PDFDocument.load(await fs.readFile(out + '.pdf'))
   assert.equal(output.getPageCount(), 2)
   if (target !== profile) console.log('Private test output', out)
-  await click('.save-project')
+  await click('.save-project-as')
   await until(
     'document.querySelector(".status").textContent.includes("Saved project")',
   )
-  await click('.open-project')
+  await click('.toggle-project-library')
+  await click('.browse-projects')
   await until(
     'document.querySelector(".status").textContent.includes("Project loaded")',
   )

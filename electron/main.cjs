@@ -5,6 +5,7 @@ const {
   ipcMain,
   Menu,
   session,
+  shell,
 } = require('electron')
 const fs = require('node:fs/promises')
 const path = require('node:path')
@@ -12,6 +13,7 @@ const { pathToFileURL } = require('node:url')
 const { pdfBytes, readPdf, MAX_OUTPUT_BYTES } = require('./files.cjs')
 const { readProject, atomicWrite } = require('./projects.cjs')
 const { loadPreferences, savePreferences } = require('./preferences.cjs')
+const { projectLibrary } = require('./project-library.cjs')
 const { printPdf } = require('./printing.cjs')
 const { randomUUID } = require('node:crypto')
 
@@ -60,6 +62,45 @@ function requireMainFrame(event) {
 
 function registerFiles() {
   const preferences = path.join(app.getPath('userData'), 'preferences.json')
+  const library = projectLibrary(path.join(app.getPath('userData'), 'Projects'))
+  function rememberProject(filename, key, created) {
+    const id = randomUUID()
+    projectPaths.set(id, { filename, key, created })
+    return {
+      id,
+      name: key ?? path.basename(filename),
+      libraryKey: key,
+      libraryCreated: created,
+    }
+  }
+  ipcMain.handle('library:list', (event) => {
+    requireMainFrame(event)
+    return library.list()
+  })
+  ipcMain.handle('library:folder', async (event) => {
+    requireMainFrame(event)
+    const error = await shell.openPath(await library.directory())
+    if (error) throw Error(error)
+  })
+  ipcMain.handle('library:open', async (event, key) => {
+    requireMainFrame(event)
+    const { file, created } = await library.locate(key)
+    const bytes = await readProject(file)
+    return { ...rememberProject(file, key, created), bytes }
+  })
+  ipcMain.handle('library:resume', async (event, key, expectedCreated) => {
+    requireMainFrame(event)
+    const entry = await library.locate(key).catch(() => null)
+    return entry && entry.created === expectedCreated
+      ? rememberProject(entry.file, key, entry.created)
+      : null
+  })
+  ipcMain.handle('library:create', async (event, name, bytes) => {
+    requireMainFrame(event)
+    const { file, key, created } = await library.create(name, bytes)
+    savedForClose = true
+    return rememberProject(file, key, created)
+  })
   ipcMain.handle('preferences:load', (event) => {
     requireMainFrame(event)
     return loadPreferences(preferences)
@@ -78,13 +119,20 @@ function registerFiles() {
     if (result.canceled || !result.filePaths.length) return null
     const filename = result.filePaths[0]
     const bytes = await readProject(filename)
-    const id = randomUUID()
-    projectPaths.set(id, filename)
-    return { id, name: path.basename(filename), bytes }
+    return { ...rememberProject(filename), bytes }
   })
   ipcMain.handle('project:save', async (event, bytes, id) => {
     requireMainFrame(event)
-    let filename = typeof id === 'string' ? projectPaths.get(id) : null
+    const existing = typeof id === 'string' ? projectPaths.get(id) : undefined
+    let filename = existing?.filename
+    if (existing?.key) {
+      const entry = await library.locate(existing.key)
+      if (entry.created !== existing.created)
+        throw Error(
+          'The library folder has changed. Open the project again or save a new copy.',
+        )
+      filename = entry.file
+    }
     if (!filename) {
       const result = await dialog.showSaveDialog(mainWindow, {
         title: 'Save editable project',
@@ -100,11 +148,15 @@ function registerFiles() {
         : `${result.filePath}.stitchscale`
     }
     await atomicWrite(filename, bytes)
-    const key =
-      typeof id === 'string' && projectPaths.has(id) ? id : randomUUID()
-    projectPaths.set(key, filename)
     savedForClose = true
-    return { id: key, name: path.basename(filename) }
+    return existing
+      ? {
+          id,
+          name: existing.key ?? path.basename(filename),
+          libraryKey: existing.key,
+          libraryCreated: existing.created,
+        }
+      : rememberProject(filename)
   })
   ipcMain.handle('project:status', (event, status) => {
     requireMainFrame(event)
@@ -193,7 +245,12 @@ function createMenu() {
         label: 'File',
         submenu: [
           {
-            label: 'Open project…',
+            label: 'Projects',
+            accelerator: 'CmdOrCtrl+Shift+P',
+            click: () => command('projects'),
+          },
+          {
+            label: 'Open project file…',
             accelerator: 'CmdOrCtrl+Shift+O',
             click: () => command('open-project'),
           },

@@ -492,6 +492,11 @@ export function useWorkspace() {
   useEffect(() =>
     window.stitchscale?.onCommand((command) => {
       if (busy || selection || preferencesOpen) return
+      if (
+        projectFiles.libraryOpen &&
+        ['print', 'export', 'open', 'pieces'].includes(command)
+      )
+        return
       if (command === 'print') {
         void printPattern()
         return
@@ -501,6 +506,8 @@ export function useWorkspace() {
       if (command === 'pieces') setShowPieces(true)
       if (command === 'undo') project.undo()
       if (command === 'redo') project.redo()
+      if (command === 'projects')
+        projectFiles.showLibrary(!projectFiles.libraryOpen)
       if (command === 'open-project') void projectFiles.openProject()
       if (command === 'save-project') void projectFiles.saveProject()
       if (command === 'save-project-as') void projectFiles.saveProject(true)
