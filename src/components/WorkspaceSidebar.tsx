@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { useWorkspace } from '../hooks/useWorkspace'
 import { SourceControls } from './SourceControls'
 import { SizingControls } from './SizingControls'
+import { AlignmentTools } from './AlignmentTools'
 import { GridEditor } from './GridEditor'
 import { PrintFields, ExportActions } from './PrintControls'
 import { PieceEditor } from './PieceEditor'
@@ -74,22 +75,25 @@ export function WorkspaceSidebar({
                 {pattern?.parts &&
                   assembly.mode === 'grid' &&
                   pattern.parts.length > 1 && (
-                    <GridEditor
-                      key={[
-                        pattern.name,
-                        pattern.sourcePages?.join(','),
-                        assembly.columns,
-                        assembly.rows,
-                      ].join(':')}
-                      assembly={assembly}
-                      count={pattern.parts.length}
-                      busy={busy}
-                      editing={w.editingPages}
-                      snap={w.snapPages}
-                      onEditing={w.setEditingPages}
-                      onSnap={w.setSnapPages}
-                      onApply={(options) => void w.reflow(options)}
-                    />
+                    <>
+                      <AlignmentTools workspace={w} />
+                      <GridEditor
+                        key={[
+                          pattern.name,
+                          pattern.sourcePages?.join(','),
+                          assembly.columns,
+                          assembly.rows,
+                        ].join(':')}
+                        assembly={assembly}
+                        count={pattern.parts.length}
+                        busy={busy}
+                        editing={w.editingPages}
+                        snap={w.snapPages}
+                        onEditing={w.setEditingPages}
+                        onSnap={w.setSnapPages}
+                        onApply={(options) => void w.reflow(options)}
+                      />
+                    </>
                   )}
               </>
             )}

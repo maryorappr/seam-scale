@@ -4,7 +4,8 @@ import { useProjectFiles } from './useProjectFiles'
 import { documentLayouts } from '../lib/project-file'
 import { useProjectDocument } from './useProjectDocument'
 import { useEffect, useRef, useState } from 'react'
-import { makeLayout } from '../lib/layout'
+import { useAlignment } from './useAlignment'
+import { useSheets } from './useSheets'
 import type { Layout } from '../lib/layout'
 import type { Pattern } from '../lib/pattern'
 import { exportPatterns, exportDocument } from '../lib/export'
@@ -93,20 +94,15 @@ export function useWorkspace() {
     }
   }, [])
 
-  let layouts: Layout[] = []
-  let layoutError = ''
-  if (pattern) {
-    try {
-      layouts = documentLayouts(project.document)
-    } catch (e) {
-      layoutError =
-        e instanceof Error ? e.message : 'Check your layout settings.'
-      layouts = []
-    }
-  }
-  const layout = layouts[activePattern] ?? null
-  const tileCount = layouts.reduce((sum, item) => sum + item.tiles.length, 0)
-
+  const alignment = useAlignment({ project, setBusy, setMessage, setError })
+  const sheets = useSheets(project.document)
+  const { layouts, layoutError } = sheets
+  const layout = sheets.visible[activePattern] ?? null
+  const tileCount = sheets.visible.reduce(
+    (sum, item) => sum + item.tiles.length,
+    0,
+  )
+  const mapCount = sheets.visible.filter((item) => item.tiles.length).length
   async function savePreferences(next: Preferences, apply: boolean) {
     const settings = { ...next.defaults, scale, heightScale, linked }
     if (apply) documentLayouts({ ...project.document, ...settings })
@@ -206,6 +202,25 @@ export function useWorkspace() {
         visibility,
       )
       commitSelection(selection.source, pages, options, next, visibility)
+      const auto = preferences.value.alignment
+      if (
+        selection.source !== source &&
+        options.mode === 'grid' &&
+        pages.length > 1 &&
+        Object.values(auto).some(Boolean)
+      ) {
+        await alignment.check(
+          {
+            source: selection.source,
+            pages,
+            assembly: options,
+            patterns: next,
+            visibility,
+            settings: preferences.value.defaults,
+          },
+          auto,
+        )
+      }
     } catch (e) {
       setError(
         e instanceof Error
@@ -240,7 +255,7 @@ export function useWorkspace() {
         throw new Error(
           'Correct the paper and sizing settings before changing the grid.',
         )
-      const proposed = makeLayout(next.width, next.height, layout.settings)
+
       if (
         project.pieces.some(
           (piece) =>
@@ -252,23 +267,14 @@ export function useWorkspace() {
         throw new Error(
           'That arrangement would put a named piece outside the canvas. Open Edit > Named pattern pieces to adjust or remove that region.',
         )
-      if (
-        layouts.reduce(
-          (sum, item, i) =>
-            sum +
-            (i === activePattern ? proposed.tiles.length : item.tiles.length),
-          0,
-        ) > 200
-      )
-        throw new Error(
-          'That grid would exceed 200 printed sheets. Reduce the grid, scale, or margins. Your arrangement has not changed.',
-        )
-      project.update({
+      const patch = {
         patterns: patterns.map((item, i) =>
           i === activePattern ? { ...item, ...next } : item,
         ),
         assembly: options,
-      })
+      }
+      documentLayouts({ ...project.document, ...patch })
+      project.update(patch)
       setMessage(
         'Pattern arrangement updated. The printable PDF uses these page positions.',
       )
@@ -279,12 +285,10 @@ export function useWorkspace() {
     }
   }
 
-  function movePage(page: number, dx: number, dy: number) {
+  function movePage(page: number, dx: number, dy: number, snap = snapPages) {
     if (!pattern?.parts || busy) return
     try {
-      void reflow(
-        moveGridCell(pattern.parts, assembly, page, dx, dy, snapPages),
-      )
+      void reflow(moveGridCell(pattern.parts, assembly, page, dx, dy, snap))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not move that page.')
     }
@@ -299,19 +303,8 @@ export function useWorkspace() {
     setError('')
     setMessage('Preparing printable PDF…')
     try {
-      const excluded = skipBlank
-        ? await (
-            await import('../lib/pdf-preview')
-          ).findBlankTiles(patterns, layouts)
-        : []
-      const included = excluded.filter(
-        (key) => !project.includedTiles.includes(key),
-      )
-      await saveGenerated(
-        await exportPatterns(patterns, layouts, [
-          ...new Set([...included, ...project.excludedTiles]),
-        ]),
-      )
+      const { excluded } = await sheets.plan()
+      await saveGenerated(await exportPatterns(patterns, layouts, excluded))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Export failed.')
       setMessage('')
@@ -354,18 +347,7 @@ export function useWorkspace() {
         : 'Preparing PDF preview…',
     )
     try {
-      const excluded = skipBlank
-        ? await (
-            await import('../lib/pdf-preview')
-          ).findBlankTiles(patterns, layouts)
-        : []
-      const blankKeys = excluded
-      const omitted = [
-        ...new Set([
-          ...excluded.filter((key) => !project.includedTiles.includes(key)),
-          ...project.excludedTiles,
-        ]),
-      ]
+      const { blankKeys, excluded: omitted } = await sheets.plan()
       const document = await exportDocument(patterns, layouts, omitted)
       setPdfPreview({
         document,
@@ -530,6 +512,9 @@ export function useWorkspace() {
     layout,
     layoutError,
     tileCount,
+    mapCount,
+    sheets,
+    alignment,
     load,
     open,
     applySelection,

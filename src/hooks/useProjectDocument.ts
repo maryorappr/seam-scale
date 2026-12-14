@@ -37,7 +37,29 @@ export function useProjectDocument() {
           )
         )
           return current
-        return change(current, { ...current.present, ...fields }, merge)
+        const next = { ...current.present, ...fields }
+        // A sheet ID can cover different artwork after scaling or moving a page.
+        // Never transfer an old removal to a new layout.
+        if (
+          (next.excludedTiles.length || next.includedTiles.length) &&
+          (
+            [
+              'patterns',
+              'scale',
+              'heightScale',
+              'linked',
+              'paper',
+              'landscape',
+              'margin',
+              'overlap',
+              'keepSheets',
+            ] as const
+          ).some((k) => current.present[k] !== next[k])
+        ) {
+          next.excludedTiles = []
+          next.includedTiles = []
+        }
+        return change(current, next, merge)
       })
     },
     [],

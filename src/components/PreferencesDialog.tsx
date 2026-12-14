@@ -86,6 +86,33 @@ export function PreferencesDialog({
             />
             Link width and height
           </label>
+          <h3>Automatic alignment</h3>
+          <p className="hint">
+            On new grid imports of 2–24 pages, use strong matches only. Check
+            joins before printing. Undo restores the original grid.
+          </p>
+          {(
+            [
+              ['overlap', 'Detect repeated artwork'],
+              ['trim', 'Trim matching borders or empty margins'],
+              ['arrange', 'Arrange pages by matching edges'],
+            ] as const
+          ).map(([key, label]) => (
+            <label key={key} className="check-label">
+              <input
+                type="checkbox"
+                id={'pref-align-' + key}
+                checked={draft.alignment[key]}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    alignment: { ...draft.alignment, [key]: e.target.checked },
+                  })
+                }
+              />
+              {label}
+            </label>
+          ))}
           <h3>Workspace</h3>
           <label className="check-label">
             <input

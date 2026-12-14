@@ -50,14 +50,12 @@ export function PatternCanvas({
   const viewWidth =
     Math.max(
       layout.width,
-      layout.cols * (layout.printableWidth - layout.settings.overlap) +
-        layout.settings.overlap,
+      ...layout.tiles.map((t) => t.x + layout.printableWidth),
     ) + 20
   const viewHeight =
     Math.max(
       layout.height,
-      layout.rows * (layout.printableHeight - layout.settings.overlap) +
-        layout.settings.overlap,
+      ...layout.tiles.map((t) => t.y + layout.printableHeight),
     ) + 20
   function point(event: ReactPointerEvent<SVGGElement>) {
     const matrix = svg.current?.getScreenCTM()
@@ -301,6 +299,7 @@ export function PatternCanvas({
               <g key={tile.label}>
                 <rect
                   className="print-boundary-highlight"
+                  data-sheet={tile.label}
                   x={tile.x}
                   y={tile.y}
                   width={layout.printableWidth}
@@ -308,6 +307,8 @@ export function PatternCanvas({
                   fill={colors.printedSheets}
                   fillOpacity="0.035"
                   stroke={colors.printedSheets}
+                  strokeDasharray={layout.sourceSheets ? '4 7' : undefined}
+                  strokeDashoffset={layout.sourceSheets ? 4 : undefined}
                   strokeWidth="2"
                   vectorEffect="non-scaling-stroke"
                 />

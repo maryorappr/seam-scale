@@ -130,6 +130,22 @@ function App() {
               </select>
             </label>
           </div>
+          {layout?.sheetWarning && (
+            <p className="sheet-warning">{layout.sheetWarning}</p>
+          )}
+          {layout &&
+            pattern?.parts &&
+            pattern.parts.length > 1 &&
+            !layout.sourceSheets &&
+            !layout.sheetWarning &&
+            layout.tiles.length > pattern.parts.length && (
+              <p className="sheet-warning">
+                {pattern.parts.length} source pages ·{' '}
+                {workspace.sheets.ready ? layout.tiles.length : 'Checking'}{' '}
+                print sheets. Margins and overlap reduce printable space. Try
+                Pattern → Check alignment &amp; margins.
+              </p>
+            )}
           <div className="preview-stage">
             {layout && pattern ? (
               <PatternCanvas
@@ -198,16 +214,26 @@ function App() {
                   }[guideStyle]}
             </span>
             <strong>
-              {layout ? `${layout.cols} across × ${layout.rows} down` : '—'}
+              {layout
+                ? workspace.sheets.ready
+                  ? `${layout.tiles.length} sheets · ${layout.sourceSheets ? 'Source grid' : layout.cols + ' across × ' + layout.rows + ' down'}`
+                  : 'Checking sheets…'
+                : '—'}
             </strong>
           </div>
           <div className="status" aria-live="polite">
             {message ||
               'Preview zoom changes the view only. Export keeps your exact dimensions.'}
           </div>
-          {(error || layoutError || workspace.preferences.error) && (
+          {(error ||
+            layoutError ||
+            workspace.sheets.error ||
+            workspace.preferences.error) && (
             <p className="error" role="alert">
-              {error || layoutError || workspace.preferences.error}
+              {error ||
+                layoutError ||
+                workspace.sheets.error ||
+                workspace.preferences.error}
             </p>
           )}
         </section>

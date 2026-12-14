@@ -101,7 +101,7 @@ export function PrintFields({
           </div>
         </div>
         <div className="field">
-          <label htmlFor={prefix + 'overlap'}>Overlap</label>
+          <label htmlFor={prefix + 'overlap'}>Print overlap</label>
           <div className="input-unit">
             <input
               id={prefix + 'overlap'}
@@ -121,6 +121,19 @@ export function PrintFields({
           </div>
         </div>
       </div>
+      <label className="check-label">
+        <input
+          type="checkbox"
+          id={prefix + 'keep-sheets'}
+          checked={settings.keepSheets}
+          onChange={(e) => update({ keepSheets: e.target.checked })}
+        />
+        Keep source sheets when they fit
+      </label>
+      <p className="hint">
+        Uses the original grid and source overlap instead of print overlap.
+        Larger pages tile at the chosen scale.
+      </p>
       <div className="dimensions">
         <div className="field">
           <label htmlFor={prefix + 'guide-style'}>Alignment guides</label>
@@ -285,7 +298,8 @@ export function ExportActions({
   workspace: ReturnType<typeof useWorkspace>
 }) {
   const {
-    patterns,
+    mapCount,
+    sheets,
     project,
     includeCalibration,
     busy,
@@ -312,9 +326,9 @@ export function ExportActions({
       </button>
       <p className="export-meta">
         {layout
-          ? project.skipBlank || project.excludedTiles.length
-            ? 'Preview PDF to check the final sheet count'
-            : `${tileCount} pattern sheet${tileCount === 1 ? '' : 's'} + ${patterns.length} assembly map${patterns.length === 1 ? '' : 's'}${includeCalibration && project.separateCalibration ? ' + calibration page' : ''}`
+          ? !sheets.ready
+            ? 'Checking for blank sheets…'
+            : `${tileCount} pattern sheet${tileCount === 1 ? '' : 's'} + ${mapCount} assembly map${mapCount === 1 ? '' : 's'}${includeCalibration && project.separateCalibration ? ' + calibration page' : ''}`
           : 'Adjust settings to prepare your export'}
       </p>
     </div>

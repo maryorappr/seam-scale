@@ -723,3 +723,85 @@ output span {
     font-size: 11px;
   }
 }
+.alignment-tools {
+  padding: 0 18px 14px;
+  color: #385341;
+  font-size: 12px;
+}
+.alignment-tools button {
+  border: 1px solid #bdcdb4;
+  background: #eef4e6;
+  color: #345c43;
+  border-radius: 5px;
+  padding: 8px 10px;
+}
+.alignment-tools p {
+  margin: 5px 0;
+  line-height: 1.45;
+}
+.alignment-tools summary {
+  cursor: pointer;
+  padding: 12px 0 2px;
+  font-weight: 500;
+}
+.analyze-joins,
+.apply-alignment {
+  width: 100%;
+}
+.alignment-tools .apply-alignment {
+  background: #285c47;
+  color: white;
+  margin-top: 7px;
+}
+.join-review {
+  border-top: 1px solid #dde4d8;
+  padding-top: 10px;
+}
+.join-review > div:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.join-review .check-label {
+  padding: 4px 0;
+}
+.join-map {
+  display: grid;
+  gap: 3px;
+  max-height: 124px;
+  overflow: auto;
+  margin: 10px 0;
+}
+.join-map span {
+  text-align: center;
+  border-radius: 3px;
+  padding: 4px 0;
+  border: 1px dashed #c3d0bb;
+}
+.join-map .occupied {
+  background: #e6f0db;
+  border: 1px solid #b8ceae;
+}
+.nudge-select,
+.nudge-buttons {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0;
+}
+.nudge-select select,
+.nudge-buttons button {
+  flex: 1;
+  padding: 6px;
+  font-size: 13px;
+}
+.sheet-warning,
+.weak-join {
+  padding: 7px 14px;
+  background: #fff4dc;
+  color: #744500;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.strong-join {
+  color: #226447;
+}
