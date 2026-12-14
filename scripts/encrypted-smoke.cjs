@@ -1,4 +1,8 @@
 const { app, dialog } = require('electron')
+if (process.env.STITCHSCALE_TEST_DATA_DIR) {
+  app.setPath('userData', process.env.STITCHSCALE_TEST_DATA_DIR)
+  app.setPath('sessionData', process.env.STITCHSCALE_TEST_DATA_DIR)
+}
 const assert = require('node:assert/strict')
 const fs = require('node:fs/promises')
 const os = require('node:os')
@@ -76,10 +80,17 @@ async function run() {
     filePaths: [openPath],
   })
   dialog.showSaveDialog = async () => ({ canceled: false, filePath: output })
+  await fs.mkdir(path.join(temp, 'user-data'), { recursive: true })
+  app.setPath(
+    'userData',
+    process.env.STITCHSCALE_TEST_DATA_DIR ??
+      (await fs.mkdtemp(path.join(os.tmpdir(), 'stitchscale-test-session-'))),
+  )
   const window = await start({ show: false })
   const contents = window.webContents
   contents.setBackgroundThrottling(false)
   const evaluate = (code) => contents.executeJavaScript(code)
+  await evaluate('(()=>{window.confirm=()=>true})()')
   async function until(expression) {
     const deadline = Date.now() + 40_000
     while (Date.now() < deadline) {

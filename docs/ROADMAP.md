@@ -30,11 +30,11 @@ Exit: supported input dimensions are retained, preview/export agree, crossing li
 
 1. Implemented: multipage thumbnail/range/tail selection, independent template navigation, main-screen rows/columns, snapped swaps/free positions, uniform edge trim, and source overlap. Nonuniform edge trims remain future work.
 2. Implemented: reconstruct one continuous grid pattern before scaling; never independently resize old tiles when grid mode is selected. Separate mode is explicitly for independent templates.
-3. Normalize rotated/cropped PDF pages with physical-dimension regression checks.
+3. Implemented in 0.4.0: normalize rotated/cropped/custom-unit PDF pages with physical-dimension regressions; vector normalization remains future work.
 4. Add scans/images with two-point calibration and deskew. Photo perspective correction is an additional enhancement.
 5. Implemented: mm/cm/in/ft display, independent width/height scaling, preview zoom, and selected-source-page export. Add two-point target measurement, canvas pan, and individual printed-tile export.
-6. Add size-layer selection and verify identical visibility in preview/export. Flatten selected visibility when required; PDF embedding alone does not guarantee layer semantics.
-7. Save/reopen a versioned project containing sources and transforms; add undo/redo and semantic piece/edge IDs before object editing.
+6. Implemented in 0.4.0: size-layer selection with shared thumbnail/normalized-export visibility and layer-persistence/pixel regressions.
+7. Implemented in 0.4.0: self-contained versioned projects, atomic saves, desktop recovery, bounded undo/redo, lazy composition, and stable named piece-region IDs with derived cross-page fragments. Editable contours and stable sewing-edge IDs remain Phase 3 work.
 8. Test the Windows desktop app with agreed printers and improve keyboard accessibility/error recovery.
 
 Exit: representative patterns complete without Acrobat editing; reopening retains scale; unsupported cases are explicit; physical printing and assembly pass.

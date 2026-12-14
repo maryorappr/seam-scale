@@ -1,6 +1,6 @@
 import * as pdfjs from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
-import { PDFDocument } from 'pdf-lib'
+import { PDFDocument, PDFName, PDFNumber } from 'pdf-lib'
 import type { Pattern } from './pattern'
 import { preparePages, validatePageSelection } from './pages'
 import type { Assembly } from './pages'
@@ -12,9 +12,17 @@ export type PdfSource = {
   bytes: Uint8Array
   pageCount: number
   hasLayers: boolean
+  layers: { id: string; name: string; visible: boolean }[]
   needsFlattening: boolean
-  flatten: (pages: number[]) => Promise<Uint8Array>
-  thumbnail: (page: number) => Promise<string>
+  flatten: (
+    pages: number[],
+    visibility?: Record<string, boolean>,
+  ) => Promise<Uint8Array>
+  needsNormalization: (pages: number[]) => Promise<boolean>
+  thumbnail: (
+    page: number,
+    visibility?: Record<string, boolean>,
+  ) => Promise<string>
   close: () => Promise<void>
 }
 
@@ -23,6 +31,7 @@ async function renderPage(
   number: number,
   maxPixels: number,
   dpi = 144,
+  visibility?: Record<string, boolean>,
 ): Promise<string> {
   const page = await doc.getPage(number)
   const original = page.getViewport({ scale: 1 })
@@ -37,7 +46,14 @@ async function renderPage(
   canvas.width = Math.ceil(viewport.width)
   canvas.height = Math.ceil(viewport.height)
   try {
-    await page.render({ canvas, viewport }).promise
+    const config = await doc.getOptionalContentConfig()
+    for (const [id, visible] of Object.entries(visibility ?? {}))
+      if (config.getGroup(id)) config.setVisibility(id, visible, false)
+    await page.render({
+      canvas,
+      viewport,
+      optionalContentConfigPromise: Promise.resolve(config),
+    }).promise
     return canvas.toDataURL('image/png')
   } finally {
     canvas.width = 0
@@ -46,15 +62,39 @@ async function renderPage(
   }
 }
 
+export async function hydratePatternPreviews(
+  patterns: Pattern[],
+): Promise<Pattern[]> {
+  const result: Pattern[] = []
+  for (const pattern of patterns) {
+    const preview = async (bytes: Uint8Array) => {
+      const task = pdfjs.getDocument({ data: bytes.slice() })
+      try {
+        return await renderPage(await task.promise, 1, 1200)
+      } finally {
+        await task.destroy()
+      }
+    }
+    if (pattern.parts) {
+      const parts = []
+      for (const part of pattern.parts)
+        parts.push({ ...part, preview: await preview(part.bytes) })
+      result.push({ ...pattern, parts })
+    } else result.push({ ...pattern, preview: await preview(pattern.bytes) })
+  }
+  return result
+}
+
 async function flattenPages(
   doc: pdfjs.PDFDocumentProxy,
   numbers: number[],
+  visibility?: Record<string, boolean>,
 ): Promise<Uint8Array> {
   const output = await PDFDocument.create()
   for (const number of numbers) {
     const original = await doc.getPage(number)
     const physical = original.getViewport({ scale: 1 })
-    const png = await renderPage(doc, number, 6000, 300)
+    const png = await renderPage(doc, number, 6000, 300, visibility)
     const image = await output.embedPng(png)
     const page = output.addPage([physical.width, physical.height])
     page.drawImage(image, {
@@ -88,27 +128,59 @@ export async function openPdfSource(file: File): Promise<PdfSource> {
       throw new Error('Choose a PDF with no more than 1,000 pages.')
     const layers = await doc.getOptionalContentConfig()
     const needsFlattening = (await doc.getPermissions()) !== null
-    const cache = new Map<number, Promise<string>>()
+    const cache = new Map<string, Promise<string>>()
+    let vector: Promise<PDFDocument> | undefined
     let queue: Promise<unknown> = Promise.resolve()
     return {
       name: file.name,
       bytes,
       pageCount: doc.numPages,
       hasLayers: [...layers].length > 0,
+      layers: [...layers].map(([id, group]) => ({
+        id: String(id),
+        name: group.name || `Layer ${id}`,
+        visible: group.visible,
+      })),
       needsFlattening,
-      flatten(numbers) {
+      flatten(numbers, visibility) {
         const selected = validatePageSelection(numbers, doc.numPages)
-        const result = queue.then(() => flattenPages(doc, selected))
+        const result = queue.then(() => flattenPages(doc, selected, visibility))
         queue = result.catch(() => {})
         return result
       },
-      thumbnail(number) {
-        if (!cache.has(number)) {
-          const result = queue.then(() => renderPage(doc, number, 180))
-          cache.set(number, result)
+      async needsNormalization(numbers) {
+        if (needsFlattening) return true
+        vector ??= PDFDocument.load(bytes)
+        const pdf = await vector
+        return numbers.some((number) => {
+          const page = pdf.getPage(number - 1)
+          const media = page.getMediaBox()
+          const crop = page.getCropBox()
+          return (
+            page.getRotation().angle !== 0 ||
+            media.x !== 0 ||
+            media.y !== 0 ||
+            crop.x !== media.x ||
+            crop.y !== media.y ||
+            crop.width !== media.width ||
+            crop.height !== media.height ||
+            (page.node
+              .lookupMaybe(PDFName.of('UserUnit'), PDFNumber)
+              ?.asNumber() ?? 1) !== 1
+          )
+        })
+      },
+      thumbnail(number, visibility) {
+        const key = `${number}:${JSON.stringify(visibility ?? {})}`
+        if (!cache.has(key)) {
+          if (cache.size > 300) cache.clear()
+          const result = queue.then(() =>
+            renderPage(doc, number, 180, 144, visibility),
+          )
+          cache.set(key, result)
           queue = result.catch(() => {})
         }
-        return cache.get(number)!
+        return cache.get(key)!
       },
       close: () => task.destroy(),
     }
@@ -126,20 +198,19 @@ export async function importSelectedPages(
   source: PdfSource,
   numbers: number[],
   assembly: Assembly,
+  visibility: Record<string, boolean> = {},
 ): Promise<Pattern[]> {
-  if (source.hasLayers && !source.needsFlattening)
-    throw new Error(
-      'Flatten PDF size layers before importing. Layer selection is not supported yet.',
-    )
   const selected = validatePageSelection(numbers, source.pageCount)
-  const bytes = source.needsFlattening
-    ? await source.flatten(selected)
+  const rasterized =
+    source.needsFlattening ||
+    source.hasLayers ||
+    (await source.needsNormalization(selected))
+  const bytes = rasterized
+    ? await source.flatten(selected, visibility)
     : source.bytes
-  const indices = source.needsFlattening
-    ? selected.map((_n, i) => i + 1)
-    : selected
+  const indices = rasterized ? selected.map((_n, i) => i + 1) : selected
   const localAssembly =
-    source.needsFlattening && assembly.offsets
+    rasterized && assembly.offsets
       ? {
           ...assembly,
           offsets: Object.fromEntries(
@@ -161,7 +232,7 @@ export async function importSelectedPages(
           const doc = await task.promise
           parts.push({
             ...part,
-            page: source.needsFlattening ? selected[part.page - 1] : part.page,
+            page: rasterized ? selected[part.page - 1] : part.page,
             preview: await renderPage(doc, 1, 1200),
           })
         } finally {
@@ -172,7 +243,7 @@ export async function importSelectedPages(
         ...item,
         parts,
         sourcePages: parts.map((p) => p.page),
-        rasterized: source.needsFlattening,
+        rasterized,
         name: source.name,
         preview: '',
       })
@@ -183,10 +254,10 @@ export async function importSelectedPages(
       const doc = await task.promise
       patterns.push({
         ...item,
-        sourcePages: source.needsFlattening
+        sourcePages: rasterized
           ? item.sourcePages.map((n) => selected[n - 1])
           : item.sourcePages,
-        rasterized: source.needsFlattening,
+        rasterized,
         name: source.name,
         preview: await renderPage(doc, 1, 1200),
       })

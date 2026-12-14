@@ -4,12 +4,14 @@ import type { Pattern } from '../lib/pattern'
 import type { Layout } from '../lib/layout'
 import { tileGuides, guideGray } from '../lib/guides'
 import { measurement } from '../lib/units'
+import type { PatternPiece } from '../lib/document'
 
 type Props = {
   pattern: Pattern
   layout: Layout
   zoom: number
   highlightPages: boolean
+  selectedPiece?: PatternPiece
   editing: boolean
   busy: boolean
   snap: boolean
@@ -29,6 +31,7 @@ export function PatternCanvas({
   layout,
   zoom,
   highlightPages,
+  selectedPiece,
   editing,
   busy,
   snap,
@@ -246,6 +249,29 @@ export function PatternCanvas({
             </g>
           ))}
         </g>
+        {selectedPiece && (
+          <g className="piece-highlight" pointerEvents="none">
+            <rect
+              x={selectedPiece.region.x * sx}
+              y={selectedPiece.region.y * sy}
+              width={selectedPiece.region.width * sx}
+              height={selectedPiece.region.height * sy}
+              fill="#9a4ac2"
+              fillOpacity=".08"
+              stroke="#8a32b1"
+              strokeWidth="2"
+              vectorEffect="non-scaling-stroke"
+            />
+            <text
+              x={selectedPiece.region.x * sx + 3}
+              y={selectedPiece.region.y * sy + 8}
+              fontSize="5"
+              fill="#732293"
+            >
+              {selectedPiece.name}
+            </text>
+          </g>
+        )}
         {highlightPages && (
           <g className="page-highlights" pointerEvents="none">
             {pattern.parts?.map((part) => {

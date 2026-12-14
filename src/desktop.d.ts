@@ -6,7 +6,35 @@ declare global {
       platform: string
       openPdf: () => Promise<{ name: string; bytes: Uint8Array } | null>
       savePdf: (bytes: Uint8Array) => Promise<{ name: string } | null>
-      onCommand: (callback: (command: 'open' | 'export') => void) => () => void
+      openProject: () => Promise<{
+        id: string
+        name: string
+        bytes: Uint8Array
+      } | null>
+      saveProject: (
+        bytes: Uint8Array,
+        id?: string,
+      ) => Promise<{ id: string; name: string } | null>
+      documentStatus: (status: {
+        dirty: boolean
+        busy: boolean
+      }) => Promise<void>
+      finishClose: () => Promise<void>
+      recoverProject: () => Promise<Uint8Array | null>
+      autosaveProject: (bytes: Uint8Array) => Promise<void>
+      onCommand: (
+        callback: (
+          command:
+            | 'open'
+            | 'export'
+            | 'open-project'
+            | 'save-project'
+            | 'save-project-as'
+            | 'save-project-and-close'
+            | 'undo'
+            | 'redo',
+        ) => void,
+      ) => () => void
     }
   }
 }

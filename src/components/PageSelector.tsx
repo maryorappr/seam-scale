@@ -6,7 +6,15 @@ import { fromMm, toMm } from '../lib/units'
 import type { Unit } from '../lib/units'
 import './PageSelector.css'
 
-function Thumbnail({ source, page }: { source: PdfSource; page: number }) {
+function Thumbnail({
+  source,
+  page,
+  visibility,
+}: {
+  source: PdfSource
+  page: number
+  visibility: Record<string, boolean>
+}) {
   const root = useRef<HTMLDivElement>(null)
   const [url, setUrl] = useState('')
   const [failed, setFailed] = useState(false)
@@ -17,7 +25,7 @@ function Thumbnail({ source, page }: { source: PdfSource; page: number }) {
         if (!entries.some((entry) => entry.isIntersecting)) return
         observer.disconnect()
         source
-          .thumbnail(page)
+          .thumbnail(page, visibility)
           .then((value) => {
             if (active) setUrl(value)
           })
@@ -32,7 +40,7 @@ function Thumbnail({ source, page }: { source: PdfSource; page: number }) {
       active = false
       observer.disconnect()
     }
-  }, [source, page])
+  }, [source, page, visibility])
   return (
     <div className="page-thumbnail" ref={root}>
       {url ? (
@@ -49,9 +57,14 @@ type Props = {
   unit: Unit
   initialPages: number[]
   initialAssembly: Assembly
+  initialVisibility?: Record<string, boolean>
   busy: boolean
   error: string
-  onApply: (pages: number[], assembly: Assembly) => void
+  onApply: (
+    pages: number[],
+    assembly: Assembly,
+    visibility: Record<string, boolean>,
+  ) => void
   onCancel: () => void
 }
 
@@ -60,6 +73,7 @@ export function PageSelector({
   unit,
   initialPages,
   initialAssembly,
+  initialVisibility = {},
   busy,
   error,
   onApply,
@@ -70,6 +84,14 @@ export function PageSelector({
   const [range, setRange] = useState(formatPageRange(initialPages))
   const [rangeError, setRangeError] = useState('')
   const [assembly, setAssembly] = useState(initialAssembly)
+  const [visibility, setVisibility] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(
+      source.layers.map((layer) => [
+        layer.id,
+        initialVisibility[layer.id] ?? layer.visible,
+      ]),
+    ),
+  )
   useEffect(() => {
     const element = dialog.current!
     element.showModal()
@@ -125,6 +147,32 @@ export function PageSelector({
         </button>
       </div>
       <fieldset disabled={busy} className="selector-fields">
+        {source.layers.length > 0 && (
+          <fieldset className="pdf-layers">
+            <legend>PDF size layers</legend>
+            {source.layers.map((layer) => (
+              <label key={layer.id}>
+                <input
+                  type="checkbox"
+                  checked={visibility[layer.id]}
+                  onChange={(e) =>
+                    setVisibility((current) => ({
+                      ...current,
+                      [layer.id]: e.target.checked,
+                    }))
+                  }
+                />
+                {layer.name}
+              </label>
+            ))}
+            <p className="selector-hint">
+              Choose the layers you want. Thumbnails and exported artwork use
+              the same visibility. Layered, rotated, and cropped pages are
+              normalized to high-resolution images; large enlargements may
+              soften lines.
+            </p>
+          </fieldset>
+        )}
         <div className="selection-tools">
           <div>
             <label htmlFor="page-range">PDF pages</label>
@@ -172,7 +220,12 @@ export function PageSelector({
                 className={`page-card ${selected.has(page) ? 'selected' : ''}`}
               >
                 <label>
-                  <Thumbnail source={source} page={page} />
+                  <Thumbnail
+                    key={JSON.stringify(visibility)}
+                    source={source}
+                    page={page}
+                    visibility={visibility}
+                  />
                   <span>
                     <input
                       type="checkbox"
@@ -327,6 +380,7 @@ export function PageSelector({
               onApply(
                 [...selected].sort((a, b) => a - b),
                 assembly,
+                visibility,
               )
             }
           >

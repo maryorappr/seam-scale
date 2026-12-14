@@ -1,0 +1,170 @@
+import { describe, expect, it } from 'vitest'
+import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate'
+import { PDFDocument } from 'pdf-lib'
+import { emptyDocument } from './document'
+import { demoPattern, materializePattern } from './pattern'
+import { encodeProject, decodeProject, documentLayouts } from './project-file'
+import { preparePages } from './pages'
+import { gridGeometry } from './grid'
+import { change, undo, redo, HISTORY_LIMIT } from './history'
+import type { History } from './history'
+import type { PdfSource } from './import'
+
+async function fixture() {
+  const pattern = await demoPattern()
+  const source = { name: 'original.pdf', bytes: pattern.bytes } as PdfSource
+  const parts = (
+    await preparePages(pattern.bytes, [1], {
+      mode: 'grid',
+      columns: 1,
+      rows: 1,
+      overlap: 0,
+      trim: 0,
+    })
+  )[0]
+  return {
+    ...emptyDocument(),
+    source,
+    patterns: [{ ...pattern, ...parts }],
+    selectedPages: [1],
+    assembly: {
+      mode: 'grid' as const,
+      columns: 1,
+      rows: 1,
+      overlap: 0,
+      trim: 0,
+    },
+    scale: '125',
+    guideDarkness: 80,
+    excludedTiles: ['0:A2'],
+    includedTiles: ['0:B2'],
+    layerVisibility: { '10R': false },
+    pieces: [
+      {
+        id: 'belly',
+        name: 'Belly',
+        patternIndex: 0,
+        region: { x: 10, y: 20, width: 100, height: 200 },
+        notes: 'Cut on fold',
+      },
+    ],
+  }
+}
+describe('portable versioned projects', () => {
+  it('round trips source bytes, placements, units/settings, layers, sheet overrides, and named pieces', async () => {
+    const original = await fixture()
+    const decoded = await decodeProject(await encodeProject(original))
+    expect(decoded.source?.bytes).toEqual(original.source.bytes)
+    expect(decoded.document.scale).toBe('125')
+    expect(decoded.document.guideDarkness).toBe(80)
+    expect(decoded.document.pieces).toEqual(original.pieces)
+    expect(decoded.document.layerVisibility).toEqual(original.layerVisibility)
+    expect(decoded.document.includedTiles).toEqual(original.includedTiles)
+    expect(decoded.document.excludedTiles).toEqual(original.excludedTiles)
+    expect(decoded.document.patterns[0].parts?.[0].bytes).toEqual(
+      original.patterns[0].parts?.[0].bytes,
+    )
+    expect(decoded.document.patterns[0].preview).toBe('')
+    const materialized = await materializePattern(decoded.document.patterns[0])
+    expect(
+      (await PDFDocument.load(materialized.bytes)).getPage(0).getWidth(),
+    ).toBeCloseTo((280 * 72) / 25.4)
+  })
+  it('deduplicates assets and stores no absolute paths, workers, preview images, or undo history', async () => {
+    const doc = await fixture()
+    doc.patterns.push(doc.patterns[0])
+    const files = unzipSync(await encodeProject(doc))
+    const manifest = JSON.parse(strFromU8(files['project.json']))
+    expect(
+      Object.keys(files).filter((k) => k.startsWith('assets/')),
+    ).toHaveLength(2)
+    expect(manifest.version).toBe(1)
+    expect(manifest.patterns[0].bytes).toBeUndefined()
+    expect(manifest.patterns[0].preview).toBeUndefined()
+    expect(manifest.history).toBeUndefined()
+    expect(Object.keys(manifest.source)).toEqual(['name', 'asset'])
+  })
+  it.each(['version', 'checksum', 'region', 'settings', 'path', 'dimensions'])(
+    'rejects invalid %s without a usable document',
+    async (kind) => {
+      const files = unzipSync(await encodeProject(await fixture()))
+      const m = JSON.parse(strFromU8(files['project.json']))
+      if (kind === 'version') m.version = 99
+      if (kind === 'region') m.pieces[0].region.width = -1
+      if (kind === 'settings') m.settings.guideDarkness = 999
+      if (kind === 'dimensions') m.patterns[0].parts[0].width = 999
+      if (kind === 'path') files['../../outside.pdf'] = strToU8('bad')
+      if (kind === 'checksum') files[m.patterns[0].parts[0].asset][10] ^= 1
+      files['project.json'] = strToU8(JSON.stringify(m))
+      await expect(decodeProject(zipSync(files))).rejects.toThrow()
+    },
+  )
+  it('rejects truncated archives and oversized expanded entries', async () => {
+    const bytes = await encodeProject(await fixture())
+    await expect(decodeProject(bytes.subarray(0, 30))).rejects.toThrow()
+    const files = unzipSync(bytes)
+    const archive = zipSync(files)
+    for (let i = 0; i < archive.length - 28; i++)
+      if (
+        archive[i] === 0x50 &&
+        archive[i + 1] === 0x4b &&
+        archive[i + 2] === 1 &&
+        archive[i + 3] === 2
+      ) {
+        new DataView(archive.buffer).setUint32(i + 24, 400 * 1024 * 1024, true)
+        break
+      }
+    await expect(decodeProject(archive)).rejects.toThrow()
+  })
+})
+describe('document undo/redo', () => {
+  it('keeps asset identity, restores complete atomic edits, and clears redo after a new edit', async () => {
+    const initial = await fixture()
+    let h: History<typeof initial> = { past: [], present: initial, future: [] }
+    const next = {
+      ...initial,
+      scale: '175',
+      assembly: { ...initial.assembly, columns: 1 },
+    }
+    h = change(h, next)
+    expect(h.present.patterns[0].parts![0].bytes).toBe(
+      initial.patterns[0].parts![0].bytes,
+    )
+    expect(undo(h).present).toBe(initial)
+    expect(redo(undo(h)).present).toBe(next)
+    expect(change(undo(h), { ...initial, scale: '150' }).future).toEqual([])
+  })
+  it('coalesces a gesture, bounds memory, and handles empty undo/redo', () => {
+    let h: History<number> = { past: [], present: 0, future: [] }
+    expect(undo(h)).toBe(h)
+    expect(redo(h)).toBe(h)
+    h = change(h, 1)
+    h = change(h, 2, true)
+    expect(undo(h).present).toBe(0)
+    for (let i = 3; i < 200; i++) h = change(h, i)
+    expect(h.past).toHaveLength(HISTORY_LIMIT)
+  })
+})
+describe('deferred PDF composition', () => {
+  it('updates geometry without rebuilding assets, caches export composition, and uses the new bounds', async () => {
+    const doc = await fixture()
+    const pattern = doc.patterns[0]
+    const options = { ...doc.assembly, offsets: { 1: { x: 20, y: 10 } } }
+    const geometry = gridGeometry(pattern.parts!, options)
+    const moved = {
+      ...pattern,
+      width: geometry.width,
+      height: geometry.height,
+      parts: geometry.parts,
+      assembly: options,
+    }
+    expect(moved.bytes).toBe(pattern.bytes)
+    expect(moved.parts[0].bytes).toBe(pattern.parts![0].bytes)
+    const first = materializePattern(moved)
+    expect(materializePattern(moved)).toBe(first)
+    expect(
+      (await PDFDocument.load((await first).bytes)).getPage(0).getWidth(),
+    ).toBeCloseTo((300 * 72) / 25.4)
+    expect(documentLayouts({ ...doc, patterns: [moved] })[0].width).toBe(375)
+  })
+})

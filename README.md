@@ -4,19 +4,30 @@ A Windows desktop workspace for resizing sewing patterns, planning home printing
 
 ## Status
 
-Phase 1 desktop starter. Source repository: [maryorappr/stitchscale](https://github.com/maryorappr/stitchscale). The application processes files locally; no hosted processing service is required.
+Pattern preparation desktop MVP. Source repository: [maryorappr/stitchscale](https://github.com/maryorappr/stitchscale). The application processes files locally; no hosted processing service is required.
 
 Desktop features: standalone application window, native PDF Open/Save dialogs, File/Edit/View/Help menus, Ctrl+O to open, and Ctrl+Shift+S to export. Packaged builds run offline without Node, npm, a browser, or a development server.
 
 Implemented: multipage PDF selection, joined-grid default, main-screen rows/columns, snapped page swaps or free movement, linked/unlinked width/height, mm/cm/in/ft units, live Letter/A4 preview, and small optional print guides. PDF export includes source-page labels, maps, and an optional calibration page (2-inch square by default; inch/centimeter presets and custom sizes). Ordinary PDFs retain vectors; encrypted PDFs that open without a password use high-resolution images. Preview and export share physical geometry.
 
-Not implemented: size-layer selection/preservation, scans/photos, garment grading, embroidery, saved projects, or direct printer integration. Unsupported rotated/cropped selected pages are rejected rather than silently resized; unsupported unselected instruction pages do not block import. Export has a combined 200-tile limit.
+Version 0.4.0 adds editable project files, undo/redo, automatic desktop recovery, named piece regions, PDF size-layer selection, and physical normalization of rotated/cropped/custom-unit pages. Ordinary supported PDFs retain vectors; normalized pages use high-resolution images. Scans/photos, garment grading, embroidery, contour editing/individual piece scaling, and direct printer integration remain planned. Export has a combined 200-tile limit.
 
 ## Open the Windows app
 
-Build output: `release/0.3.1/StitchScale-0.3.1-Windows-x64.exe`. The unpacked app is `release/0.3.1/win-unpacked/StitchScale.exe`. Double-click to open; no installer is required. These are unsigned development builds. Work stays in memory and is cleared when the app closes; save your exported PDF before exiting.
+Build output: `release/0.4.0/StitchScale-0.4.0-Windows-x64.exe`. The unpacked app is `release/0.4.0/win-unpacked/StitchScale.exe`. Double-click to open; no installer is required. These are unsigned development builds. Use **Save project** to keep the editable arrangement in a self-contained `.stitchscale` file. An exported PDF is a separate print output.
 
 Version 0.2.1 fixes the encrypted-document error encountered after selecting pages. Selected pages of these PDFs are rendered at up to 300 dpi while retaining exact physical dimensions, then assembled/scaled normally. Large enlargements can soften image-based lines. Documents requiring an opening password still need a copy that opens without one.
+
+## Keep your arrangement
+
+- **Save project** (Ctrl+S) stores the PDF source, page positions, sizing/print settings, selected layers, sheet exclusions, and named regions. **Save as…** (Ctrl+Alt+S) makes another file.
+- **Open project** (Ctrl+Shift+O) restores it even if the original PDF has moved.
+- **Undo** (Ctrl+Z) and **Redo** (Ctrl+Y or Ctrl+Shift+Z) cover document changes. History is limited to 100 edits and starts fresh after loading.
+- Desktop recovery saves after a one-second pause and restores the last completed session on startup. The toolbar reports its status. Save an explicit project file for a portable copy; the most recent unsaved second can be lost in a crash.
+- Closing with changes offers Save, Discard, or Cancel. Canceling Save keeps the app open.
+- **Named pattern pieces** stores a name, notes, and an original-size rectangular region, including regions crossing pages. It is the foundation for future contour editing; individual scaling and automatic outline joining are not implemented yet.
+
+Format, validation, performance, and recovery details: [PROJECT-FORMAT.md](docs/PROJECT-FORMAT.md).
 
 ## Choose only the templates
 
@@ -24,7 +35,7 @@ Version 0.2.1 fixes the encrypted-document error encountered after selecting pag
 2. Click **From here to end** on the first template page, check individual pages, or enter a range such as `8-12, 15` and click **Select range**. Page numbers refer to positions in the original PDF, including instructions.
 3. **One pattern joined in a grid** is the default. Use **Separate templates** for independent pages. Grid pages initially follow PDF order and need matching sizes.
 4. Click **Use selected pages**. On the main screen, change **Columns/Rows** and click **Apply grid**. Drag pages to move them; **Snap to grid** swaps occupied cells, while turning it off allows fine movement. **Reset positions** restores the grid. Arrow keys move the focused page; Shift gives a larger step in free mode.
-5. Save the printable PDF. It contains only selected artwork, plus assembly maps and one calibration page. Use **Choose pages / assembly** to revise the selection later.
+5. Save the printable PDF. It contains only selected artwork, plus assembly maps and an optional calibration page. Use **Choose pages / assembly** to revise the selection later.
 
 Under **Room to grow**, choose mm/cm/in/ft and click the width/height link button to enable independent sizing. Height is editable in either mode. Relinking restores the original proportions. All selected templates share the scale settings; object-level scaling is planned separately.
 

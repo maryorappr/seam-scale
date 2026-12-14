@@ -2,6 +2,7 @@ import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 import { MM_TO_PT as P } from './layout'
 import type { Layout } from './layout'
 import type { Pattern } from './pattern'
+import { materializePattern } from './pattern'
 import { formatPageRange } from './pages'
 import { tileGuides, guideGray } from './guides'
 import { measurement } from './units'
@@ -27,6 +28,7 @@ export async function exportPattern(
     excludedTiles?: string[]
   } = {},
 ): Promise<Uint8Array> {
+  pattern = await materializePattern(pattern)
   const doc = await PDFDocument.create()
   doc.setTitle('StitchScale - tiled pattern')
   doc.setCreator('StitchScale')

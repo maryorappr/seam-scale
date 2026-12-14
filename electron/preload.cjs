@@ -4,9 +4,27 @@ contextBridge.exposeInMainWorld('stitchscale', {
   platform: process.platform,
   openPdf: () => ipcRenderer.invoke('pattern:open'),
   savePdf: (bytes) => ipcRenderer.invoke('pattern:save', bytes),
+  openProject: () => ipcRenderer.invoke('project:open'),
+  saveProject: (bytes, id) => ipcRenderer.invoke('project:save', bytes, id),
+  documentStatus: (status) => ipcRenderer.invoke('project:status', status),
+  finishClose: () => ipcRenderer.invoke('project:finish-close'),
+  recoverProject: () => ipcRenderer.invoke('project:recover'),
+  autosaveProject: (bytes) => ipcRenderer.invoke('project:autosave', bytes),
   onCommand: (callback) => {
     const listener = (_event, command) => {
-      if (command === 'open' || command === 'export') callback(command)
+      if (
+        [
+          'open',
+          'export',
+          'open-project',
+          'save-project',
+          'save-project-as',
+          'save-project-and-close',
+          'undo',
+          'redo',
+        ].includes(command)
+      )
+        callback(command)
     }
     ipcRenderer.on('pattern:command', listener)
     return () => ipcRenderer.removeListener('pattern:command', listener)
