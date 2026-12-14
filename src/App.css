@@ -794,6 +794,14 @@ output span {
   padding: 6px;
   font-size: 13px;
 }
+.sheet-summary {
+  padding: 7px 16px;
+  background: #f8f9f2;
+  color: #405849;
+  border-bottom: 1px solid #dce0d2;
+  font-size: 12px;
+  line-height: 1.5;
+}
 .sheet-warning,
 .weak-join {
   padding: 7px 14px;

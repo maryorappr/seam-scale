@@ -87,7 +87,7 @@ export function useAlignment({
       excludedTiles: [],
       includedTiles: [],
     }
-    const [layout] = documentLayouts({
+    documentLayouts({
       ...project.document,
       ...c.settings,
       ...patch,
@@ -95,7 +95,7 @@ export function useAlignment({
     project.update(patch)
     setReview(null)
     setMessage(
-      `Applied alignment · ${layout.tiles.length} pattern sheets. Check the joins before printing. Undo restores the previous grid.`,
+      'Alignment applied. Check the joins before printing. Undo restores the previous grid.',
     )
   }
   async function check(c: Context = context(), auto?: AlignmentChoices) {

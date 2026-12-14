@@ -150,6 +150,12 @@ async function run() {
     )
   await scale(125)
   assert.ok((await count()) > 3)
+  assert.equal(await js('!!document.querySelector(".sheet-warning")'), false)
+  assert.ok(
+    await js(
+      'document.querySelector(".sheet-summary").textContent.includes("125% scale")',
+    ),
+  )
   await scale(100)
   assert.equal(await count(), 3)
   await click('.analyze-joins')
@@ -183,6 +189,17 @@ async function run() {
   assert.equal(await count(), 3)
   await click('.redo-project')
   assert.equal(await count(), 3)
+  // Preserving the source grid is enabled here. Scaling past the paper
+  // boundary should report the new count without a warning.
+  await scale(145)
+  assert.equal(await count(), 9)
+  assert.equal(await js('!!document.querySelector(".sheet-warning")'), false)
+  assert.equal(
+    await js('document.querySelector(".sheet-summary").textContent'),
+    'At 145% scale, this pattern will print across 9 sheets. Your requested dimensions are preserved.',
+  )
+  await scale(100)
+  assert.equal(await js('!!document.querySelector(".sheet-summary")'), false)
   await click('.nudge-buttons button:last-child')
   await until('!!document.querySelector(".sheet-warning")')
   assert.ok((await count()) > 3)

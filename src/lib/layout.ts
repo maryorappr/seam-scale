@@ -153,3 +153,22 @@ export function makeLayout(
     settings,
   }
 }
+
+export function sheetSummary(layout: Layout): string {
+  const { scale, scaleY = scale } = layout.settings
+  const percent = (value: number) => Number((value * 100).toFixed(4)) + '%'
+  const size =
+    scale === scaleY
+      ? percent(scale) + ' scale'
+      : percent(scale) + ' width and ' + percent(scaleY) + ' height'
+  const count = layout.tiles.length
+  if (!count) return 'No sheets selected for this pattern.'
+  const sheets = count === 1 ? 'on one sheet' : 'across ' + count + ' sheets'
+  return (
+    'At ' +
+    size +
+    ', this pattern will print ' +
+    sheets +
+    '. Your requested dimensions are preserved.'
+  )
+}

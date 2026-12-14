@@ -133,7 +133,7 @@ describe('printing occupied source cells', () => {
   it('falls back without cropping or shrinking when either axis exceeds the paper', () => {
     for (const change of [{ scale: 1.75 }, { scaleY: 1.05 }, { margin: 14 }]) {
       const layout = patternLayout(pattern, { ...settings, ...change }, true)
-      expect(layout.sheetWarning).toMatch(/printable area/)
+      expect(layout.sheetWarning).toBeUndefined()
       expect(layout.tiles.length).toBeGreaterThan(3)
       expect(Math.max(...layout.tiles.map((t) => t.x + t.width))).toBeCloseTo(
         381 * (change.scale ?? 1),

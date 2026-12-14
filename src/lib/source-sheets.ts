@@ -66,7 +66,7 @@ export function patternLayout(
       Math.abs(part.height * sy - height) > 0.001
     )
       return fallback(
-        'Pages are off grid. Using regular tiling to cover all the artwork.',
+        'Some pages are off grid or share a cell. Check their placement before printing.',
       )
     used.add(label)
     tiles.push({
@@ -86,10 +86,7 @@ export function patternLayout(
     ...settings,
     overlap: 0,
   })
-  if (probe.tiles.length !== 1)
-    return fallback(
-      'Source pages exceed the printable area. Using extra sheets to preserve scale. Check source trim, orientation and margins.',
-    )
+  if (probe.tiles.length !== 1) return regular()
   return {
     ...probe,
     cols,

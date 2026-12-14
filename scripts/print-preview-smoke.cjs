@@ -82,6 +82,11 @@ async function run() {
     'document.querySelectorAll(".print-boundary-highlight").length'
   await evaluate('document.querySelector("#skip-blank").click()')
   await until(highlighted + ' === 2')
+  assert.ok(
+    await evaluate(
+      'document.querySelector(".sheet-summary").textContent.includes("across 2 sheets")',
+    ),
+  )
   assert.equal(
     await evaluate('document.querySelector("#calibration-size").value'),
     '2in',
@@ -147,6 +152,11 @@ async function run() {
   )
   assert.equal(saves, 1)
   await until(highlighted + ' === 1')
+  assert.ok(
+    await evaluate(
+      'document.querySelector(".sheet-summary").textContent.includes("on one sheet")',
+    ),
+  )
   assert.equal(
     (await PDFDocument.load(await fs.readFile(output))).getPageCount(),
     3,

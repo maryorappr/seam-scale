@@ -2,6 +2,7 @@ import { useWorkspace } from './hooks/useWorkspace'
 import { ProjectToolbar } from './components/ProjectToolbar'
 import { WorkspaceSidebar } from './components/WorkspaceSidebar'
 import { PreferencesDialog } from './components/PreferencesDialog'
+import { sheetSummary } from './lib/layout'
 import { measurement } from './lib/units'
 import { PageSelector } from './components/PageSelector'
 import { PatternCanvas } from './components/PatternCanvas'
@@ -130,22 +131,19 @@ function App() {
               </select>
             </label>
           </div>
-          {layout?.sheetWarning && (
+          {layout?.sheetWarning ? (
             <p className="sheet-warning">{layout.sheetWarning}</p>
-          )}
-          {layout &&
-            pattern?.parts &&
-            pattern.parts.length > 1 &&
+          ) : (
+            layout &&
             !layout.sourceSheets &&
-            !layout.sheetWarning &&
-            layout.tiles.length > pattern.parts.length && (
-              <p className="sheet-warning">
-                {pattern.parts.length} source pages ·{' '}
-                {workspace.sheets.ready ? layout.tiles.length : 'Checking'}{' '}
-                print sheets. Margins and overlap reduce printable space. Try
-                Pattern → Check alignment &amp; margins.
+            !workspace.sheets.error && (
+              <p className="sheet-summary" role="status">
+                {workspace.sheets.ready
+                  ? sheetSummary(layout)
+                  : 'Checking for blank sheets…'}
               </p>
-            )}
+            )
+          )}
           <div className="preview-stage">
             {layout && pattern ? (
               <PatternCanvas
