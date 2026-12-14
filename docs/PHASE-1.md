@@ -1,6 +1,6 @@
 # Phase 1 · Scale a PDF sewing pattern for a home printer
 
-**Status for 0.6.6 — Software workflow implemented. Physical print acceptance pending.**
+**Status for 0.6.7 — Software workflow implemented. Physical print acceptance pending.**
 
 The goal is to go from a PDF to a correctly sized paper pattern without manually reconstructing a print layout in Acrobat. StitchScale can select the artwork, assemble it, resize it, preview the sheets, and save a print-ready PDF. The remaining decision is whether the packaged app and the actual printer reproduce a known distance and a clean join on paper.
 
@@ -47,7 +47,7 @@ Limits include a 25 MB input PDF, 1,000 source pages, 200 selected pages, 400 so
 
 ## Evidence and remaining checks
 
-The 0.6.6 local suite includes **107 core tests, 10 native and release-policy tests and seven Electron workflows**. The Windows workflow runs the same groups before packaging. Native file and print dialogs are simulated in unattended tests. The print regression checks that the dialog receives exactly the previewed PDF, preserves sheet exclusions, and returns cleanly when canceled.
+The 0.6.7 local suite includes **107 core tests, 10 native and release-policy tests and seven Electron workflows**. The Windows workflow runs the same groups before packaging. Native file and print dialogs are simulated in unattended tests. The print regression checks that the dialog receives exactly the previewed PDF, preserves sheet exclusions, and returns cleanly when canceled.
 
 - The tests examine actual PDF page dimensions, clipping bounds, guide marks, square dimensions under unequal scaling, old-project compatibility and handling of skipped templates.
 - The encrypted regression creates an 18-page fixture, selects 16–18 and checks exported pixels. This is a reproduction of the reported scenario using synthetic artwork. The original pattern file still needs a hands-on check.
