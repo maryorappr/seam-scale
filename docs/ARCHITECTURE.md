@@ -33,7 +33,11 @@ PDF.js permissions identify encrypted PDFs that can be opened without an opening
 
 Thumbnail and print-resolution rendering share a queue, avoiding overlapping PDF.js page cleanup/render operations. Opening-password requests reject promptly with an actionable message while preserving the previous workspace.
 
-`preparePages` copies selected pages into independent single-page vector documents, or embeds them into one grid document with user-specified columns, uniform edge trim, and source overlap. The grid uses ascending PDF page order across rows; its selected pages must share physical dimensions. Grid composition happens before scaling and home-paper tiling. Independent templates may have different sizes, but share one scale factor.
+`preparePages` copies selected pages into independent documents or prepares cropped single-page assets for a joined grid. `composeGrid` creates the actual export document from these retained assets. `gridGeometry` computes explicit rows/columns, per-page offsets, canvas expansion/normalization and placements shared by the renderer and composition. Snapped movement swaps occupied cells; free movement keeps physical offsets. Retaining page assets means main-screen rearrangement does not need to re-render encrypted source pages at print resolution.
+
+The initial grid follows PDF order and its selected pages must share dimensions. Composition happens before printing scale. Independent templates may differ in size but share X/Y scale settings. Settings retain the existing `scale` as X scale and optional `scaleY` for independent height. Source clipping divides each axis by its own scale, then draws into the physical tile rectangle. Display-unit conversion never changes stored millimeters.
+
+`tileGuides` supplies identical line geometry to preview and PDF output for corners/crosses/dashed/off, with small physical mark sizes independent of source scale. Print labels are optional. Page-editing outlines and faint paper footprints are renderer-only.
 
 The renderer retains a preview per prepared template and navigation uses original page numbers. Export combines each template's map/tiles with a single calibration page; tile IDs include a source-page prefix. Selection and import failures or cancellation preserve the previous workspace. Source PDF worker lifetimes are explicitly closed on replacement, canceled new imports, and window teardown.
 

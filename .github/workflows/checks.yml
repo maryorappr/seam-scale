@@ -1,0 +1,62 @@
+name: Windows checks
+
+on:
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Test and package Windows app
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - name: Desktop UI, import, layout, sizing, and export regressions
+        run: node scripts/electron.mjs scripts/desktop-smoke.cjs
+      - name: Encrypted PDF regression
+        run: node scripts/electron.mjs scripts/encrypted-smoke.cjs
+      - name: Build portable application
+        run: npm run dist -- --publish never
+      - name: Version and checksum
+        id: version
+        shell: pwsh
+        run: |
+          $releaseVersion = node -p "require('./package.json').version"
+          "version=$releaseVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          $releaseDirectory = Join-Path 'release' $releaseVersion
+          $application = Get-ChildItem -LiteralPath $releaseDirectory -Filter '*.exe' -File
+          if (@($application).Count -ne 1) { throw 'Expected exactly one portable Windows executable.' }
+          $hash = (Get-FileHash -LiteralPath $application.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($application.Name)`n" | Set-Content -LiteralPath (Join-Path $releaseDirectory 'SHA256SUMS.txt') -Encoding utf8NoBOM -NoNewline
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-portable-${{ github.sha }}
+          path: |
+            release/${{ steps.version.outputs.version }}/*.exe
+            release/${{ steps.version.outputs.version }}/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+      - name: Test screenshots on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-test-diagnostics-${{ github.sha }}
+          path: release/*preview.png
+          if-no-files-found: ignore
+          retention-days: 7

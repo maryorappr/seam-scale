@@ -4,6 +4,11 @@ export const PAPER = { Letter: [215.9, 279.4], A4: [210, 297] } as const
 export type Paper = keyof typeof PAPER
 export type Settings = {
   scale: number
+  scaleY?: number
+  unit?: import('./units').Unit
+  guideStyle?: 'corners' | 'crosses' | 'dashed' | 'none'
+  guideSize?: number
+  showLabels?: boolean
   paper: Paper
   landscape: boolean
   margin: number
@@ -48,13 +53,16 @@ export function makeLayout(
   settings: Settings,
 ): Layout {
   const { scale, margin, overlap, paper, landscape } = settings
+  const scaleY = settings.scaleY ?? scale
   if (
-    ![sourceWidth, sourceHeight, scale, margin, overlap].every(Number.isFinite)
+    ![sourceWidth, sourceHeight, scale, scaleY, margin, overlap].every(
+      Number.isFinite,
+    )
   )
     throw new Error('Enter valid numbers for all measurements.')
   if (sourceWidth <= 0 || sourceHeight <= 0)
     throw new Error('The pattern must have positive dimensions.')
-  if (scale < 0.05 || scale > 5)
+  if (scale < 0.05 || scale > 5 || scaleY < 0.05 || scaleY > 5)
     throw new Error('Choose a scale between 5% and 500%.')
   if (margin < 5)
     throw new Error(
@@ -75,7 +83,7 @@ export function makeLayout(
   if (overlap >= Math.min(printableWidth, printableHeight) / 2)
     throw new Error('Overlap must be less than half the printable span.')
   const width = sourceWidth * scale
-  const height = sourceHeight * scale
+  const height = sourceHeight * scaleY
   const cols = Math.max(
     1,
     Math.ceil((width - overlap) / (printableWidth - overlap) - 1e-9),

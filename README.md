@@ -8,13 +8,13 @@ Phase 1 desktop starter. Source repository: [maryorappr/stitchscale](https://git
 
 Desktop features: standalone application window, native PDF Open/Save dialogs, File/Edit/View/Help menus, Ctrl+O to open, and Ctrl+Shift+S to export. Packaged builds run offline without Node, npm, a browser, or a development server.
 
-Implemented: multipage PDF import with thumbnail/range selection, separate-template or grid assembly modes, uniform percentage/target-width scaling, live Letter/A4 printable-area preview, orientation, margins, overlap, and PDF export with source-page tile labels, assembly maps, and one 50 mm calibration square per export. Ordinary PDFs retain vector artwork. Encrypted PDFs that open without a password use high-resolution image imports. Preview and export use the same physical geometry.
+Implemented: multipage PDF selection, joined-grid default, main-screen rows/columns, snapped page swaps or free movement, linked/unlinked width/height, mm/cm/in/ft units, live Letter/A4 preview, and small optional print guides. PDF export includes source-page labels, maps, and one 50 mm calibration square. Ordinary PDFs retain vectors; encrypted PDFs that open without a password use high-resolution images. Preview and export share physical geometry.
 
 Not implemented: size-layer selection/preservation, scans/photos, garment grading, embroidery, saved projects, or direct printer integration. Unsupported rotated/cropped selected pages are rejected rather than silently resized; unsupported unselected instruction pages do not block import. Export has a combined 200-tile limit.
 
 ## Open the Windows app
 
-Build output: `release/0.2.1/StitchScale-0.2.1-Windows-x64.exe`. Double-click the portable executable; no installer is required. This is an unsigned development build. Work stays in memory and is cleared when the app closes; save your exported PDF before exiting.
+Build output: `release/0.3.0/StitchScale-0.3.0-Windows-x64.exe`. The unpacked app is `release/0.3.0/win-unpacked/StitchScale.exe`. Double-click to open; no installer is required. These are unsigned development builds. Work stays in memory and is cleared when the app closes; save your exported PDF before exiting.
 
 Version 0.2.1 fixes the encrypted-document error encountered after selecting pages. Selected pages of these PDFs are rendered at up to 300 dpi while retaining exact physical dimensions, then assembled/scaled normally. Large enlargements can soften image-based lines. Documents requiring an opening password still need a copy that opens without one.
 
@@ -22,9 +22,13 @@ Version 0.2.1 fixes the encrypted-document error encountered after selecting pag
 
 1. Open a PDF. Multipage files show a thumbnail selector before import.
 2. Click **From here to end** on the first template page, check individual pages, or enter a range such as `8-12, 15` and click **Select range**. Page numbers refer to positions in the original PDF, including instructions.
-3. Choose **Separate templates** for independent pages. Use **One pattern joined in a grid** when the pages make up a larger pattern; set the source grid's columns, trim, and overlap. Grid pages follow PDF order, left to right then top to bottom, and must have matching sizes.
-4. Click **Use selected pages**, set your scale, and preview each template using the page selector above the workspace. All selected templates share the same scale.
+3. **One pattern joined in a grid** is the default. Use **Separate templates** for independent pages. Grid pages initially follow PDF order and need matching sizes.
+4. Click **Use selected pages**. On the main screen, change **Columns/Rows** and click **Apply grid**. Drag pages to move them; **Snap to grid** swaps occupied cells, while turning it off allows fine movement. **Reset positions** restores the grid. Arrow keys move the focused page; Shift gives a larger step in free mode.
 5. Save the printable PDF. It contains only selected artwork, plus assembly maps and one calibration page. Use **Choose pages / assembly** to revise the selection later.
+
+Under **Room to grow**, choose mm/cm/in/ft and click the width/height link button to enable independent sizing. Height is editable in either mode. Relinking restores the original proportions. All selected templates share the scale settings; object-level scaling is planned separately.
+
+Under **Paper & Print**, choose small corners, small crosses, dashed edges, or **Off**. Mark sizes are 1/2/4 mm, displayed in your chosen unit. Sheet labels can be disabled separately. Thin preview paper boundaries and page-editing handles are screen-only; the PDF uses the selected guide/label settings.
 
 ## Develop
 
@@ -56,6 +60,9 @@ Print at **100% / Actual Size**. Print only the calibration page first and measu
 
 - [Build options](docs/OPTIONS.md)
 - [Phases and acceptance criteria](docs/ROADMAP.md)
+- [Detailed future features](docs/FEATURE-PLAN.md)
+- [Automated and physical test strategy](docs/TEST-STRATEGY.md)
+- [GitHub checks and release policy](docs/RELEASING.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Validation checklist](docs/VALIDATION.md)
 

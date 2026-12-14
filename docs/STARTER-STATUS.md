@@ -1,12 +1,14 @@
 # Starter status — 2026-12-13
 
-Desktop version 0.2.1 fixes encrypted-document import failures using a selected-page, high-resolution rendering fallback. Windows x64 portable executable: `release/0.2.1/StitchScale-0.2.1-Windows-x64.exe`. Versioned output preserves older builds that may still be running.
+Desktop version 0.3.0 adds the joined-grid default, main-screen row/column editing, page dragging/swapping/free positioning, independent width/height, units, and optional small alignment guides. Local output is under `release/0.3.0/`. Versioned output preserves older running builds. Expanded future features and CI/release policy are documented separately.
 
 ## Checks performed
 
-- 36 automated renderer/core tests: physical geometry, range parsing, selected-page copying, skipping unsupported instruction pages, grid composition with trim/overlap, mixed-size handling, blank pages, and exported content excluding instructions.
+- 48 automated renderer/core tests: physical geometry, ranges, source selection, grid composition/movement, independent scaling, units, guides/off, encrypted-source support, and exported content.
 - Lint and TypeScript/production build.
 - Two additional native-file validation tests.
+- Five release-policy tests: main/new-version gating, duplicate prevention, branch refusal, prereleases, and invalid version rejection.
+- Desktop interaction regression passed with actual Chromium pointer dragging/swapping, main-screen grid changes, keyboard fine movement, unit conversion, unlinked dimensions, guide styles/off, and resized PDF export.
 - Encrypted-document desktop regression: reproduced the reported error with an AES-encrypted 18-page fixture, imported pages 16–18 into a two-column grid with 10 mm overlap, and verified source labels, dimensions, image resolution, exported pixels and instruction exclusion. Opening-password errors were also checked for prompt failure and preservation of the previous workspace.
 - A real Electron integration smoke test using production assets: isolated/sandboxed renderer, PDF.js worker, native IPC, single/multipage import, thumbnail rendering, tail/range selection, template navigation, reselect/cancel behavior, separate/grid exports, and absence of instructions from saved output. Native dialog choices are stubbed for unattended execution.
 - Windows 0.2.0 portable packaging completed. The packaged archive was checked for its version, desktop entry, relative assets, and new selector. The previous 0.1.0 packaged app was launched and observed through Windows computer use; the update does not close or replace any running older app.
@@ -16,9 +18,9 @@ Desktop version 0.2.1 fixes encrypted-document import failures using a selected-
 ## Pending
 
 - Broad import compatibility across real user files, including password handling and unsupported PDF errors. Single/multipage import and selection are verified inside Electron with synthetic fixtures.
-- Real tiled patterns need their grid columns, source trim and source overlap checked visually against the PDF's assembly instructions. Automatic join detection, custom page reordering, and nonuniform trim are not implemented.
+- Real tiled patterns need their grid, trim, overlap and page positions checked visually against assembly instructions. Automatic object/fragment joining and nonuniform trim are not implemented. Page-level rearrangement is implemented.
 - Manual native Save/overwrite interaction and representative end-to-end jobs. The automated integration test covers save/cancellation with dialog responses stubbed.
 - Physical printer calibration and assembled-page measurements.
 - Representative pattern samples, embroidery machine/formats/hoop, and resize examples.
 
-The starter is not a completed pattern MVP. It has no embroidery support or project persistence yet. The Windows build is unsigned. Source is published in the public [maryorappr/stitchscale](https://github.com/maryorappr/stitchscale) repository. No hosted binary release or redistribution license has been created.
+The starter has no embroidery support, object-level editing or project persistence yet. These and Cricut/native drafting/visualization are specified in FEATURE-PLAN.md with test gates. The Windows build is unsigned. Source is published in [maryorappr/stitchscale](https://github.com/maryorappr/stitchscale). GitHub workflows test PRs/main and publish only new package versions after successful main checks. No redistribution license has been selected.

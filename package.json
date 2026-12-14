@@ -1,14 +1,14 @@
 {
   "name": "stitchscale",
   "private": true,
-  "version": "0.2.1",
+  "version": "0.3.0",
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "vitest run src && node --test electron/files.test.cjs",
+    "test": "vitest run src && node --test electron/files.test.cjs scripts/release-policy.test.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "dev:web": "vite --host 127.0.0.1",
@@ -41,7 +41,7 @@
   },
   "main": "electron/main.cjs",
   "description": "A desktop workspace for scaling sewing patterns and preparing printable PDFs",
-  "author": "StitchScale contributors",
+  "author": "maryorappr",
   "license": "UNLICENSED",
   "overrides": {
     "tar": "^8.1.8"

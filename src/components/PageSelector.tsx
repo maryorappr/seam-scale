@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { PdfSource } from '../lib/import'
 import { formatPageRange, parsePageRange } from '../lib/pages'
 import type { Assembly } from '../lib/pages'
+import { fromMm, toMm } from '../lib/units'
+import type { Unit } from '../lib/units'
 import './PageSelector.css'
 
 function Thumbnail({ source, page }: { source: PdfSource; page: number }) {
@@ -44,6 +46,7 @@ function Thumbnail({ source, page }: { source: PdfSource; page: number }) {
 
 type Props = {
   source: PdfSource
+  unit: Unit
   initialPages: number[]
   initialAssembly: Assembly
   busy: boolean
@@ -54,6 +57,7 @@ type Props = {
 
 export function PageSelector({
   source,
+  unit,
   initialPages,
   initialAssembly,
   busy,
@@ -76,6 +80,12 @@ export function PageSelector({
     setSelected(new Set(pages))
     setRange(formatPageRange(pages))
     setRangeError('')
+    setAssembly((current) => ({
+      ...current,
+      columns: Math.max(1, Math.min(current.columns, pages.length || 1)),
+      rows: undefined,
+      offsets: {},
+    }))
   }
   function applyRange() {
     try {
@@ -215,13 +225,13 @@ export function PageSelector({
                 })
               }
             >
-              <option value="separate">Separate templates</option>
               <option value="grid">One pattern joined in a grid</option>
+              <option value="separate">Separate templates</option>
             </select>
             <p className="selector-hint">
               {assembly.mode === 'separate'
                 ? 'Each selected template is scaled and tiled individually. All use the same scale.'
-                : 'Pages join in PDF order, left to right then top to bottom, before scaling. Check joins in the preview.'}
+                : 'Pages join before scaling. Change rows, columns, and page positions directly on the main screen after import.'}
             </p>
           </div>
           {assembly.mode === 'grid' && (
@@ -238,35 +248,42 @@ export function PageSelector({
                     setAssembly({
                       ...assembly,
                       columns: Number(e.target.value),
+                      rows: undefined,
+                      offsets: {},
                     })
                   }
                 />
               </div>
               <div>
-                <label htmlFor="source-trim">Trim each edge (mm)</label>
+                <label htmlFor="source-trim">Trim each edge ({unit})</label>
                 <input
                   id="source-trim"
                   type="number"
                   min="0"
-                  step="0.5"
-                  value={assembly.trim}
+                  step="any"
+                  value={Number(fromMm(assembly.trim, unit).toFixed(4))}
                   onChange={(e) =>
-                    setAssembly({ ...assembly, trim: Number(e.target.value) })
+                    setAssembly({
+                      ...assembly,
+                      trim: toMm(Number(e.target.value), unit),
+                      offsets: {},
+                    })
                   }
                 />
               </div>
               <div>
-                <label htmlFor="source-overlap">Source overlap (mm)</label>
+                <label htmlFor="source-overlap">Source overlap ({unit})</label>
                 <input
                   id="source-overlap"
                   type="number"
                   min="0"
-                  step="0.5"
-                  value={assembly.overlap}
+                  step="any"
+                  value={Number(fromMm(assembly.overlap, unit).toFixed(4))}
                   onChange={(e) =>
                     setAssembly({
                       ...assembly,
-                      overlap: Number(e.target.value),
+                      overlap: toMm(Number(e.target.value), unit),
+                      offsets: {},
                     })
                   }
                 />

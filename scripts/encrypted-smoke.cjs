@@ -124,7 +124,7 @@ async function run() {
   )
   assert.ok(
     await evaluate(
-      'document.querySelector(".pattern-canvas").getAttribute("aria-label").includes("201.7 by 272.2")',
+      'document.querySelector(".pattern-canvas").getAttribute("aria-label").includes("201.7 mm by 272.2 mm")',
     ),
   )
   assert.ok(

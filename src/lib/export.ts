@@ -3,6 +3,8 @@ import { MM_TO_PT as P } from './layout'
 import type { Layout } from './layout'
 import type { Pattern } from './pattern'
 import { formatPageRange } from './pages'
+import { tileGuides } from './guides'
+import { measurement } from './units'
 
 const ink = rgb(0.13, 0.3, 0.27)
 const guide = rgb(0.5, 0.5, 0.5)
@@ -24,9 +26,15 @@ export async function exportPattern(
   const {
     paperWidth: pw,
     paperHeight: ph,
-    settings: { margin, overlap, scale },
+    settings: { margin, scale },
   } = layout
   const size: [number, number] = [pw * P, ph * P]
+  const scaleY = layout.settings.scaleY ?? scale
+  const scaleLabel =
+    scaleY === scale
+      ? `${(scale * 100).toFixed(1)}%`
+      : `${(scale * 100).toFixed(1)}% W / ${(scaleY * 100).toFixed(1)}% H`
+  const unit = layout.settings.unit ?? 'mm'
   const map = doc.addPage(size)
   const text = (
     page: typeof map,
@@ -53,13 +61,15 @@ export async function exportPattern(
   )
   text(
     map,
-    `${layout.width.toFixed(1)} x ${layout.height.toFixed(1)} mm | ${(scale * 100).toFixed(1)}% | ${layout.tiles.length} tiles`,
+    `${measurement(layout.width, unit)} x ${measurement(layout.height, unit)} | ${scaleLabel} | ${layout.tiles.length} tiles`,
     margin,
     ph - margin - 18,
   )
   text(
     map,
-    'Print at 100% / Actual Size. Match dashed overlap guides.',
+    layout.settings.guideStyle === 'none'
+      ? 'Print at 100% / Actual Size. Alignment marks are off.'
+      : 'Print at 100% / Actual Size. Match the alignment marks.',
     margin,
     ph - margin - 26,
     9,
@@ -118,9 +128,9 @@ export async function exportPattern(
   const original = source.getPage(0)
   for (const tile of layout.tiles) {
     const sx = tile.x / scale
-    const sy = tile.y / scale
+    const sy = tile.y / scaleY
     const sw = tile.width / scale
-    const sh = tile.height / scale
+    const sh = tile.height / scaleY
     const embedded = await doc.embedPage(original, {
       left: sx * P,
       bottom: (pattern.height - sy - sh) * P,
@@ -134,48 +144,22 @@ export async function exportPattern(
       width: tile.width * P,
       height: tile.height * P,
     })
-    page.drawRectangle({
-      x: margin * P,
-      y: (ph - margin - layout.printableHeight) * P,
-      width: layout.printableWidth * P,
-      height: layout.printableHeight * P,
-      borderColor: guide,
-      borderWidth: 0.3,
-    })
-    // Paired overlap boundaries land on the same pattern coordinates on adjacent pages.
-    const vertical = []
-    const horizontal = []
-    if (overlap > 0) {
-      if (tile.col > 0) vertical.push(overlap)
-      if (tile.col < layout.cols - 1)
-        vertical.push(layout.printableWidth - overlap)
-      if (tile.row > 0) horizontal.push(overlap)
-      if (tile.row < layout.rows - 1)
-        horizontal.push(layout.printableHeight - overlap)
-    }
-    for (const x of vertical)
+    for (const line of tileGuides(tile, layout))
       page.drawLine({
-        start: { x: (margin + x) * P, y: margin * P },
-        end: { x: (margin + x) * P, y: (ph - margin) * P },
+        start: { x: (margin + line.x1) * P, y: (ph - margin - line.y1) * P },
+        end: { x: (margin + line.x2) * P, y: (ph - margin - line.y2) * P },
         color: guide,
-        thickness: 0.4,
-        dashArray: [3, 3],
+        thickness: 0.25,
+        dashArray: line.dashed ? [1.5, 2.5] : undefined,
       })
-    for (const y of horizontal)
-      page.drawLine({
-        start: { x: margin * P, y: (ph - margin - y) * P },
-        end: { x: (pw - margin) * P, y: (ph - margin - y) * P },
-        color: guide,
-        thickness: 0.4,
-        dashArray: [3, 3],
-      })
-    text(
-      page,
-      `${options.prefix ?? ''}${tile.label} | ${(scale * 100).toFixed(1)}% | Actual Size`,
-      margin,
-      margin / 2 - 1,
-      7,
-    )
+    if (layout.settings.showLabels !== false)
+      text(
+        page,
+        `${options.prefix ?? ''}${tile.label} | ${scaleLabel} | Actual Size`,
+        margin,
+        margin / 2 - 1,
+        5.5,
+      )
   }
   return doc.save()
 }

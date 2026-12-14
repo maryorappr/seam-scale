@@ -1,3 +1,99 @@
+.grid-editor {
+  background: #f4f7ec;
+  border-bottom: 1px solid #d7e0cd;
+  padding: 16px 24px;
+}
+.grid-editor-title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.grid-editor-title strong {
+  font-family: Georgia, serif;
+  font-weight: 400;
+  font-size: 20px;
+}
+.grid-editor-title span {
+  color: #78876d;
+  font-size: 10px;
+}
+.grid-editor-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+.grid-editor-controls > label:not(.check-label) {
+  display: grid;
+  gap: 5px;
+  color: #647b55;
+  font-size: 11px;
+}
+.grid-editor-controls input[type='number'] {
+  width: 65px;
+  padding: 8px;
+  border: 1px solid #cedbc2;
+  border-radius: 5px;
+  background: white;
+  color: #385331;
+}
+.grid-editor-controls button {
+  border: 1px solid #c6d4bb;
+  border-radius: 5px;
+  background: #e9f0df;
+  color: #45633b;
+  padding: 9px 11px;
+  font-size: 11px;
+}
+.check-label {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  color: #6b805d;
+  font-size: 11px;
+  padding: 7px 0;
+}
+.check-label input {
+  accent-color: #356449;
+}
+.sheet-labels {
+  margin-top: 9px;
+}
+.link-dimensions {
+  width: 100%;
+  margin-top: 14px;
+  border: 1px solid #d1ddc6;
+  border-radius: 5px;
+  padding: 9px;
+  background: #f5f6ed;
+  color: #718065;
+  font-size: 11px;
+}
+.link-dimensions.linked {
+  background: #eaf1df;
+  color: #456b3e;
+}
+.editing-pages {
+  touch-action: none;
+  user-select: none;
+}
+.editing-pages .source-page {
+  cursor: grab;
+}
+.editing-pages .source-page.dragging {
+  cursor: grabbing;
+  opacity: 0.8;
+}
+.source-page:focus {
+  outline: none;
+}
+.source-page:focus .source-page-outline,
+.source-page:hover .source-page-outline {
+  stroke: #3e7654;
+  stroke-width: 1.5;
+}
 .topbar {
   height: 86px;
   border-bottom: 1px solid #dddfd3;

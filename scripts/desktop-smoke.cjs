@@ -46,6 +46,7 @@ async function run() {
   const window = await start({ show: false })
   const contents = window.webContents
   contents.setBackgroundThrottling(false)
+  contents.setZoomFactor(1)
   const evaluate = async (code) => {
     try {
       return await contents.executeJavaScript(code)
@@ -126,6 +127,13 @@ async function run() {
   cancelSave = false
   await evaluate('document.querySelector("button.import").click()')
   await until('!!document.querySelector(".page-selector[open]")')
+  assert.equal(
+    await evaluate('document.querySelector("#assembly-mode").value'),
+    'grid',
+  )
+  await evaluate(
+    'const initialMode = document.querySelector("#assembly-mode"); initialMode.value="separate"; initialMode.dispatchEvent(new Event("change",{bubbles:true}));',
+  )
   await until('document.querySelectorAll(".page-thumbnail img").length === 3')
   await capture('page-selector-preview.png')
   await evaluate('document.querySelectorAll(".select-tail")[1].click()')
@@ -216,6 +224,173 @@ async function run() {
   const joined = await PDFDocument.load(await fs.readFile(output))
   assert.equal(joined.getPageCount(), 4) // map + calibration + two tiles for joined pages
   assertTemplatesOnly(joined)
+  async function inputValue(id, value) {
+    await evaluate(
+      `(() => { const e=document.getElementById(${JSON.stringify(id)}); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,${JSON.stringify(String(value))}); e.dispatchEvent(new Event('input',{bubbles:true})); })()`,
+    )
+  }
+  async function selectValue(id, value) {
+    await evaluate(
+      `(() => { const e=document.getElementById(${JSON.stringify(id)}); e.value=${JSON.stringify(String(value))}; e.dispatchEvent(new Event('change',{bubbles:true})); })()`,
+    )
+  }
+  async function applyGrid(columns, rows) {
+    await inputValue('grid-columns', columns)
+    await inputValue('grid-rows', rows)
+    await evaluate('document.querySelector(".apply-grid").click()')
+    await until(
+      '!document.querySelector(".export").disabled && document.querySelector(".status").textContent.includes("arrangement updated")',
+    )
+  }
+  assert.equal(
+    await evaluate('document.querySelectorAll(".source-page").length'),
+    2,
+  )
+  await applyGrid(1, 2)
+  assert.ok(
+    await evaluate(
+      'document.querySelector(".pattern-canvas").getAttribute("aria-label").includes("105.8 mm by 282.2 mm")',
+    ),
+  )
+  await applyGrid(2, 1)
+  assert.ok(
+    await evaluate(
+      'document.querySelector(".pattern-canvas").getAttribute("aria-label").includes("211.7 mm by 141.1 mm")',
+    ),
+  )
+  // Real Chromium mouse input exercises pointer capture and drag/drop.
+  window.show()
+  window.focus()
+  contents.focus()
+  await evaluate(
+    'document.querySelector(".pattern-canvas").scrollIntoView({block:"center"})',
+  )
+  const targets = await evaluate(
+    '[...document.querySelectorAll(".source-page")].map(e=>{const r=e.getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+Math.min(40,r.height/2))}})',
+  )
+  contents.sendInputEvent({
+    type: 'mouseMove',
+    x: targets[0].x,
+    y: targets[0].y,
+  })
+  contents.sendInputEvent({
+    type: 'mouseDown',
+    x: targets[0].x,
+    y: targets[0].y,
+    button: 'left',
+    clickCount: 1,
+  })
+  await evaluate('new Promise(resolve => requestAnimationFrame(resolve))')
+  contents.sendInputEvent({
+    type: 'mouseMove',
+    x: targets[1].x,
+    y: targets[1].y,
+    movementX: targets[1].x - targets[0].x,
+    movementY: targets[1].y - targets[0].y,
+  })
+  await evaluate('new Promise(resolve => requestAnimationFrame(resolve))')
+  contents.sendInputEvent({
+    type: 'mouseUp',
+    x: targets[1].x,
+    y: targets[1].y,
+    button: 'left',
+    clickCount: 1,
+  })
+  await evaluate('new Promise(resolve => requestAnimationFrame(resolve))')
+  await until(
+    '!document.querySelector(".export").disabled && document.querySelectorAll(".source-page")[0].transform.baseVal.consolidate().matrix.e > 100',
+  )
+  assert.ok(
+    await evaluate(
+      'Math.abs(document.querySelectorAll(".source-page")[1].transform.baseVal.consolidate().matrix.e) < 0.01',
+    ),
+  )
+  window.hide()
+  await evaluate('document.querySelector(".reset-positions").click()')
+  await until(
+    '!document.querySelector(".export").disabled && Math.abs(document.querySelectorAll(".source-page")[0].transform.baseVal.consolidate().matrix.e) < 0.01',
+  )
+  await evaluate('document.querySelector("#snap-pages").click()')
+  await evaluate(
+    'document.querySelectorAll(".source-page")[0].dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true}))',
+  )
+  await until(
+    '!document.querySelector(".export").disabled && Math.abs(document.querySelectorAll(".source-page")[0].transform.baseVal.consolidate().matrix.e - 1) < 0.01',
+  )
+  await evaluate('document.querySelector(".reset-positions").click()')
+  await until(
+    '!document.querySelector(".export").disabled && Math.abs(document.querySelectorAll(".source-page")[0].transform.baseVal.consolidate().matrix.e) < 0.01',
+  )
+  await selectValue('measurement-unit', 'in')
+  assert.ok(
+    Math.abs(
+      Number(await evaluate('document.querySelector("#width").value')) - 8.3333,
+    ) < 0.001,
+  )
+  await inputValue('width', 10)
+  assert.ok(
+    Math.abs(
+      Number(await evaluate('document.querySelector("#height").value')) -
+        6.6667,
+    ) < 0.001,
+  )
+  await evaluate('document.querySelector("#link-dimensions").click()')
+  await inputValue('height', 4)
+  assert.equal(
+    Number(await evaluate('document.querySelector("#width").value')),
+    10,
+  )
+  assert.equal(
+    Number(await evaluate('document.querySelector("#height").value')),
+    4,
+  )
+  await selectValue('measurement-unit', 'cm')
+  assert.equal(
+    Number(await evaluate('document.querySelector("#width").value')),
+    25.4,
+  )
+  assert.equal(
+    Number(await evaluate('document.querySelector("#height").value')),
+    10.16,
+  )
+  await selectValue('measurement-unit', 'mm')
+  assert.equal(
+    Number(await evaluate('document.querySelector("#width").value')),
+    254,
+  )
+  assert.equal(
+    Number(await evaluate('document.querySelector("#height").value')),
+    101.6,
+  )
+  await selectValue('guide-style', 'none')
+  assert.equal(
+    await evaluate('document.querySelectorAll(".pattern-canvas line").length'),
+    0,
+  )
+  await evaluate('document.querySelector("#sheet-labels").click()')
+  assert.equal(
+    await evaluate('document.querySelectorAll(".sheet-label").length'),
+    0,
+  )
+  await evaluate('document.querySelector(".export").click()')
+  await until(
+    'document.querySelector(".status").textContent.includes("Saved printed-pattern.pdf")',
+  )
+  const stretched = await PDFDocument.load(await fs.readFile(output))
+  assert.equal(stretched.getPageCount(), 4)
+  assertTemplatesOnly(stretched)
+  for (const style of ['crosses', 'dashed', 'corners']) {
+    await selectValue('guide-style', style)
+    assert.ok(
+      await evaluate(
+        'document.querySelectorAll(".pattern-canvas line").length > 0',
+      ),
+    )
+  }
+  await selectValue('measurement-unit', 'in')
+  await evaluate('document.querySelector("#sheet-labels").click()')
+  await evaluate('document.querySelector("#snap-pages").click()')
+  await capture('workspace-editing-preview.png')
   await fs.mkdir(path.join(__dirname, '../release'), { recursive: true })
   const image = await contents.capturePage()
   await fs.writeFile(
@@ -223,7 +398,7 @@ async function run() {
     image.toPNG(),
   )
   console.log(
-    'Desktop smoke test passed: sandbox, native files, single/multipage import, thumbnails, tail/range selection, preview navigation, separate/grid export, instruction exclusion, cancellation, and payload validation.',
+    'Desktop smoke test passed: native files, page selection, grid rows/columns, real pointer drag/swap, free positioning, units, unlinked sizing, guide styles/off, and exported content.',
   )
   clearTimeout(timeout)
   await fs.rm(temp, { recursive: true, force: true })
