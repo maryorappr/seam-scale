@@ -1,5 +1,6 @@
 import { useWorkspace } from './hooks/useWorkspace'
 import { ProjectToolbar } from './components/ProjectToolbar'
+import { PieceEditor } from './components/PieceEditor'
 import { SourceControls } from './components/SourceControls'
 import { SizingControls } from './components/SizingControls'
 import { PrintControls } from './components/PrintControls'
@@ -82,6 +83,7 @@ function App() {
             <fieldset disabled={busy} className="controls-lock">
               <SourceControls workspace={workspace} />
               <SizingControls workspace={workspace} />
+              <PieceEditor workspace={workspace} />
               <PrintControls workspace={workspace} />
             </fieldset>
           </aside>
@@ -167,6 +169,11 @@ function App() {
                   layout={layout}
                   zoom={zoom}
                   highlightPages={highlightPages}
+                  selectedPiece={workspace.project.pieces.find(
+                    (piece) =>
+                      piece.id === workspace.selectedPieceId &&
+                      piece.patternIndex === activePattern,
+                  )}
                   editing={editingPages && !!pattern.parts}
                   busy={busy}
                   snap={snapPages}

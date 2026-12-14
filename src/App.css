@@ -657,6 +657,40 @@ footer span:first-child {
   color: #46643b;
   font-size: 12px;
 }
+.piece-editor h3 {
+  font-family: Georgia, serif;
+  font-weight: normal;
+  font-size: 21px;
+}
+.piece-editor button {
+  border: 1px solid #b9c8ac;
+  border-radius: 5px;
+  padding: 8px 11px;
+  background: #f1f5e9;
+  color: #46643b;
+  font-size: 12px;
+  margin: 5px 5px 10px 0;
+}
+.piece-form label {
+  display: block;
+  font-size: 11px;
+  color: #5b7050;
+  margin-top: 10px;
+}
+.piece-form input,
+.piece-form textarea {
+  width: 100%;
+  margin-top: 5px;
+  border: 1px solid #d0d9c6;
+  padding: 8px;
+  border-radius: 4px;
+  box-sizing: border-box;
+}
+.piece-region {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
 .pdf-layers {
   margin-bottom: 16px;
   border: 1px solid #c5d5ba;
