@@ -3,6 +3,7 @@ import type { PdfSource } from './import'
 import { DEFAULT_ASSEMBLY } from './pages'
 import type { Assembly } from './grid'
 import type { Paper, Settings } from './layout'
+import type { CanvasPoint } from './measurement'
 import type { Unit } from './units'
 
 // Document data is independent of transient dialogs, PDF workers and undo stacks.
@@ -68,6 +69,8 @@ export type PatternPiece = {
   patternIndex: number
   // Explicit user-defined region in unscaled assembled-pattern millimeters.
   region: { x: number; y: number; width: number; height: number }
+  outline?: CanvasPoint[]
+  scalePercent?: number
   notes: string
 }
 // Stored in projects for compatibility with existing sheet IDs and exclusions.

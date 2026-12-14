@@ -7,6 +7,7 @@ import type { Pattern } from './pattern'
 import type { Assembly, PlacedCell } from './grid'
 import { gridGeometry } from './grid'
 import { patternLayout } from './source-sheets'
+import { validOutline } from './piece-artwork'
 import { MM_TO_PT } from './layout'
 
 export const PROJECT_VERSION = 1
@@ -406,6 +407,17 @@ export async function decodeProject(
         positive(r.height) &&
         r.x + r.width <= p.width + 0.01 &&
         r.y + r.height <= p.height + 0.01,
+    )
+    check(
+      piece.outline === undefined || validOutline(piece.outline, r),
+      'Invalid pattern piece outline.',
+    )
+    check(
+      piece.scalePercent === undefined ||
+        (finite(piece.scalePercent) &&
+          piece.scalePercent >= 5 &&
+          piece.scalePercent <= 500),
+      'Invalid pattern piece scale.',
     )
   }
   check(new Set(m.pieces.map((p) => p.id)).size === m.pieces.length)
