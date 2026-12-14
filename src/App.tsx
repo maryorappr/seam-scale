@@ -1,4 +1,5 @@
 import { useWorkspace } from './hooks/useWorkspace'
+import { ProjectToolbar } from './components/ProjectToolbar'
 import { SourceControls } from './components/SourceControls'
 import { SizingControls } from './components/SizingControls'
 import { PrintControls } from './components/PrintControls'
@@ -44,7 +45,7 @@ function App() {
     savePdfPreview,
   } = workspace
   return (
-    <div className="app">
+    <div className="app" onBlurCapture={workspace.project.endGroup}>
       <header className="topbar">
         <div className="brand" aria-label="StitchScale">
           <span className="brand-mark" aria-hidden="true">
@@ -61,6 +62,7 @@ function App() {
         </span>
       </header>
       <main>
+        <ProjectToolbar workspace={workspace} />
         <div className="intro">
           <div>
             <p className="eyebrow">FROM SCREEN TO SEWING TABLE</p>
@@ -77,9 +79,11 @@ function App() {
         </div>
         <div className="workspace">
           <aside className="controls" aria-label="Pattern and print settings">
-            <SourceControls workspace={workspace} />
-            <SizingControls workspace={workspace} />
-            <PrintControls workspace={workspace} />
+            <fieldset disabled={busy} className="controls-lock">
+              <SourceControls workspace={workspace} />
+              <SizingControls workspace={workspace} />
+              <PrintControls workspace={workspace} />
+            </fieldset>
           </aside>
           <section className="preview" aria-label="Pattern preview">
             {source && (
@@ -236,9 +240,12 @@ function App() {
           unit={unit}
           initialPages={selection.pages}
           initialAssembly={selection.assembly}
+          initialVisibility={workspace.project.layerVisibility}
           busy={busy}
           error={error}
-          onApply={(pages, options) => void applySelection(pages, options)}
+          onApply={(pages, options, visibility) =>
+            void applySelection(pages, options, visibility)
+          }
           onCancel={cancelSelection}
         />
       )}

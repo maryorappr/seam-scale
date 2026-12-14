@@ -13,7 +13,6 @@ export function SizingControls({
     heightScale,
     setHeightScale,
     linked,
-    setLinked,
     unit,
     setUnit,
     displayNumber,
@@ -41,8 +40,10 @@ export function SizingControls({
         className={`link-dimensions ${linked ? 'linked' : ''}`}
         aria-pressed={linked}
         onClick={() => {
-          if (linked) setHeightScale(scale)
-          setLinked(!linked)
+          workspace.project.update({
+            linked: !linked,
+            ...(linked ? { heightScale: scale } : {}),
+          })
         }}
       >
         {linked ? '↔ Width & height linked' : '↔ Width & height independent'}

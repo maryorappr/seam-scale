@@ -118,7 +118,9 @@ export function PrintControls({
             id="guide-style"
             value={guideStyle}
             onChange={(e) =>
-              setGuideStyle(e.target.value as Settings['guideStyle'])
+              setGuideStyle(
+                e.target.value as NonNullable<Settings['guideStyle']>,
+              )
             }
           >
             <option value="corners">Small corners</option>

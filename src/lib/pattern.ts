@@ -2,6 +2,7 @@ import { PDFDocument, rgb } from 'pdf-lib'
 import { MM_TO_PT } from './layout'
 import type { PlacedCell } from './grid'
 import type { Assembly } from './grid'
+import { composeGrid } from './grid'
 
 export type Pattern = {
   name: string
@@ -21,9 +22,9 @@ export function materializePattern(pattern: Pattern): Promise<Pattern> {
   if (!pattern.parts || !pattern.assembly) return Promise.resolve(pattern)
   let result = composed.get(pattern)
   if (!result) {
-    result = import('./grid').then(async ({ composeGrid }) => ({
+    result = composeGrid(pattern.parts, pattern.assembly).then((geometry) => ({
       ...pattern,
-      ...(await composeGrid(pattern.parts!, pattern.assembly!)),
+      ...geometry,
     }))
     composed.set(pattern, result)
     result.catch(() => composed.delete(pattern))

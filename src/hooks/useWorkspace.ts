@@ -1,49 +1,75 @@
+import { useProjectFiles } from './useProjectFiles'
+import { documentLayouts } from '../lib/project-file'
+import { useProjectDocument } from './useProjectDocument'
 import { useEffect, useRef, useState } from 'react'
 import { makeLayout } from '../lib/layout'
-import type { Layout, Paper, Settings } from '../lib/layout'
-import { demoPattern } from '../lib/pattern'
+import type { Layout } from '../lib/layout'
 import type { Pattern } from '../lib/pattern'
 import { exportPatterns, exportDocument } from '../lib/export'
 import type { ExportDocument } from '../lib/export'
 import { DEFAULT_ASSEMBLY } from '../lib/pages'
 import type { Assembly } from '../lib/pages'
 import type { PdfSource } from '../lib/import'
-import { composeGrid, moveGridCell } from '../lib/grid'
+import { gridGeometry, moveGridCell } from '../lib/grid'
 
 import { fromMm } from '../lib/units'
-import type { Unit } from '../lib/units'
-import { DEFAULT_CALIBRATION_MM } from '../lib/calibration'
+
 export function useWorkspace() {
-  const [patterns, setPatterns] = useState<Pattern[]>([])
-  const [activePattern, setActivePattern] = useState(0)
+  const project = useProjectDocument()
+  const {
+    patterns,
+    source,
+    selectedPages,
+    assembly,
+    scale,
+    setScale,
+    heightScale,
+    setHeightScale,
+    linked,
+    setLinked,
+    unit,
+    setUnit,
+    guideStyle,
+    setGuideStyle,
+    guideSize,
+    setGuideSize,
+    guideDarkness,
+    setGuideDarkness,
+    showLabels,
+    setShowLabels,
+    calibrationPreset,
+    setCalibrationPreset,
+    calibrationSize,
+    setCalibrationSize,
+    includeCalibration,
+    setIncludeCalibration,
+    skipBlank,
+    setSkipBlank,
+    paper,
+    setPaper,
+    landscape,
+    setLandscape,
+    margin,
+    setMargin,
+    overlap,
+    setOverlap,
+  } = project
+  const [requestedPattern, setActivePattern] = useState(0)
+  const activePattern = Math.min(
+    requestedPattern,
+    Math.max(0, patterns.length - 1),
+  )
   const pattern = patterns[activePattern] ?? null
-  const [source, setSource] = useState<PdfSource | null>(null)
-  const [selectedPages, setSelectedPages] = useState<number[]>([])
-  const [assembly, setAssembly] = useState<Assembly>(DEFAULT_ASSEMBLY)
   const [selection, setSelection] = useState<{
     source: PdfSource
     pages: number[]
     assembly: Assembly
   } | null>(null)
   const sources = useRef(new Set<PdfSource>())
-  const [scale, setScale] = useState('100')
-  const [heightScale, setHeightScale] = useState('100')
-  const [linked, setLinked] = useState(true)
-  const [unit, setUnit] = useState<Unit>('mm')
-  const [guideStyle, setGuideStyle] =
-    useState<Settings['guideStyle']>('corners')
-  const [guideSize, setGuideSize] = useState(2)
-  const [guideDarkness, setGuideDarkness] = useState(50)
   const [highlightPages, setHighlightPages] = useState(false)
-  const [showLabels, setShowLabels] = useState(true)
-  const [calibrationPreset, setCalibrationPreset] = useState('2in')
-  const [calibrationSize, setCalibrationSize] = useState(
-    String(DEFAULT_CALIBRATION_MM),
-  )
-  const [includeCalibration, setIncludeCalibration] = useState(true)
   const [editingPages, setEditingPages] = useState(true)
   const [snapPages, setSnapPages] = useState(true)
-  const [skipBlank, setSkipBlank] = useState(false)
+  const [selectedPieceId, setSelectedPieceId] = useState<string | null>(null)
   const [pdfPreview, setPdfPreview] = useState<{
     document: ExportDocument
     patterns: Pattern[]
@@ -51,30 +77,32 @@ export function useWorkspace() {
     excluded: string[]
     blankKeys: string[]
   } | null>(null)
-  const [paper, setPaper] = useState<Paper>('Letter')
-  const [landscape, setLandscape] = useState(false)
-  const [margin, setMargin] = useState('10')
-  const [overlap, setOverlap] = useState('10')
   const [zoom, setZoom] = useState(100)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const input = useRef<HTMLInputElement>(null)
 
+  const projectFiles = useProjectFiles({
+    project,
+    busy,
+    blocked: !!selection || !!pdfPreview,
+    setBusy,
+    setError,
+    setMessage,
+    registerSource: (doc) => sources.current.add(doc),
+  })
   useEffect(() => {
-    let active = true
-    const openedSources = sources.current
-    demoPattern()
-      .then((p) => {
-        if (active) setPatterns([p])
-      })
-      .catch(() => {
-        if (active) setError('Could not load the demo. Refresh to try again.')
-      })
+    if (busy) return
+    for (const doc of sources.current)
+      if (doc !== selection?.source && !project.retainedSources.has(doc))
+        closeSource(doc)
+  }, [project.retainedSources, selection, busy])
+  useEffect(() => {
+    const opened = sources.current
     return () => {
-      active = false
-      for (const doc of openedSources) void doc.close()
-      openedSources.clear()
+      for (const doc of opened) void doc.close()
+      opened.clear()
     }
   }, [])
 
@@ -82,27 +110,7 @@ export function useWorkspace() {
   let layoutError = ''
   if (pattern) {
     try {
-      layouts = patterns.map((item) =>
-        makeLayout(item.width, item.height, {
-          scale: Number(scale) / 100,
-          scaleY: Number(linked ? scale : heightScale) / 100,
-          unit,
-          guideStyle,
-          guideSize,
-          guideDarkness,
-          showLabels,
-          calibrationSize: Number(calibrationSize),
-          includeCalibration,
-          paper,
-          landscape,
-          margin: Number(margin),
-          overlap: Number(overlap),
-        }),
-      )
-      if (layouts.reduce((sum, item) => sum + item.tiles.length, 0) > 200)
-        throw new Error(
-          'The selected templates exceed 200 printed tiles in total. Reduce the scale or select fewer pages.',
-        )
+      layouts = documentLayouts(project.document)
     } catch (e) {
       layoutError =
         e instanceof Error ? e.message : 'Check your layout settings.'
@@ -122,19 +130,22 @@ export function useWorkspace() {
     pages: number[],
     options: Assembly,
     next: Pattern[],
+    visibility: Record<string, boolean> = {},
   ) {
-    if (source !== doc) {
-      if (source) closeSource(source)
-      setScale('100')
-      setHeightScale('100')
-    }
-    setSource(doc)
-    setSelectedPages(pages)
-    setAssembly({
-      ...options,
-      rows: options.rows ?? Math.ceil(pages.length / options.columns),
+    project.update({
+      source: doc,
+      selectedPages: pages,
+      assembly: {
+        ...options,
+        rows: options.rows ?? Math.ceil(pages.length / options.columns),
+      },
+      patterns: next,
+      pieces: [],
+      excludedTiles: [],
+      includedTiles: [],
+      layerVisibility: visibility,
+      ...(source !== doc ? { scale: '100', heightScale: '100' } : {}),
     })
-    setPatterns(next)
     setActivePattern(0)
     setSelection(null)
     setMessage(
@@ -152,7 +163,7 @@ export function useWorkspace() {
         await import('../lib/import')
       opened = await openPdfSource(file)
       sources.current.add(opened)
-      if (opened.pageCount === 1) {
+      if (opened.pageCount === 1 && !opened.hasLayers) {
         const options = { ...DEFAULT_ASSEMBLY, columns: 1, rows: 1 }
         const next = await importSelectedPages(opened, [1], options)
         commitSelection(opened, [1], options, next)
@@ -169,14 +180,23 @@ export function useWorkspace() {
     }
   }
 
-  async function applySelection(pages: number[], options: Assembly) {
+  async function applySelection(
+    pages: number[],
+    options: Assembly,
+    visibility: Record<string, boolean>,
+  ) {
     if (!selection) return
     setBusy(true)
     setError('')
     try {
       const { importSelectedPages } = await import('../lib/import')
-      const next = await importSelectedPages(selection.source, pages, options)
-      commitSelection(selection.source, pages, options, next)
+      const next = await importSelectedPages(
+        selection.source,
+        pages,
+        options,
+        visibility,
+      )
+      commitSelection(selection.source, pages, options, next, visibility)
     } catch (e) {
       setError(
         e instanceof Error
@@ -200,12 +220,29 @@ export function useWorkspace() {
     setBusy(true)
     setError('')
     try {
-      const next = await composeGrid(pattern.parts, options)
+      const geometry = gridGeometry(pattern.parts, options)
+      const next = {
+        width: geometry.width,
+        height: geometry.height,
+        parts: geometry.parts,
+        assembly: options,
+      }
       if (!layout)
         throw new Error(
           'Correct the paper and sizing settings before changing the grid.',
         )
       const proposed = makeLayout(next.width, next.height, layout.settings)
+      if (
+        project.pieces.some(
+          (piece) =>
+            piece.patternIndex === activePattern &&
+            (piece.region.x + piece.region.width > next.width ||
+              piece.region.y + piece.region.height > next.height),
+        )
+      )
+        throw new Error(
+          'That arrangement would put a named piece outside the canvas. Adjust or remove that piece region first.',
+        )
       if (
         layouts.reduce(
           (sum, item, i) =>
@@ -217,12 +254,12 @@ export function useWorkspace() {
         throw new Error(
           'That grid would exceed 200 printed sheets. Reduce the grid, scale, or margins. Your arrangement has not changed.',
         )
-      setPatterns((current) =>
-        current.map((item, i) =>
+      project.update({
+        patterns: patterns.map((item, i) =>
           i === activePattern ? { ...item, ...next } : item,
         ),
-      )
-      setAssembly(options)
+        assembly: options,
+      })
       setMessage(
         'Pattern arrangement updated. The printable PDF uses these page positions.',
       )
@@ -258,7 +295,14 @@ export function useWorkspace() {
             await import('../lib/pdf-preview')
           ).findBlankTiles(patterns, layouts)
         : []
-      await saveGenerated(await exportPatterns(patterns, layouts, excluded))
+      const included = excluded.filter(
+        (key) => !project.includedTiles.includes(key),
+      )
+      await saveGenerated(
+        await exportPatterns(patterns, layouts, [
+          ...new Set([...included, ...project.excludedTiles]),
+        ]),
+      )
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Export failed.')
       setMessage('')
@@ -306,13 +350,20 @@ export function useWorkspace() {
             await import('../lib/pdf-preview')
           ).findBlankTiles(patterns, layouts)
         : []
-      const document = await exportDocument(patterns, layouts, excluded)
+      const blankKeys = excluded
+      const omitted = [
+        ...new Set([
+          ...excluded.filter((key) => !project.includedTiles.includes(key)),
+          ...project.excludedTiles,
+        ]),
+      ]
+      const document = await exportDocument(patterns, layouts, omitted)
       setPdfPreview({
         document,
         patterns: [...patterns],
         layouts: [...layouts],
-        excluded,
-        blankKeys: excluded,
+        excluded: omitted,
+        blankKeys,
       })
       setMessage('PDF preview ready. Save uses exactly the PDF shown here.')
     } catch (e) {
@@ -338,6 +389,14 @@ export function useWorkspace() {
         pdfPreview.layouts,
         excluded,
       )
+      project.update({
+        excludedTiles: exclude
+          ? [...new Set([...project.excludedTiles, key])]
+          : project.excludedTiles.filter((item) => item !== key),
+        includedTiles: exclude
+          ? project.includedTiles.filter((item) => item !== key)
+          : [...new Set([...project.includedTiles, key])],
+      })
       setPdfPreview({ ...pdfPreview, document, excluded })
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not update the PDF.')
@@ -362,6 +421,13 @@ export function useWorkspace() {
   }
 
   async function open() {
+    if (
+      project.dirty &&
+      !window.confirm(
+        'Replace the current unsaved project? Cancel to save it first. Undo can restore it during this session.',
+      )
+    )
+      return
     if (!window.stitchscale) {
       input.current?.click()
       return
@@ -391,12 +457,23 @@ export function useWorkspace() {
   useEffect(() =>
     window.stitchscale?.onCommand((command) => {
       if (busy || selection || pdfPreview) return
+      if (command === 'undo') project.undo()
+      if (command === 'redo') project.redo()
+      if (command === 'open-project') void projectFiles.openProject()
+      if (command === 'save-project') void projectFiles.saveProject()
+      if (command === 'save-project-as') void projectFiles.saveProject(true)
+      if (command === 'save-project-and-close')
+        void projectFiles.saveProject(false, true)
       if (command === 'open') void open()
       if (command === 'export') void download()
     }),
   )
 
   return {
+    project,
+    projectFiles,
+    selectedPieceId,
+    setSelectedPieceId,
     patterns,
     activePattern,
     setActivePattern,
