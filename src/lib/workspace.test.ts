@@ -84,7 +84,7 @@ describe('main-screen grid editing', () => {
     const source = await cells()
     expect(() =>
       gridGeometry(source, { ...DEFAULT_ASSEMBLY, rows: 1 }),
-    ).toThrow('enough cells')
+    ).toThrow('leave 1 page out')
     expect(() =>
       gridGeometry(source, {
         ...DEFAULT_ASSEMBLY,

@@ -18,22 +18,27 @@ export type GridCell = {
 }
 export type PlacedCell = GridCell & { x: number; y: number }
 
+export function gridSizeError(
+  columns: number,
+  rows: number,
+  count: number,
+): string | null {
+  if (
+    ![columns, rows].every((n) => Number.isInteger(n) && n >= 1 && n <= count)
+  )
+    return `Rows and columns must be whole numbers between 1 and ${count}.`
+  if (columns * rows < count)
+    return `This ${columns} × ${rows} grid has ${columns * rows} cells for ${count} selected pages. It would leave ${count - columns * rows} page${count - columns * rows === 1 ? '' : 's'} out. Increase the rows or columns.`
+  if (columns * rows > 400) return 'Use a grid with no more than 400 cells.'
+  return null
+}
+
 export function gridGeometry(cells: GridCell[], options: Assembly) {
   if (!cells.length) throw new Error('Select at least one page to arrange.')
   const columns = options.columns
   const rows = options.rows ?? Math.ceil(cells.length / columns)
-  if (
-    ![columns, rows].every(
-      (n) => Number.isInteger(n) && n >= 1 && n <= cells.length,
-    )
-  )
-    throw new Error(
-      'Rows and columns must be between 1 and the number of selected pages.',
-    )
-  if (columns * rows < cells.length)
-    throw new Error('The grid needs enough cells for every selected page.')
-  if (columns * rows > 400)
-    throw new Error('Use a grid with no more than 400 cells.')
+  const sizeError = gridSizeError(columns, rows, cells.length)
+  if (sizeError) throw new Error(sizeError)
   const { width: cellWidth, height: cellHeight } = cells[0]
   if (
     cells.some(

@@ -55,3 +55,5 @@ The renderer retains a preview per prepared template and navigation uses origina
 6. Embroidery engine: command-aware I/O, digitizing objects, regeneration, quality diagnostics.
 
 A format library is an adapter, not a digitizing engine. The desktop shell is implemented; a Python sidecar remains a separate future integration if embroidery processing requires it.
+
+Calibration is stored in physical millimeters independently of display units and pattern scaling. Its optional export page defaults to 50.8 mm (2 in), with inch/centimeter presets and custom sizes; layout validation rejects squares that cannot fit below the instructions. Grid drafts reject fractional, nonpositive, excessive, and insufficient dimensions before composition; failed print-layout validation leaves the prior arrangement intact. The PDF preview scrolls a continuous stack, renders nearby pages on demand, and releases offscreen canvas pixels.

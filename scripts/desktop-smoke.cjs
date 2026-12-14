@@ -246,6 +246,20 @@ async function run() {
     await evaluate('document.querySelectorAll(".source-page").length'),
     2,
   )
+  await inputValue('grid-columns', 1)
+  assert.ok(
+    await evaluate(
+      'document.querySelector(".apply-grid").disabled && document.querySelector("#grid-size-error").textContent.includes("leave 1 page out")',
+    ),
+  )
+  assert.equal(
+    await evaluate('document.querySelector("#grid-rows").value'),
+    '1',
+  )
+  assert.equal(
+    await evaluate('document.querySelectorAll(".source-page").length'),
+    2,
+  )
   await applyGrid(1, 2)
   assert.ok(
     await evaluate(

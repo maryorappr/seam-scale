@@ -5,10 +5,11 @@ import type { Pattern } from './pattern'
 import { formatPageRange } from './pages'
 import { tileGuides } from './guides'
 import { measurement } from './units'
+import { DEFAULT_CALIBRATION_MM, calibrationLabel } from './calibration'
 
 const ink = rgb(0.13, 0.3, 0.27)
 const guide = rgb(0.5, 0.5, 0.5)
-export const CALIBRATION_MM = 50
+export const CALIBRATION_MM = DEFAULT_CALIBRATION_MM
 export type ExportPage = {
   kind: 'map' | 'calibration' | 'tile'
   title: string
@@ -42,6 +43,9 @@ export async function exportPattern(
       ? `${(scale * 100).toFixed(1)}%`
       : `${(scale * 100).toFixed(1)}% W / ${(scaleY * 100).toFixed(1)}% H`
   const unit = layout.settings.unit ?? 'mm'
+  const calibrationSize =
+    layout.settings.calibrationSize ?? DEFAULT_CALIBRATION_MM
+  const calibrationText = calibrationLabel(calibrationSize).replaceAll('×', 'x')
   const excluded = new Set(options.excludedTiles ?? [])
   const source = await PDFDocument.load(pattern.bytes)
   const original = source.getPage(0)
@@ -114,12 +118,15 @@ export async function exportPattern(
       Math.max(3, Math.min(10, tile.height * mapScale)),
     )
   }
-  if (options.includeCalibration !== false) {
+  if (
+    options.includeCalibration !== false &&
+    layout.settings.includeCalibration !== false
+  ) {
     const calibration = doc.addPage(size)
     text(calibration, 'Print this page first', margin, ph - margin - 10, 18)
     text(
       calibration,
-      'Measure the square in both directions: 50 mm x 50 mm.',
+      `Measure the square in both directions: ${calibrationText}.`,
       margin,
       ph - margin - 23,
       10,
@@ -133,13 +140,18 @@ export async function exportPattern(
     )
     calibration.drawRectangle({
       x: margin * P,
-      y: (ph - margin - 100) * P,
-      width: CALIBRATION_MM * P,
-      height: CALIBRATION_MM * P,
+      y: (ph - margin - 45 - calibrationSize) * P,
+      width: calibrationSize * P,
+      height: calibrationSize * P,
       borderColor: ink,
       borderWidth: 0.5,
     })
-    text(calibration, '50 mm', margin, ph - margin - 109)
+    text(
+      calibration,
+      calibrationText,
+      margin,
+      ph - margin - 45 - calibrationSize - 9,
+    )
   }
   for (const tile of layout.tiles) {
     if (excluded.has(tile.label)) continue
@@ -206,7 +218,9 @@ export async function exportDocument(
       : undefined
     const document = await PDFDocument.load(
       await exportPattern(patterns[i], layouts[i], {
-        includeCalibration: information.length === 0,
+        includeCalibration:
+          information.length === 0 &&
+          layouts[i].settings.includeCalibration !== false,
         label,
         prefix: numbers ? `P${numbers[0]}-` : '',
         excludedTiles: layouts[i].tiles
@@ -221,10 +235,10 @@ export async function exportDocument(
       kind: 'map',
       title: `${label ?? 'Pattern'} / assembly map`,
     })
-    if (first)
+    if (first && layouts[i].settings.includeCalibration !== false)
       information.push({
         kind: 'calibration',
-        title: '50 mm calibration square',
+        title: `${calibrationLabel(layouts[i].settings.calibrationSize ?? DEFAULT_CALIBRATION_MM)} calibration square`,
       })
     information.push(
       ...printedTiles.map((t) => ({

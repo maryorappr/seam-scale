@@ -73,7 +73,7 @@ export async function renderExportPage(
     const scale = Math.min(
       maxWidth / original.width,
       maxHeight / original.height,
-      2,
+      4,
     )
     const ratio = window.devicePixelRatio || 1
     const viewport = page.getViewport({ scale: scale * ratio })

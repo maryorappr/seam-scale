@@ -3,6 +3,26 @@
   border-bottom: 1px solid #d7e0cd;
   padding: 16px 24px;
 }
+.grid-size-error {
+  color: #8c492d;
+  background: #fff0dc;
+  border-radius: 5px;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  margin-top: 12px;
+}
+.grid-editor input[aria-invalid='true'] {
+  border-color: #b67248;
+}
+.print-note input[type='number'] {
+  width: 100%;
+  border: 1px solid #cdd8c4;
+  border-radius: 5px;
+  background: white;
+  padding: 9px;
+  color: #456139;
+}
 .grid-editor-title {
   display: flex;
   flex-wrap: wrap;
