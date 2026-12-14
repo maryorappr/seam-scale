@@ -376,7 +376,40 @@ async function run() {
     Number(await evaluate('document.querySelector("#height").value')),
     101.6,
   )
+  await evaluate('document.querySelector(".highlight-pages").click()')
+  assert.equal(
+    await evaluate(
+      'document.querySelector(".highlight-pages").getAttribute("aria-pressed")',
+    ),
+    'true',
+  )
+  assert.equal(
+    await evaluate(
+      'document.querySelectorAll(".source-boundary-highlight").length',
+    ),
+    2,
+  )
+  assert.ok(
+    await evaluate(
+      'document.querySelectorAll(".print-boundary-highlight").length > 0',
+    ),
+  )
+  await inputValue('guide-darkness', 80)
+  assert.equal(
+    await evaluate(
+      'document.querySelector(".alignment-guide").getAttribute("stroke")',
+    ),
+    'rgb(51, 51, 51)',
+  )
+  await evaluate('document.querySelector(".highlight-pages").click()')
+  assert.equal(
+    await evaluate('document.querySelectorAll(".page-highlights").length'),
+    0,
+  )
   await selectValue('guide-style', 'none')
+  assert.ok(
+    await evaluate('document.querySelector("#guide-darkness").disabled'),
+  )
   assert.equal(
     await evaluate('document.querySelectorAll(".pattern-canvas line").length'),
     0,

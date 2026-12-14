@@ -87,3 +87,5 @@ docs/                Options, roadmap, architecture, validation
 The project is marked UNLICENSED; no redistribution license has been selected. Do not commit purchased patterns or personal measurements.
 
 Version 0.3.2 adds calibration-size presets/custom sizing and an optional calibration page, continuous scrollable PDF preview with larger viewing sizes, and grid validation that prevents applying dimensions with too few cells. Invalid grid drafts leave the existing arrangement intact.
+
+Version 0.3.3 adds **Highlight page boundaries** above the live canvas: orange outlines and IDs identify printed sheets; dashed blue outlines identify original PDF pages. These overlays are screen-only. **Guide darkness** under Paper & Print adjusts alignment marks from 10% light gray to 100% black in both the canvas and exported PDF; choose Off to omit guides entirely.

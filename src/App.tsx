@@ -38,6 +38,8 @@ function App() {
   const [guideStyle, setGuideStyle] =
     useState<Settings['guideStyle']>('corners')
   const [guideSize, setGuideSize] = useState(2)
+  const [guideDarkness, setGuideDarkness] = useState(50)
+  const [highlightPages, setHighlightPages] = useState(false)
   const [showLabels, setShowLabels] = useState(true)
   const [calibrationPreset, setCalibrationPreset] = useState('2in')
   const [calibrationSize, setCalibrationSize] = useState(
@@ -92,6 +94,7 @@ function App() {
           unit,
           guideStyle,
           guideSize,
+          guideDarkness,
           showLabels,
           calibrationSize: Number(calibrationSize),
           includeCalibration,
@@ -718,6 +721,26 @@ function App() {
                   </select>
                 </div>
               </div>
+              <div className="field guide-darkness">
+                <label htmlFor="guide-darkness">
+                  Guide darkness{' '}
+                  <output htmlFor="guide-darkness">{guideDarkness}%</output>
+                </label>
+                <input
+                  id="guide-darkness"
+                  type="range"
+                  min="10"
+                  max="100"
+                  step="5"
+                  value={guideDarkness}
+                  disabled={guideStyle === 'none'}
+                  onChange={(e) => setGuideDarkness(Number(e.target.value))}
+                />
+                <small>
+                  Light to dark · Applies to preview and printed alignment
+                  guides.
+                </small>
+              </div>
               <label className="check-label sheet-labels">
                 <input
                   id="sheet-labels"
@@ -884,6 +907,13 @@ function App() {
                 <span className="live-dot" />
                 LIVE PAPER PREVIEW
               </div>
+              <button
+                className="highlight-pages"
+                aria-pressed={highlightPages}
+                onClick={() => setHighlightPages((value) => !value)}
+              >
+                Highlight page boundaries
+              </button>
               <label htmlFor="zoom">
                 View{' '}
                 <select
@@ -904,6 +934,7 @@ function App() {
                   pattern={pattern}
                   layout={layout}
                   zoom={zoom}
+                  highlightPages={highlightPages}
                   editing={editingPages && !!pattern.parts}
                   busy={busy}
                   snap={snapPages}
@@ -916,6 +947,13 @@ function App() {
                 </div>
               )}
             </div>
+            {highlightPages && (
+              <p className="page-boundary-legend">
+                Orange: printed sheets
+                {pattern?.parts ? ' · Dashed blue: original PDF pages' : ''} ·
+                Highlights appear on screen only.
+              </p>
+            )}
             <div className="preview-footer">
               <span>
                 <i /> Paper boundaries ·{' '}

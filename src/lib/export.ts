@@ -3,7 +3,7 @@ import { MM_TO_PT as P } from './layout'
 import type { Layout } from './layout'
 import type { Pattern } from './pattern'
 import { formatPageRange } from './pages'
-import { tileGuides } from './guides'
+import { tileGuides, guideGray } from './guides'
 import { measurement } from './units'
 import { DEFAULT_CALIBRATION_MM, calibrationLabel } from './calibration'
 
@@ -38,6 +38,8 @@ export async function exportPattern(
   } = layout
   const size: [number, number] = [pw * P, ph * P]
   const scaleY = layout.settings.scaleY ?? scale
+  const gray = guideGray(layout.settings.guideDarkness)
+  const alignmentColor = rgb(gray, gray, gray)
   const scaleLabel =
     scaleY === scale
       ? `${(scale * 100).toFixed(1)}%`
@@ -176,7 +178,7 @@ export async function exportPattern(
       page.drawLine({
         start: { x: (margin + line.x1) * P, y: (ph - margin - line.y1) * P },
         end: { x: (margin + line.x2) * P, y: (ph - margin - line.y2) * P },
-        color: guide,
+        color: alignmentColor,
         thickness: 0.25,
         dashArray: line.dashed ? [1.5, 2.5] : undefined,
       })

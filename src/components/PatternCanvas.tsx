@@ -2,13 +2,14 @@ import { useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { Pattern } from '../lib/pattern'
 import type { Layout } from '../lib/layout'
-import { tileGuides } from '../lib/guides'
+import { tileGuides, guideGray } from '../lib/guides'
 import { measurement } from '../lib/units'
 
 type Props = {
   pattern: Pattern
   layout: Layout
   zoom: number
+  highlightPages: boolean
   editing: boolean
   busy: boolean
   snap: boolean
@@ -27,6 +28,7 @@ export function PatternCanvas({
   pattern,
   layout,
   zoom,
+  highlightPages,
   editing,
   busy,
   snap,
@@ -38,6 +40,7 @@ export function PatternCanvas({
   const [drag, setDrag] = useState<Drag | null>(null)
   const sx = layout.settings.scale
   const sy = layout.settings.scaleY ?? sx
+  const gray = Math.round(guideGray(layout.settings.guideDarkness) * 255)
   const viewWidth =
     Math.max(
       layout.width,
@@ -222,7 +225,8 @@ export function PatternCanvas({
                   y1={tile.y + line.y1}
                   x2={tile.x + line.x2}
                   y2={tile.y + line.y2}
-                  stroke="#71917b"
+                  className="alignment-guide"
+                  stroke={`rgb(${gray}, ${gray}, ${gray})`}
                   strokeWidth="0.18"
                   strokeDasharray={line.dashed ? '0.5 0.9' : undefined}
                 />
@@ -242,6 +246,60 @@ export function PatternCanvas({
             </g>
           ))}
         </g>
+        {highlightPages && (
+          <g className="page-highlights" pointerEvents="none">
+            {pattern.parts?.map((part) => {
+              const offset = drag?.page === part.page ? drag : { dx: 0, dy: 0 }
+              return (
+                <rect
+                  key={part.page}
+                  className="source-boundary-highlight"
+                  x={(part.x + offset.dx) * sx}
+                  y={(part.y + offset.dy) * sy}
+                  width={part.width * sx}
+                  height={part.height * sy}
+                  fill="none"
+                  stroke="#1968d0"
+                  strokeWidth="2"
+                  strokeDasharray="7 4"
+                  vectorEffect="non-scaling-stroke"
+                />
+              )
+            })}
+            {layout.tiles.map((tile) => (
+              <g key={tile.label}>
+                <rect
+                  className="print-boundary-highlight"
+                  x={tile.x}
+                  y={tile.y}
+                  width={layout.printableWidth}
+                  height={layout.printableHeight}
+                  fill="#f3ad18"
+                  fillOpacity="0.035"
+                  stroke="#bd6800"
+                  strokeWidth="2"
+                  vectorEffect="non-scaling-stroke"
+                />
+                <rect
+                  x={tile.x + 1}
+                  y={tile.y + 1}
+                  width="14"
+                  height="7"
+                  rx="1"
+                  fill="#fff0c9"
+                />
+                <text
+                  x={tile.x + 3}
+                  y={tile.y + 6}
+                  fontSize="4.5"
+                  fill="#854400"
+                >
+                  {tile.label}
+                </text>
+              </g>
+            ))}
+          </g>
+        )}
       </g>
     </svg>
   )

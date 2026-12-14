@@ -9,6 +9,7 @@ export type Settings = {
   unit?: import('./units').Unit
   guideStyle?: 'corners' | 'crosses' | 'dashed' | 'none'
   guideSize?: number
+  guideDarkness?: number
   showLabels?: boolean
   calibrationSize?: number
   includeCalibration?: boolean
@@ -72,6 +73,13 @@ export function makeLayout(
       'Use at least 5 mm of margin for labels and printer clearance.',
     )
   if (overlap < 0) throw new Error('Overlap cannot be negative.')
+  if (
+    settings.guideDarkness !== undefined &&
+    (!Number.isFinite(settings.guideDarkness) ||
+      settings.guideDarkness < 10 ||
+      settings.guideDarkness > 100)
+  )
+    throw new Error('Guide darkness must be between 10% and 100%.')
   const dimensions = PAPER[paper]
   if (!dimensions) throw new Error('Choose Letter or A4 paper.')
   const [paperWidth, paperHeight] = landscape

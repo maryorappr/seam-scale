@@ -397,13 +397,51 @@ output span {
   background: #f0f1e8;
 }
 .preview-toolbar {
-  height: 62px;
+  min-height: 62px;
+  gap: 12px;
+  flex-wrap: wrap;
   display: flex;
   justify-content: space-between;
   align-items: center;
   padding: 0 24px;
   border-bottom: 1px solid #dce0d2;
   background: #f8f9f2;
+}
+.highlight-pages {
+  border: 1px solid #b9c8ac;
+  border-radius: 5px;
+  padding: 8px 11px;
+  background: #f1f5e9;
+  color: #46643b;
+  font-size: 11px;
+}
+.highlight-pages[aria-pressed='true'] {
+  background: #fff0c9;
+  border-color: #bd6800;
+  color: #854400;
+}
+.page-boundary-legend {
+  margin: 0;
+  padding: 10px 24px;
+  background: #fff7e4;
+  color: #775220;
+  font-size: 11px;
+}
+.guide-darkness {
+  margin: 15px 0;
+}
+.guide-darkness label {
+  display: flex;
+  justify-content: space-between;
+}
+.guide-darkness input {
+  width: 100%;
+  accent-color: #285c47;
+}
+.guide-darkness small {
+  font-size: 10px;
+  color: #78866f;
+  line-height: 1.5;
 }
 .preview-toolbar > div {
   font-size: 9px;

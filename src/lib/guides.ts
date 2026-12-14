@@ -1,4 +1,8 @@
 import type { Layout, Tile } from './layout'
+
+export function guideGray(darkness = 50): number {
+  return 1 - darkness / 100
+}
 export type GuideLine = {
   x1: number
   y1: number
