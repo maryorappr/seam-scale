@@ -4,6 +4,12 @@ import { PDFDocument, PDFName, PDFNumber } from 'pdf-lib'
 import type { Pattern } from './pattern'
 import { preparePages, validatePageSelection } from './pages'
 import type { Assembly } from './pages'
+import {
+  analyze,
+  ALIGNMENT_LIMIT,
+  type Alignment,
+  type Scan,
+} from './alignment'
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
@@ -14,6 +20,10 @@ export type PdfSource = {
   hasLayers: boolean
   layers: { id: string; name: string; visible: boolean }[]
   needsFlattening: boolean
+  analyzeJoins: (
+    pages: number[],
+    visibility: Record<string, boolean>,
+  ) => Promise<Alignment>
   flatten: (
     pages: number[],
     visibility?: Record<string, boolean>,
@@ -142,6 +152,66 @@ export async function openPdfSource(file: File): Promise<PdfSource> {
         visible: group.visible,
       })),
       needsFlattening,
+      analyzeJoins(numbers, visibility) {
+        const selected = validatePageSelection(numbers, doc.numPages)
+        const result = queue.then(async () => {
+          if (selected.length < 2 || selected.length > ALIGNMENT_LIMIT)
+            throw Error('Select 2–24 pages to analyze joins.')
+          const config = await doc.getOptionalContentConfig()
+          for (const [id, visible] of Object.entries(visibility))
+            if (config.getGroup(id)) config.setVisibility(id, visible, false)
+          const scans: Scan[] = []
+          let width = 0,
+            height = 0
+          for (const number of selected) {
+            const page = await doc.getPage(number)
+            const physical = page.getViewport({ scale: 1 })
+            const scale = Math.min(
+              2,
+              1600 / Math.max(physical.width, physical.height),
+            )
+            const viewport = page.getViewport({ scale })
+            const canvas = document.createElement('canvas')
+            try {
+              const pxPerMm = (scale * 72) / 25.4
+              width = viewport.width / pxPerMm
+              height = viewport.height / pxPerMm
+              canvas.width = Math.round(viewport.width)
+              canvas.height = Math.round(viewport.height)
+              const ctx = canvas.getContext('2d', { willReadFrequently: true })!
+              await page.render({
+                canvas,
+                viewport,
+                optionalContentConfigPromise: Promise.resolve(config),
+              }).promise
+              const pixels = ctx.getImageData(
+                0,
+                0,
+                canvas.width,
+                canvas.height,
+              ).data
+              const ink = new Uint8Array(canvas.width * canvas.height)
+              for (let i = 0; i < ink.length; i++)
+                ink[i] =
+                  255 -
+                  Math.min(pixels[i * 4], pixels[i * 4 + 1], pixels[i * 4 + 2])
+              scans.push({
+                page: number,
+                width: canvas.width,
+                height: canvas.height,
+                pxPerMm,
+                ink,
+              })
+            } finally {
+              canvas.width = canvas.height = 0
+              page.cleanup()
+            }
+          }
+          return analyze(scans, width, height)
+        })
+        queue = result.catch(() => {})
+        return result
+      },
       flatten(numbers, visibility) {
         const selected = validatePageSelection(numbers, doc.numPages)
         const result = queue.then(() => flattenPages(doc, selected, visibility))
