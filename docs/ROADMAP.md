@@ -21,10 +21,12 @@ Exit: a representative file set, expected measurements, and agreed scope.
 - [x] Encrypted-PDF fallback with physical-size and exported-pixel regressions.
 - [x] Electron desktop window, native PDF Open/Save dialogs, native menus and keyboard shortcuts.
 - [x] Verify supported import/export in the production desktop renderer, including PDF.js worker and native IPC round-trips.
+- [x] Fit the canvas alongside Pattern, Size and Print tabs. Save local preferences and optional highlight colors.
+- [x] Put the true-size calibration square on the first retained map by default, support a dedicated page, and generate two-sheet test patterns.
 - [ ] Manually exercise OS file dialogs, menu shortcuts, and packaged distribution on representative user files.
 - [ ] Test representative user files and physical prints.
 
-Exit: supported input dimensions are retained, preview/export agree, crossing lines assemble continuously, and measured output meets a tolerance agreed for the user's printer. Proposed starting tolerance: ±0.5 mm over 100 mm, subject to printer capability. A code starter alone does not complete Phase 1.
+Exit: supported input dimensions are retained, preview/export agree, crossing lines assemble continuously, and measured output meets a tolerance agreed for the user's printer. Proposed starting tolerance: ±0.5 mm over 100 mm, subject to printer capability. The [Phase 1 status and acceptance run](PHASE-1.md) details implemented features, sample PDFs and remaining hands-on checks.
 
 ## Phase 2 — Practical pattern MVP (another 3–6 weeks estimate)
 

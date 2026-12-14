@@ -4,17 +4,19 @@ A Windows desktop workspace for resizing sewing patterns, planning home printing
 
 ## Status
 
+**0.5.0** keeps the pattern visible while you edit in Pattern, Size and Print tabs. Set defaults and screen colors under **Edit → Preferences**. The first assembly map includes a 2-inch test square by default. [Read the Phase 1 walkthrough, limits and printer checks](docs/PHASE-1.md).
+
 Pattern preparation desktop MVP. Source repository: [maryorappr/stitchscale](https://github.com/maryorappr/stitchscale). The application processes files locally; no hosted processing service is required.
 
 Desktop features: standalone application window, native PDF Open/Save dialogs, File/Edit/View/Help menus, Ctrl+O to open, and Ctrl+Shift+S to export. Packaged builds run offline without Node, npm, a browser, or a development server.
 
-Implemented: multipage PDF selection, joined-grid default, main-screen rows/columns, snapped page swaps or free movement, linked/unlinked width/height, mm/cm/in/ft units, live Letter/A4 preview, and small optional print guides. PDF export includes source-page labels, maps, and an optional calibration page (2-inch square by default; inch/centimeter presets and custom sizes). Ordinary PDFs retain vectors; encrypted PDFs that open without a password use high-resolution images. Preview and export share physical geometry.
+Implemented: multipage PDF selection, joined-grid default, main-screen rows/columns, snapped page swaps or free movement, linked/unlinked width/height, mm/cm/in/ft units, live Letter/A4 preview, and small optional print guides. PDF export includes source-page labels, maps, and an optional calibration square (2-inch square by default; inch/centimeter presets and custom sizes). Ordinary PDFs retain vectors; encrypted PDFs that open without a password use high-resolution images. Preview and export share physical geometry.
 
 Version 0.4.0 adds editable project files, undo/redo, automatic desktop recovery, named piece regions, PDF size-layer selection, and physical normalization of rotated/cropped/custom-unit pages. Ordinary supported PDFs retain vectors; normalized pages use high-resolution images. Scans/photos, garment grading, embroidery, contour editing/individual piece scaling, and direct printer integration remain planned. Export has a combined 200-tile limit.
 
 ## Open the Windows app
 
-Build output: `release/0.4.0/StitchScale-0.4.0-Windows-x64.exe`. The unpacked app is `release/0.4.0/win-unpacked/StitchScale.exe`. Double-click to open; no installer is required. These are unsigned development builds. Use **Save project** to keep the editable arrangement in a self-contained `.stitchscale` file. An exported PDF is a separate print output.
+Build output: `release/0.5.0/StitchScale-0.5.0-Windows-x64.exe`. The unpacked app is `release/0.5.0/win-unpacked/StitchScale.exe`. Double-click to open; no installer is required. These are unsigned development builds. Use **Save project** to keep the editable arrangement in a self-contained `.stitchscale` file. An exported PDF is a separate print output.
 
 Version 0.2.1 fixes the encrypted-document error encountered after selecting pages. Selected pages of these PDFs are rendered at up to 300 dpi while retaining exact physical dimensions, then assembled/scaled normally. Large enlargements can soften image-based lines. Documents requiring an opening password still need a copy that opens without one.
 
@@ -25,7 +27,7 @@ Version 0.2.1 fixes the encrypted-document error encountered after selecting pag
 - **Undo** (Ctrl+Z) and **Redo** (Ctrl+Y or Ctrl+Shift+Z) cover document changes. History is limited to 100 edits and starts fresh after loading.
 - Desktop recovery saves after a one-second pause and restores the last completed session on startup. The toolbar reports its status. Save an explicit project file for a portable copy; the most recent unsaved second can be lost in a crash.
 - Closing with changes offers Save, Discard, or Cancel. Canceling Save keeps the app open.
-- **Named pattern pieces** stores a name, notes, and an original-size rectangular region, including regions crossing pages. It is the foundation for future contour editing; individual scaling and automatic outline joining are not implemented yet.
+- **Edit → Named pattern pieces** stores a name, notes, and an original-size rectangular region, including regions crossing pages. It is the foundation for future contour editing; individual scaling and automatic outline joining are not implemented yet.
 
 Format, validation, performance, and recovery details: [PROJECT-FORMAT.md](docs/PROJECT-FORMAT.md).
 
@@ -35,13 +37,13 @@ Format, validation, performance, and recovery details: [PROJECT-FORMAT.md](docs/
 2. Click **From here to end** on the first template page, check individual pages, or enter a range such as `8-12, 15` and click **Select range**. Page numbers refer to positions in the original PDF, including instructions.
 3. **One pattern joined in a grid** is the default. Use **Separate templates** for independent pages. Grid pages initially follow PDF order and need matching sizes.
 4. Click **Use selected pages**. On the main screen, change **Columns/Rows** and click **Apply grid**. Drag pages to move them; **Snap to grid** swaps occupied cells, while turning it off allows fine movement. **Reset positions** restores the grid. Arrow keys move the focused page; Shift gives a larger step in free mode.
-5. Save the printable PDF. It contains only selected artwork, plus assembly maps and an optional calibration page. Use **Choose pages / assembly** to revise the selection later.
+5. Save the printable PDF. It contains only selected artwork, plus assembly maps and an optional calibration square. Use **Choose pages / assembly** to revise the selection later.
 
-Under **Room to grow**, choose mm/cm/in/ft and click the width/height link button to enable independent sizing. Height is editable in either mode. Relinking restores the original proportions. All selected templates share the scale settings; object-level scaling is planned separately.
+Under **Size**, choose mm/cm/in/ft and click the width/height link button to enable independent sizing. Height is editable in either mode. Relinking restores the original proportions. All selected templates share the scale settings; object-level scaling is planned separately.
 
-Under **Paper & Print**, choose small corners, small crosses, dashed edges, or **Off**. Mark sizes are 1/2/4 mm, displayed in your chosen unit. Sheet labels can be disabled separately. Thin preview paper boundaries and page-editing handles are screen-only; the PDF uses the selected guide/label settings.
+Under **Print**, choose small corners, small crosses, dashed edges, or **Off**. Mark sizes are 1/2/4 mm, displayed in your chosen unit. Sheet labels can be disabled separately. Thin preview paper boundaries and page-editing handles are screen-only; the PDF uses the selected guide/label settings.
 
-Version 0.3.1 adds artwork to the assembly map and **Preview PDF before saving**. The preview shows the actual generated PDF, including maps, calibration, and print tiles. Scroll continuously through pages, enlarge the view, remove individual pattern sheets, or restore excluded sheets, then use **Save this PDF** to save the exact previewed bytes. **Skip blank pattern sheets** checks artwork before adding guides/labels; calibration is retained, tile IDs stay stable, and skipped positions are marked on the map. Detection is conservative, so inspect the preview before removing faint details manually.
+Version 0.3.1 adds artwork to the assembly map and **Preview PDF**. The preview shows the actual generated PDF, including maps, calibration, and print tiles. Scroll continuously through pages, enlarge the view, remove individual pattern sheets, or restore excluded sheets, then use **Save this PDF** to save the exact previewed bytes. **Skip blank pattern sheets** checks artwork before adding guides/labels; calibration is retained, tile IDs stay stable, and skipped positions are marked on the map. Detection is conservative, so inspect the preview before removing faint details manually.
 
 ## Develop
 
@@ -61,6 +63,8 @@ npm run build
 npm run test:desktop
 npm run test:encrypted
 npm run test:print-preview
+npm run test:project
+npm run test:preferences
 npm run dist
 ```
 
@@ -68,7 +72,7 @@ npm run dist
 
 See [desktop development and packaging](docs/DESKTOP.md) for prerequisites, test scope, and limitations.
 
-Print at **100% / Actual Size**. Print only the calibration page first and measure its square in both directions. The app cannot control printer-driver scaling. Starting margins are an editable estimate; home printers vary.
+Print at **100% / Actual Size**. Measure the square on the first assembly map in both directions. **Print → Use a separate page** moves the square to page two. The app cannot control printer-driver scaling. Starting margins are an editable estimate; home printers vary.
 
 ## Plan
 

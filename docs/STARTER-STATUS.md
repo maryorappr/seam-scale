@@ -1,5 +1,7 @@
 # Starter status — 2026-12-13
 
+For the current 0.5.0 workflow and validation checklist, see [Phase 1](PHASE-1.md). The following notes describe earlier builds.
+
 Desktop version 0.4.0 adds self-contained editable projects, atomic saves, automatic recovery, close protection, bounded undo/redo, PDF layer selection and rotation/crop/custom-unit normalization, lazy PDF composition, and named piece regions. Local output is under `release/0.4.0/`. Format and limitations are in PROJECT-FORMAT.md.
 
 ## Checks performed

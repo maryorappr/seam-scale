@@ -10,6 +10,12 @@ Saved data includes source name/content, original page selection, assembly recip
 
 Assets are deduplicated by SHA-256. For joined patterns, the archive retains individual page assets and the placement recipe rather than another full joined PDF. Importing a project validates its manifest, asset hashes, PDF page dimensions, grid geometry, piece bounds, and printable layout before replacing the workspace. No archive entry is extracted to the filesystem. Unexpected paths, malformed/truncated archives, future versions, missing/damaged assets, oversized entries, and invalid measurements are rejected. Limits: 100 MB archive, 300 MB expanded entries, 2 MB manifest, 200 prepared source-page parts, and existing 200-print-tile/1,000-source-page limits.
 
+## Preferences and compatibility in 0.5.0
+
+The optional version 1 setting `separateCalibration` defaults to false for new documents. When an older archive lacks the setting, the reader supplies true so its dedicated calibration sheet stays in place. The existing `includeCalibration` switch still controls whether a square appears at all.
+
+Local defaults and screen colors are stored in `preferences.json` in the desktop user-data directory. A new PDF starts at 100% and receives the chosen defaults. Loading a project or a recovery copy restores its own settings. Importing a different PDF clears the previous save destination.
+
 ## History and performance
 
 The document is an immutable value separate from UI dialogs and workers. Atomic edits replace this value; the last 100 edits use structurally shared snapshots, retaining asset byte identity rather than deep-copying PDFs. Consecutive edits to one field within 800 ms coalesce; leaving the field or invoking undo/redo ends the group. Grid placements and their assembly settings commit together. New edits after undo clear redo. Loading a project starts a fresh history; undo history is intentionally not portable project data. Original source workers remain alive while referenced by current/history documents, and are released when no longer retained.
@@ -30,6 +36,6 @@ Version 1 pieces have stable IDs, names, notes, a pattern reference, and a recta
 
 ## Branch and validation policy
 
-Work is on `feature/project-documents-and-history`, with separate commits for refactoring, the format/history layer, native persistence, PDF normalization/layers, UI workflows, named regions, and CI/documentation. It is stacked on the existing workspace branch while PR #2 is open. Merge that prerequisite before merging the project feature. This branch does not directly modify main or publish releases.
+The project format and history work landed through PRs #2 and #3. See [RELEASING.md](RELEASING.md) for the branch, check and release workflow.
 
 Core tests cover round trips, damage/version/path/measurement rejection, deduplication, bounded history and redo invalidation, lazy composition and cache identity, and cross-page fragments. Native tests exercise atomic replacement and failed-write preservation. The project desktop regression covers save/open without the original source, grid undo/redo, grouped edits, Save destination reuse, restored layer selection and pixels, named pieces, canceled Save/Save As, corrupt-load preservation, recovery after renderer reload, close cancellation/success, and rotation/crop/custom-unit dimensions. Dialog choices are stubbed; physical printing remains a manual acceptance gate.
