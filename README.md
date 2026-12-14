@@ -4,7 +4,7 @@ A Windows desktop workspace for resizing sewing patterns, planning home printing
 
 ## Status
 
-**0.6.3** simplifies printing. Choose **Original PDF**, **Letter** or **A4** in the Paper menu. The workspace keeps the pattern visible while you edit in Pattern, Size and Print tabs. Set defaults and screen colors under **Edit → Preferences**. The first assembly map includes a 2-inch test square by default. [Read the Phase 1 walkthrough, limits and printer checks](docs/PHASE-1.md).
+**0.6.4** keeps reduced pages together and marks where to cut. Choose **Original PDF**, **Letter** or **A4** in the Paper menu. The workspace keeps the pattern visible while you edit in Pattern, Size and Print tabs. Set defaults and screen colors under **Edit → Preferences**. The first assembly map includes a 2-inch test square by default. [Read the Phase 1 walkthrough, limits and printer checks](docs/PHASE-1.md).
 
 Pattern preparation desktop MVP. Source repository: [maryorappr/stitchscale](https://github.com/maryorappr/stitchscale). The application processes files locally; no hosted processing service is required.
 
@@ -16,7 +16,7 @@ Version 0.4.0 adds editable project files, undo/redo, automatic desktop recovery
 
 ## Open the Windows app
 
-Build output: `release/0.6.3/StitchScale-0.6.3-Windows-x64.exe`. The unpacked app is `release/0.6.3/win-unpacked/StitchScale.exe`. Double-click to open; no installer is required. These are unsigned development builds. Use **Save project** to keep the editable arrangement in a self-contained `.stitchscale` file. An exported PDF is a separate print output.
+Build output: `release/0.6.4/StitchScale-0.6.4-Windows-x64.exe`. The unpacked app is `release/0.6.4/win-unpacked/StitchScale.exe`. Double-click to open; no installer is required. These are unsigned development builds. Use **Save project** to keep the editable arrangement in a self-contained `.stitchscale` file. An exported PDF is a separate print output.
 
 Version 0.2.1 fixes the encrypted-document error encountered after selecting pages. Selected pages of these PDFs are rendered at up to 300 dpi while retaining exact physical dimensions, then assembled/scaled normally. Large enlargements can soften image-based lines. Documents requiring an opening password still need a copy that opens without one.
 
@@ -26,7 +26,14 @@ Select your template pages and leave the scale at 100%. Each selected page expor
 
 In **Print → Paper**, leave **Original PDF** selected to preserve the pages. Choose **Letter** or **A4** to print on home printer paper at 100% with margins, guides and an assembly map. You can switch back to **Original PDF** for untrimmed pages with no source overlap on the grid.
 
-Resizing automatically uses your printer paper. Set the preferred paper under **Edit → Preferences → Print defaults**. When you return to 100%, StitchScale restores your original pages unless you explicitly chose printer paper at 100% or edited the joins. Previously saved projects retain their print layouts.
+Resizing automatically uses your printer paper. Set the preferred paper under **Edit → Preferences → Print defaults**. When you return to 100%, StitchScale restores your original pages unless you explicitly chose printer paper at 100% or edited the joins. When an older project switches to whole reduced pages, check the preview again. Previous sheet exclusions for that grid are cleared because the page breaks have changed.
+
+## Shrink a pattern
+
+1. If the same strip of artwork appears on neighboring pages, use **Pattern → Check alignment & margins** before printing. Check the suggested grid and trim, then choose **Apply alignment**. A matching pair can join even if other pages are independent. Nothing is trimmed automatically by default.
+2. Enter the percentage under **Size**. When reduced pages fit the printable area, StitchScale groups whole grid cells onto sheets. It keeps verified neighbors together when possible, even if this takes another sheet. Oversized, freely positioned or manually overlapped pages still use continuous tiling.
+3. Under **Print**, toggle **Print dashed cut lines** and adjust **Guide darkness**. Cut the paper on the dashed page boundaries. Keep a matched pair together when there is no dashed boundary between the pages. These marks follow page edges. They do not trace individual pattern outlines.
+4. Use **Preview PDF** at 300% or 400% to inspect fine lines. Print at Actual Size. Reducing the artwork to 20% also reduces a 10-point label to 2 points.
 
 ## Align a tiled pattern
 
@@ -81,6 +88,7 @@ npm run test:print-preview
 npm run test:project
 npm run test:preferences
 npm run test:alignment
+npm run test:reduction
 npm run dist
 ```
 
