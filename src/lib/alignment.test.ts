@@ -66,11 +66,12 @@ describe('optional alignment', () => {
     const prefs = defaultPreferences()
     const legacy = JSON.parse(JSON.stringify(prefs))
     delete legacy.alignment
-    delete legacy.defaults.retileAt100
-    delete legacy.defaults.keepSheets
+    legacy.defaults.retileAt100 = true
+    legacy.defaults.keepSheets = true
     expect(validatePreferences(legacy)).toEqual(prefs)
     expect(prefs.alignment).toEqual(alignmentOff)
-    expect(prefs.defaults.keepSheets).toBe(false)
+    expect(prefs.defaults).not.toHaveProperty('keepSheets')
+    expect(prefs.defaults).not.toHaveProperty('retileAt100')
   })
   it('does not infer joins from blank sheets or a repeated border', () => {
     const pages = [scan(1), scan(2)]

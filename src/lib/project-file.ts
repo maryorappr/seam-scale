@@ -1,7 +1,7 @@
 import { zip, unzip, strToU8, strFromU8 } from 'fflate'
 import type { Unzipped } from 'fflate'
 import { PDFDocument } from 'pdf-lib'
-import { DEFAULT_SETTINGS, emptyDocument } from './document'
+import { DEFAULT_SETTINGS, DEFAULT_OUTPUT, emptyDocument } from './document'
 import type { WorkspaceDocument, PatternPiece } from './document'
 import type { Pattern } from './pattern'
 import type { Assembly, PlacedCell } from './grid'
@@ -16,10 +16,11 @@ type AssetPattern = Omit<Pattern, 'bytes' | 'preview' | 'parts'> & {
   asset?: string
   parts?: (Omit<PlacedCell, 'bytes' | 'preview'> & { asset: string })[]
 }
+const projectSettings = { ...DEFAULT_SETTINGS, ...DEFAULT_OUTPUT }
 type Manifest = {
   format: 'stitchscale'
   version: number
-  settings: typeof DEFAULT_SETTINGS
+  settings: typeof projectSettings
   selectedPages: number[]
   assembly: Assembly
   patterns: AssetPattern[]
@@ -121,11 +122,11 @@ export async function encodeProject(
     patterns.push(record)
   }
   const settings = Object.fromEntries(
-    Object.keys(DEFAULT_SETTINGS).map((key) => [
+    Object.keys(projectSettings).map((key) => [
       key,
-      document[key as keyof typeof DEFAULT_SETTINGS],
+      document[key as keyof typeof projectSettings],
     ]),
-  ) as typeof DEFAULT_SETTINGS
+  ) as typeof projectSettings
   const manifest: Manifest = {
     format: 'stitchscale',
     version: PROJECT_VERSION,
@@ -209,8 +210,8 @@ export async function decodeProject(
   // v0.4 archives always used a dedicated sheet when calibration was on.
   if (!Object.hasOwn(m.settings, 'separateCalibration'))
     m.settings.separateCalibration = true
-  for (const [key, initial] of Object.entries(DEFAULT_SETTINGS)) {
-    const value = m.settings[key as keyof typeof DEFAULT_SETTINGS]
+  for (const [key, initial] of Object.entries(projectSettings)) {
+    const value = m.settings[key as keyof typeof projectSettings]
     check(
       typeof value === typeof initial &&
         (typeof value !== 'string' || value.length <= 80),

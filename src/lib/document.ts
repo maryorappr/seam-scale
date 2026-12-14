@@ -19,14 +19,28 @@ export type DocumentSettings = {
   calibrationSize: string
   includeCalibration: boolean
   separateCalibration: boolean
-  retileAt100: boolean
-  keepSheets: boolean
   skipBlank: boolean
   paper: Paper
   landscape: boolean
   margin: string
   overlap: string
 }
+export function atOriginalSize(settings: DocumentSettings) {
+  return (
+    Number(settings.scale) === 100 &&
+    (settings.linked || Number(settings.heightScale) === 100)
+  )
+}
+
+export function shouldKeepTrimmedSheets(
+  settings: DocumentSettings,
+  assembly: Assembly,
+) {
+  return (
+    assembly.mode === 'grid' && assembly.trim > 0 && atOriginalSize(settings)
+  )
+}
+
 export const DEFAULT_SETTINGS: DocumentSettings = {
   scale: '100',
   heightScale: '100',
@@ -40,8 +54,6 @@ export const DEFAULT_SETTINGS: DocumentSettings = {
   calibrationSize: '50.8',
   includeCalibration: true,
   separateCalibration: false,
-  retileAt100: false,
-  keepSheets: false,
   skipBlank: false,
   paper: 'Letter',
   landscape: false,
@@ -56,19 +68,24 @@ export type PatternPiece = {
   region: { x: number; y: number; width: number; height: number }
   notes: string
 }
-export type WorkspaceDocument = DocumentSettings & {
-  patterns: Pattern[]
-  source: PdfSource | null
-  selectedPages: number[]
-  assembly: Assembly
-  pieces: PatternPiece[]
-  excludedTiles: string[]
-  includedTiles: string[]
-  layerVisibility: Record<string, boolean>
-}
+// Stored in projects for compatibility with existing sheet IDs and exclusions.
+// These are per-project output decisions, never defaults for the next PDF.
+export const DEFAULT_OUTPUT = { retileAt100: false, keepSheets: false }
+export type WorkspaceDocument = DocumentSettings &
+  typeof DEFAULT_OUTPUT & {
+    patterns: Pattern[]
+    source: PdfSource | null
+    selectedPages: number[]
+    assembly: Assembly
+    pieces: PatternPiece[]
+    excludedTiles: string[]
+    includedTiles: string[]
+    layerVisibility: Record<string, boolean>
+  }
 export function emptyDocument(): WorkspaceDocument {
   return {
     ...DEFAULT_SETTINGS,
+    ...DEFAULT_OUTPUT,
     patterns: [],
     source: null,
     selectedPages: [],

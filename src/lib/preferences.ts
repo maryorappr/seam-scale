@@ -33,7 +33,7 @@ export function defaultPreferences(): Preferences {
   }
 }
 export function validatePreferences(input: unknown): Preferences {
-  let p = input as Preferences
+  const p = input as Preferences
   const invalid = () => {
     throw new Error(
       'Preferences contain invalid settings. Check the measurements and colors.',
@@ -56,10 +56,6 @@ export function validatePreferences(input: unknown): Preferences {
     typeof alignment.overlap !== 'boolean'
   )
     invalid()
-  if (!Object.hasOwn(p.defaults, 'retileAt100'))
-    p = { ...p, defaults: { ...p.defaults, retileAt100: false } }
-  if (!Object.hasOwn(p.defaults, 'keepSheets'))
-    p = { ...p, defaults: { ...p.defaults, keepSheets: false } }
   for (const [key, initial] of Object.entries(DEFAULT_SETTINGS))
     if (typeof p.defaults[key as keyof DocumentSettings] !== typeof initial)
       invalid()

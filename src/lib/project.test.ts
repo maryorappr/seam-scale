@@ -87,6 +87,22 @@ describe('portable versioned projects', () => {
       (await decodeProject(zipSync(files))).document.separateCalibration,
     ).toBe(true)
   })
+  it('preserves the print layout flags of saved projects independently of defaults', async () => {
+    const project = await fixture()
+    for (const retileAt100 of [false, true])
+      for (const keepSheets of [false, true]) {
+        const bytes = await encodeProject({
+          ...project,
+          retileAt100,
+          keepSheets,
+        })
+        const restored = await decodeProject(bytes)
+        expect(restored.document).toMatchObject({ retileAt100, keepSheets })
+        expect(documentLayouts(restored.document)[0].tiles).toEqual(
+          documentLayouts({ ...project, retileAt100, keepSheets })[0].tiles,
+        )
+      }
+  })
   it('deduplicates assets and stores no absolute paths, workers, preview images, or undo history', async () => {
     const doc = await fixture()
     doc.patterns.push(doc.patterns[0])
