@@ -302,7 +302,9 @@ export function PdfPreview({
             <option value="fit">Fit width</option>
             <option value="816">Large</option>
             <option value="1224">Larger</option>
-            <option value="1632">Largest</option>
+            <option value="1632">200%</option>
+            <option value="2448">300%</option>
+            <option value="3264">400%</option>
           </select>
           {rendering && <span>Rendering…</span>}
           {page.key && (

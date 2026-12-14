@@ -75,9 +75,14 @@ export async function renderExportPage(
     const scale = Math.min(
       maxWidth / original.width,
       maxHeight / original.height,
-      4,
+      8,
     )
-    const ratio = window.devicePixelRatio || 1
+    // Supersample fine lines at fit width, bounded for long pages and high DPI.
+    const ratio = Math.min(
+      Math.max(window.devicePixelRatio || 1, 2),
+      Math.sqrt(12_000_000 / (original.width * original.height)) / scale,
+      8192 / (Math.max(original.width, original.height) * scale),
+    )
     const viewport = page.getViewport({ scale: scale * ratio })
     canvas.width = Math.ceil(viewport.width)
     canvas.height = Math.ceil(viewport.height)
