@@ -76,7 +76,11 @@ async function run() {
     false,
   )
   await evaluate('document.querySelector("#separate-calibration").click()')
+  await evaluate('document.querySelector(".highlight-pages").click()')
+  const highlighted =
+    'document.querySelectorAll(".print-boundary-highlight").length'
   await evaluate('document.querySelector("#skip-blank").click()')
+  await until(highlighted + ' === 2')
   assert.equal(
     await evaluate('document.querySelector("#calibration-size").value'),
     '2in',
@@ -141,6 +145,7 @@ async function run() {
     '!document.querySelector(".pdf-preview") && document.querySelector(".status").textContent.includes("Saved preview-output.pdf")',
   )
   assert.equal(saves, 1)
+  await until(highlighted + ' === 1')
   assert.equal(
     (await PDFDocument.load(await fs.readFile(output))).getPageCount(),
     3,
@@ -173,6 +178,7 @@ async function run() {
     'document.querySelector(".pdf-preview-heading > button").click()',
   )
   await until('!document.querySelector(".pdf-preview")')
+  await until(highlighted + ' === 2')
   assert.equal(saves, 1)
   clearTimeout(timeout)
   await fs.rm(temp, { recursive: true, force: true })

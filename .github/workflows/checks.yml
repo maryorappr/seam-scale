@@ -36,6 +36,8 @@ jobs:
         run: node scripts/electron.mjs scripts/project-smoke.cjs
       - name: Preferences, Edit menu, compact workspace and 125% test prints
         run: node scripts/electron.mjs scripts/preferences-smoke.cjs
+      - name: Optional page alignment and sparse source sheet printing
+        run: node scripts/electron.mjs scripts/alignment-smoke.cjs
       - name: Build portable application
         run: npm run dist -- --publish never
       - name: Version and checksum
