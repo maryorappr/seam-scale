@@ -105,9 +105,9 @@ async function run() {
     'document.querySelector(".status").textContent.includes("Saved printed-pattern.pdf")',
   )
   const saved = await PDFDocument.load(await fs.readFile(output))
-  assert.equal(saved.getPageCount(), 3) // map + calibration + one actual-size tile
-  assert.ok(Math.abs(saved.getPage(2).getWidth() - 612) < 1e-8)
-  assert.ok(Math.abs(saved.getPage(2).getHeight() - 792) < 1e-8)
+  assert.equal(saved.getPageCount(), 2) // map with calibration + one actual-size tile
+  assert.ok(Math.abs(saved.getPage(1).getWidth() - 612) < 1e-8)
+  assert.ok(Math.abs(saved.getPage(1).getHeight() - 792) < 1e-8)
   cancelOpen = true
   await evaluate('document.querySelector("button.import").click()')
   await until(
@@ -176,7 +176,7 @@ async function run() {
     'document.querySelector(".status").textContent.includes("Saved printed-pattern.pdf")',
   )
   const separate = await PDFDocument.load(await fs.readFile(output))
-  assert.equal(separate.getPageCount(), 5)
+  assert.equal(separate.getPageCount(), 4)
   function assertTemplatesOnly(document) {
     const contents = document.context
       .enumerateIndirectObjects()
@@ -233,7 +233,7 @@ async function run() {
     'document.querySelector(".status").textContent.includes("Saved printed-pattern.pdf")',
   )
   const joined = await PDFDocument.load(await fs.readFile(output))
-  assert.equal(joined.getPageCount(), 4) // map + calibration + two tiles for joined pages
+  assert.equal(joined.getPageCount(), 3) // map with calibration + two tiles for joined pages
   assertTemplatesOnly(joined)
   async function inputValue(id, value) {
     await evaluate(
@@ -435,7 +435,7 @@ async function run() {
     'document.querySelector(".status").textContent.includes("Saved printed-pattern.pdf")',
   )
   const stretched = await PDFDocument.load(await fs.readFile(output))
-  assert.equal(stretched.getPageCount(), 4)
+  assert.equal(stretched.getPageCount(), 3)
   assertTemplatesOnly(stretched)
   for (const style of ['crosses', 'dashed', 'corners']) {
     await selectValue('guide-style', style)

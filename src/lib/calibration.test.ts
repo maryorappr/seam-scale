@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { PDFDocument, PDFRawStream, decodePDFRawStream } from 'pdf-lib'
-import { CALIBRATION_PRESETS, DEFAULT_CALIBRATION_MM } from './calibration'
+import {
+  CALIBRATION_PRESETS,
+  DEFAULT_CALIBRATION_MM,
+  mapPlacement,
+} from './calibration'
 import { makeLayout, MM_TO_PT as P } from './layout'
 import { demoPattern } from './pattern'
 import { exportDocument } from './export'
@@ -24,7 +28,8 @@ describe('calibration options', () => {
       })
       const result = await exportDocument([pattern], [layout])
       const doc = await PDFDocument.load(result.bytes)
-      const contents = doc.getPage(1).node.Contents()!
+      expect(doc.getPageCount()).toBe(layout.tiles.length + 1)
+      const contents = doc.getPage(0).node.Contents()!
       const refs = 'asArray' in contents ? contents.asArray() : [contents]
       const operations = refs
         .map((ref) => {
@@ -44,10 +49,55 @@ describe('calibration options', () => {
       ).toBe(true)
       if (size === undefined) {
         expect(DEFAULT_CALIBRATION_MM * P).toBeCloseTo(144)
-        expect(result.pages[1].title).toContain('2 in')
+        expect(result.pages[0].title).toContain('2 in')
       }
     },
   )
+  it('keeps the square and overview disjoint for both orientations and custom sizes', () => {
+    for (const paper of ['Letter', 'A4'] as const)
+      for (const landscape of [true, false])
+        for (const margin of [5, 10, 55]) {
+          const l = makeLayout(120, 220, {
+            ...settings,
+            paper,
+            landscape,
+            margin,
+            includeCalibration: false,
+          })
+          const w = l.printableWidth,
+            h = l.printableHeight - 38
+          for (const size of [5, 50.8, Math.min(w, h - 22)])
+            for (const [aw, ah] of [
+              [100, 1000],
+              [1000, 100],
+              [200, 250],
+            ]) {
+              const { scale, squareX } = mapPlacement(w, h, aw, ah, size)
+              expect(scale).toBeGreaterThan(0)
+              expect(squareX + size).toBeLessThanOrEqual(w + 1e-6)
+              expect(
+                aw * scale <= squareX - 7 || ah * scale <= h - size - 14,
+              ).toBe(true)
+            }
+        }
+  })
+  it('can place one separate calibration sheet after the first retained map', async () => {
+    const p = await demoPattern()
+    const l = makeLayout(p.width, p.height, {
+      ...settings,
+      separateCalibration: true,
+      scale: 0.1,
+    })
+    const out = await exportDocument([p, p], [l, l])
+    expect(out.pages.map((x) => x.kind)).toEqual([
+      'map',
+      'calibration',
+      'tile',
+      'map',
+      'tile',
+    ])
+    expect((await PDFDocument.load(out.bytes)).getPageCount()).toBe(5)
+  })
   it('omits calibration when disabled and rejects squares that cannot fit', async () => {
     const pattern = await demoPattern()
     const layout = makeLayout(pattern.width, pattern.height, {

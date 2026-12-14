@@ -110,6 +110,7 @@ describe('multiple template output', () => {
     const layouts = patterns.map((p) =>
       makeLayout(p.width, p.height, {
         scale: 0.5,
+        separateCalibration: true,
         paper: 'Letter',
         landscape: false,
         margin: 10,
@@ -190,6 +191,6 @@ describe('multiple template output', () => {
       (
         await PDFDocument.load(await exportPatterns([pattern], [layout]))
       ).getPageCount(),
-    ).toBe(3)
+    ).toBe(2)
   })
 })

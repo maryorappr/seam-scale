@@ -70,6 +70,19 @@ describe('portable versioned projects', () => {
       (await PDFDocument.load(materialized.bytes)).getPage(0).getWidth(),
     ).toBeCloseTo((280 * 72) / 25.4)
   })
+  it('preserves dedicated sheets for old projects and inline squares for new ones', async () => {
+    const original = await encodeProject(await fixture())
+    expect((await decodeProject(original)).document.separateCalibration).toBe(
+      false,
+    )
+    const files = unzipSync(original)
+    const m = JSON.parse(strFromU8(files['project.json']))
+    delete m.settings.separateCalibration
+    files['project.json'] = strToU8(JSON.stringify(m))
+    expect(
+      (await decodeProject(zipSync(files))).document.separateCalibration,
+    ).toBe(true)
+  })
   it('deduplicates assets and stores no absolute paths, workers, preview images, or undo history', async () => {
     const doc = await fixture()
     doc.patterns.push(doc.patterns[0])

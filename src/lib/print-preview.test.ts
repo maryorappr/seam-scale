@@ -23,7 +23,8 @@ describe('assembly map and selectable PDF sheets', () => {
       .lookup(PDFName.of('XObject'), PDFDict)
     expect(objects.keys()).toHaveLength(1)
     expect(result.pages[0].kind).toBe('map')
-    expect(result.pages[1].kind).toBe('calibration')
+    expect(result.pages[0].title).toContain('calibration')
+    expect(result.pages[1].kind).toBe('tile')
   })
   it('removes requested tiles while keeping stable tile IDs and correct preview metadata', async () => {
     const pattern = await demoPattern()
@@ -56,8 +57,10 @@ describe('assembly map and selectable PDF sheets', () => {
       [layout, layout],
       ['0:A1'],
     )
-    expect(result.pages).toHaveLength(3)
-    expect(result.pages.filter((p) => p.kind === 'calibration')).toHaveLength(1)
+    expect(result.pages).toHaveLength(2)
+    expect(
+      result.pages.filter((p) => p.title.includes('calibration')),
+    ).toHaveLength(1)
     expect(result.pages.at(-1)?.key).toBe('1:A1')
     await expect(exportDocument([pattern], [layout], ['0:A1'])).rejects.toThrow(
       'at least one',

@@ -13,6 +13,7 @@ export type Settings = {
   showLabels?: boolean
   calibrationSize?: number
   includeCalibration?: boolean
+  separateCalibration?: boolean
   paper: Paper
   landscape: boolean
   margin: number

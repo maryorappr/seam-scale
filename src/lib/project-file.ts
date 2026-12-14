@@ -60,6 +60,7 @@ export function documentLayouts(document: WorkspaceDocument) {
       showLabels: s.showLabels,
       calibrationSize: Number(s.calibrationSize),
       includeCalibration: s.includeCalibration,
+      separateCalibration: s.separateCalibration,
       paper: s.paper,
       landscape: s.landscape,
       margin: Number(s.margin),
@@ -195,6 +196,9 @@ export async function decodeProject(
     `Project version ${m.version} is not supported. Open it with a compatible StitchScale version.`,
   )
   check(m.settings && typeof m.settings === 'object')
+  // v0.4 archives always used a dedicated sheet when calibration was on.
+  if (!Object.hasOwn(m.settings, 'separateCalibration'))
+    m.settings.separateCalibration = true
   for (const [key, initial] of Object.entries(DEFAULT_SETTINGS)) {
     const value = m.settings[key as keyof typeof DEFAULT_SETTINGS]
     check(

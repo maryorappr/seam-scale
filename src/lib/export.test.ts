@@ -18,7 +18,7 @@ describe('printable PDF', () => {
       })
       const bytes = await exportPattern(pattern, layout)
       const doc = await PDFDocument.load(bytes)
-      expect(doc.getPageCount()).toBe(layout.tiles.length + 2)
+      expect(doc.getPageCount()).toBe(layout.tiles.length + 1)
       for (const page of doc.getPages()) {
         expect(page.getWidth()).toBeCloseTo(layout.paperWidth * P, 8)
         expect(page.getHeight()).toBeCloseTo(layout.paperHeight * P, 8)
@@ -26,7 +26,7 @@ describe('printable PDF', () => {
       }
       // Inspect actual embedded Form XObject BBoxes, including the partial last tile.
       for (const [i, tile] of layout.tiles.entries()) {
-        const page = doc.getPage(i + 2)
+        const page = doc.getPage(i + 1)
         const resources = page.node.Resources()!
         const objects = resources.lookup(PDFName.of('XObject'), PDFDict)
         expect(objects.keys()).toHaveLength(1)

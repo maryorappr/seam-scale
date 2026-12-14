@@ -6,7 +6,11 @@ import { materializePattern } from './pattern'
 import { formatPageRange } from './pages'
 import { tileGuides, guideGray } from './guides'
 import { measurement } from './units'
-import { DEFAULT_CALIBRATION_MM, calibrationLabel } from './calibration'
+import {
+  DEFAULT_CALIBRATION_MM,
+  calibrationLabel,
+  mapPlacement,
+} from './calibration'
 
 const ink = rgb(0.13, 0.3, 0.27)
 const guide = rgb(0.5, 0.5, 0.5)
@@ -65,7 +69,10 @@ export async function exportPattern(
       x: x * P,
       y: y * P,
       font,
-      size: fontSize,
+      size: Math.min(
+        fontSize,
+        ((pw - margin - x) * P) / font.widthOfTextAtSize(value, 1),
+      ),
       color: ink,
     })
   text(
@@ -92,9 +99,16 @@ export async function exportPattern(
     ph - margin - 26,
     9,
   )
-  const mapScale = Math.min(
-    (pw - margin * 2) / layout.width,
-    (ph - margin * 2 - 55) / layout.height,
+  const calibrate =
+    options.includeCalibration !== false &&
+    layout.settings.includeCalibration !== false
+  const onMap = calibrate && !layout.settings.separateCalibration
+  const { scale: mapScale, squareX } = mapPlacement(
+    layout.printableWidth,
+    layout.printableHeight - 38,
+    layout.width,
+    layout.height,
+    onMap ? calibrationSize : 0,
   )
   const overview = await doc.embedPage(original)
   map.drawPage(overview, {
@@ -117,45 +131,52 @@ export async function exportPattern(
     text(
       map,
       excluded.has(tile.label) ? `${tile.label} (skipped)` : tile.label,
-      x + 1,
+      Math.min(x + 1, pw - margin - 8),
       y + 1,
       Math.max(3, Math.min(10, tile.height * mapScale)),
     )
   }
-  if (
-    options.includeCalibration !== false &&
-    layout.settings.includeCalibration !== false
-  ) {
-    const calibration = doc.addPage(size)
-    text(calibration, 'Print this page first', margin, ph - margin - 10, 18)
-    text(
-      calibration,
-      `Measure the square in both directions: ${calibrationText}.`,
-      margin,
-      ph - margin - 23,
-      10,
-    )
-    text(
-      calibration,
-      'Use 100% / Actual Size. Disable Fit and Shrink.',
-      margin,
-      ph - margin - 31,
-      10,
-    )
+  if (calibrate) {
+    const calibration = onMap ? map : doc.addPage(size)
+    if (onMap) {
+      text(
+        map,
+        `Check both sides - ${calibrationText}`,
+        margin + squareX,
+        margin + calibrationSize + 4,
+        8,
+      )
+    } else {
+      text(calibration, 'Print this page first', margin, ph - margin - 10, 18)
+      text(
+        calibration,
+        `Measure the square in both directions: ${calibrationText}.`,
+        margin,
+        ph - margin - 23,
+        10,
+      )
+      text(
+        calibration,
+        'Use 100% / Actual Size. Disable Fit and Shrink.',
+        margin,
+        ph - margin - 31,
+        10,
+      )
+      text(
+        calibration,
+        calibrationText,
+        margin,
+        ph - margin - 45 - calibrationSize - 9,
+      )
+    }
     calibration.drawRectangle({
-      x: margin * P,
-      y: (ph - margin - 45 - calibrationSize) * P,
+      x: (margin + squareX) * P,
+      y: (onMap ? margin : ph - margin - 45 - calibrationSize) * P,
       width: calibrationSize * P,
       height: calibrationSize * P,
       borderColor: ink,
       borderWidth: 0.5,
     })
-    text(
-      calibration,
-      calibrationText,
-      margin,
-      ph - margin - 45 - calibrationSize - 9,
-    )
   }
   for (const tile of layout.tiles) {
     if (excluded.has(tile.label)) continue
@@ -235,14 +256,20 @@ export async function exportDocument(
     const pages = await combined.copyPages(document, document.getPageIndices())
     pages.forEach((page) => combined.addPage(page))
     const first = information.length === 0
+    const calibration =
+      first && layouts[i].settings.includeCalibration !== false
+    const separate = layouts[i].settings.separateCalibration
+    const square = calibrationLabel(
+      layouts[i].settings.calibrationSize ?? DEFAULT_CALIBRATION_MM,
+    )
     information.push({
       kind: 'map',
-      title: `${label ?? 'Pattern'} / assembly map`,
+      title: `${label ?? 'Pattern'} / assembly map${calibration && !separate ? ' + ' + square + ' calibration' : ''}`,
     })
-    if (first && layouts[i].settings.includeCalibration !== false)
+    if (calibration && separate)
       information.push({
         kind: 'calibration',
-        title: `${calibrationLabel(layouts[i].settings.calibrationSize ?? DEFAULT_CALIBRATION_MM)} calibration square`,
+        title: `${square} calibration square`,
       })
     information.push(
       ...printedTiles.map((t) => ({
