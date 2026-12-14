@@ -7,6 +7,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs/promises')
 const os = require('node:os')
 const path = require('node:path')
+const { fileURLToPath } = require('node:url')
 const { PDFDocument, rgb } = require('pdf-lib')
 const { start } = require('../electron/main.cjs')
 let temp
@@ -19,6 +20,22 @@ async function run() {
   temp = await fs.mkdtemp(path.join(os.tmpdir(), 'stitchscale-print-preview-'))
   const input = path.join(temp, 'blank-tiles.pdf')
   const output = path.join(temp, 'preview-output.pdf')
+  const printJobs = []
+  app.on('browser-window-created', (_event, win) => {
+    if (!win.getParentWindow()) return
+    win.webContents.getPrintersAsync = async () => [{ name: 'Test printer' }]
+    win.webContents.print = (options, callback) => {
+      const file = fileURLToPath(win.webContents.getURL())
+      void fs
+        .readFile(file)
+        .then((bytes) => {
+          printJobs.push({ file, bytes, options })
+          if (printJobs.length === 1) callback(false, 'Print job canceled')
+          else callback(true)
+        })
+        .catch((error) => callback(false, error.message))
+    }
+  })
   const P = 72 / 25.4
   const source = await PDFDocument.create()
   const artwork = source.addPage([400 * P, 400 * P])
@@ -148,6 +165,17 @@ async function run() {
     'document.querySelectorAll(".pdf-page-list > button").length === 3 && !document.querySelector(".save-preview").disabled',
   )
   assert.equal(saves, 0)
+  await evaluate('document.querySelector(".print-preview").click()')
+  await until(
+    'document.querySelector(".status").textContent.includes("Printing canceled") && !document.querySelector(".print-preview").disabled',
+  )
+  assert.equal(printJobs.length, 1)
+  assert.equal(printJobs[0].options.pageSize, 'Letter')
+  assert.equal(printJobs[0].options.scaleFactor, 100)
+  assert.equal(printJobs[0].options.silent, false)
+  assert.equal(printJobs[0].options.margins.marginType, 'none')
+  await assert.rejects(fs.access(printJobs[0].file), { code: 'ENOENT' })
+  assert.equal(saves, 0)
   await evaluate('document.querySelector(".save-preview").click()')
   await until(
     '!document.querySelector(".pdf-preview") && document.querySelector(".status").textContent.includes("Saved preview-output.pdf")',
@@ -159,10 +187,9 @@ async function run() {
       'document.querySelector(".sheet-summary").textContent.includes("on one sheet")',
     ),
   )
-  assert.equal(
-    (await PDFDocument.load(await fs.readFile(output))).getPageCount(),
-    3,
-  )
+  const savedBytes = await fs.readFile(output)
+  assert.deepEqual(savedBytes, printJobs[0].bytes)
+  assert.equal((await PDFDocument.load(savedBytes)).getPageCount(), 3)
   await evaluate('document.querySelector(".preview-export").click()')
   await until(
     '!!document.querySelector(".pdf-preview[open]") && !document.querySelector(".save-preview").disabled',
@@ -193,10 +220,18 @@ async function run() {
   await until('!document.querySelector(".pdf-preview")')
   await until(highlighted + ' === 2')
   assert.equal(saves, 1)
+  await evaluate('document.querySelector(".print-pattern").click()')
+  await until(
+    'document.querySelector(".status").textContent.includes("Sent to the printer")',
+  )
+  assert.equal(printJobs.length, 2)
+  assert.equal((await PDFDocument.load(printJobs[1].bytes)).getPageCount(), 4)
+  await assert.rejects(fs.access(printJobs[1].file), { code: 'ENOENT' })
+  assert.equal(saves, 1)
   clearTimeout(timeout)
   await fs.rm(temp, { recursive: true, force: true })
   console.log(
-    'Print preview regression passed: artwork in map, four blank sheets removed despite guides, individual removal/restoration, matching saved page count, and no save dialog before explicit Save.',
+    'Print preview regression passed: artwork in map, four blank sheets removed despite guides, individual removal/restoration, and direct printing with cancellation, matching PDF bytes, and no save dialog before explicit Save.',
   )
   app.exit(0)
 }

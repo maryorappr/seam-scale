@@ -346,6 +346,41 @@ export function useWorkspace() {
     return true
   }
 
+  async function printPattern() {
+    if (
+      !window.stitchscale?.printPdf ||
+      busy ||
+      !layout ||
+      selection ||
+      preferencesOpen
+    )
+      return
+    setBusy(true)
+    setError('')
+    setMessage('Preparing the print job…')
+    try {
+      const bytes = pdfPreview
+        ? pdfPreview.document.bytes
+        : await exportPatterns(
+            patterns,
+            layouts,
+            (await sheets.plan()).excluded,
+          )
+      const result = await window.stitchscale.printPdf(bytes)
+      if (result === 'submitted') {
+        setPdfPreview(null)
+        setMessage('Sent to the printer.')
+      } else {
+        setMessage('Printing canceled.')
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not print this pattern.')
+      setMessage('')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function openPdfPreview() {
     if (!layout || busy) return
     setBusy(true)
@@ -456,7 +491,12 @@ export function useWorkspace() {
 
   useEffect(() =>
     window.stitchscale?.onCommand((command) => {
-      if (busy || selection || pdfPreview || preferencesOpen) return
+      if (busy || selection || preferencesOpen) return
+      if (command === 'print') {
+        void printPattern()
+        return
+      }
+      if (pdfPreview) return
       if (command === 'preferences') setPreferencesOpen(true)
       if (command === 'pieces') setShowPieces(true)
       if (command === 'undo') project.undo()
@@ -533,6 +573,7 @@ export function useWorkspace() {
     displayNumber,
     download,
     openPdfPreview,
+    printPattern,
     excludePreviewSheet,
     savePdfPreview,
   }

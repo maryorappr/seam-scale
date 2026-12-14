@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld('stitchscale', {
   platform: process.platform,
   loadPreferences: () => ipcRenderer.invoke('preferences:load'),
   savePreferences: (value) => ipcRenderer.invoke('preferences:save', value),
+  printPdf: (bytes) => ipcRenderer.invoke('pattern:print', bytes),
   openPdf: () => ipcRenderer.invoke('pattern:open'),
   savePdf: (bytes) => ipcRenderer.invoke('pattern:save', bytes),
   openProject: () => ipcRenderer.invoke('project:open'),
@@ -18,6 +19,7 @@ contextBridge.exposeInMainWorld('stitchscale', {
         [
           'open',
           'export',
+          'print',
           'open-project',
           'save-project',
           'save-project-as',

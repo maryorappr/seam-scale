@@ -263,6 +263,11 @@ function App() {
           error={error}
           onExclude={(key, exclude) => void excludePreviewSheet(key, exclude)}
           onSave={() => void savePdfPreview()}
+          onPrint={
+            window.stitchscale?.printPdf
+              ? () => void workspace.printPattern()
+              : undefined
+          }
           onClose={() => {
             setPdfPreview(null)
             setError('')
