@@ -11,6 +11,7 @@ Current checks cover:
 - Default joined grid, explicit rows/columns, empty cells, snapped swaps, free offsets, negative-position normalization, reset, and composed PDF size/content.
 - Width/height unlinking, separate X/Y scale factors, unit conversion without geometry changes, and independent-height PDF clipping.
 - Small corners/crosses, matching overlap marks, dashed guides, and absence of printed marks/text when disabled.
+- Illustrated assembly map, conservative artwork-only blank detection, stable tile IDs when omitted, exact exported-PDF preview, individual sheet removal/restoration, and preview/save page-count agreement.
 - Real Electron pointer dragging, keyboard nudging, row/column controls, page selector/navigation, native file IPC, save/cancel, units, and resized export.
 - A genuinely encrypted 18-page fixture: select 16–18, assemble/export, preserve size/source IDs, inspect decoded template pixels, exclude instructions, and fail promptly on an opening password.
 - Release policy: new versions only on main, no duplicate publication, prerelease classification, invalid versions refused. Failed checks cannot reach the release publishing job.

@@ -1,14 +1,15 @@
 # Starter status — 2026-12-13
 
-Desktop version 0.3.0 adds the joined-grid default, main-screen row/column editing, page dragging/swapping/free positioning, independent width/height, units, and optional small alignment guides. Local output is under `release/0.3.0/`. Versioned output preserves older running builds. Expanded future features and CI/release policy are documented separately.
+Desktop version 0.3.1 includes the 0.3.0 workspace changes plus illustrated assembly maps, optional blank-sheet removal, and an exact PDF preview with individual sheet exclusion/restoration. Local output is under `release/0.3.1/`. Versioned output preserves older running builds. Expanded future features and CI/release policy are documented separately.
 
 ## Checks performed
 
-- 48 automated renderer/core tests: physical geometry, ranges, source selection, grid composition/movement, independent scaling, units, guides/off, encrypted-source support, and exported content.
+- 53 automated renderer/core tests: physical geometry, ranges, source selection, grid composition/movement, independent scaling, units, guides/off, assembly-map artwork, sheet exclusions/metadata, blank detection, and exported content.
 - Lint and TypeScript/production build.
 - Two additional native-file validation tests.
 - Five release-policy tests: main/new-version gating, duplicate prevention, branch refusal, prereleases, and invalid version rejection.
 - Desktop interaction regression passed with actual Chromium pointer dragging/swapping, main-screen grid changes, keyboard fine movement, unit conversion, unlinked dimensions, guide styles/off, and resized PDF export.
+- Print-preview regression verifies both artwork shapes in the rendered map, four blank sheets skipped despite guides, manual removal/restoration, saved page counts matching the preview, and no native save dialog before explicit Save.
 - Encrypted-document desktop regression: reproduced the reported error with an AES-encrypted 18-page fixture, imported pages 16–18 into a two-column grid with 10 mm overlap, and verified source labels, dimensions, image resolution, exported pixels and instruction exclusion. Opening-password errors were also checked for prompt failure and preservation of the previous workspace.
 - A real Electron integration smoke test using production assets: isolated/sandboxed renderer, PDF.js worker, native IPC, single/multipage import, thumbnail rendering, tail/range selection, template navigation, reselect/cancel behavior, separate/grid exports, and absence of instructions from saved output. Native dialog choices are stubbed for unattended execution.
 - Windows 0.2.0 portable packaging completed. The packaged archive was checked for its version, desktop entry, relative assets, and new selector. The previous 0.1.0 packaged app was launched and observed through Windows computer use; the update does not close or replace any running older app.

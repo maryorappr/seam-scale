@@ -9,6 +9,12 @@ import { measurement } from './units'
 const ink = rgb(0.13, 0.3, 0.27)
 const guide = rgb(0.5, 0.5, 0.5)
 export const CALIBRATION_MM = 50
+export type ExportPage = {
+  kind: 'map' | 'calibration' | 'tile'
+  title: string
+  key?: string
+}
+export type ExportDocument = { bytes: Uint8Array; pages: ExportPage[] }
 
 export async function exportPattern(
   pattern: Pattern,
@@ -17,6 +23,7 @@ export async function exportPattern(
     includeCalibration?: boolean
     label?: string
     prefix?: string
+    excludedTiles?: string[]
   } = {},
 ): Promise<Uint8Array> {
   const doc = await PDFDocument.create()
@@ -35,6 +42,9 @@ export async function exportPattern(
       ? `${(scale * 100).toFixed(1)}%`
       : `${(scale * 100).toFixed(1)}% W / ${(scaleY * 100).toFixed(1)}% H`
   const unit = layout.settings.unit ?? 'mm'
+  const excluded = new Set(options.excludedTiles ?? [])
+  const source = await PDFDocument.load(pattern.bytes)
+  const original = source.getPage(0)
   const map = doc.addPage(size)
   const text = (
     page: typeof map,
@@ -61,7 +71,7 @@ export async function exportPattern(
   )
   text(
     map,
-    `${measurement(layout.width, unit)} x ${measurement(layout.height, unit)} | ${scaleLabel} | ${layout.tiles.length} tiles`,
+    `${measurement(layout.width, unit)} x ${measurement(layout.height, unit)} | ${scaleLabel} | ${layout.tiles.filter((t) => !excluded.has(t.label)).length} of ${layout.tiles.length} tiles`,
     margin,
     ph - margin - 18,
   )
@@ -78,6 +88,13 @@ export async function exportPattern(
     (pw - margin * 2) / layout.width,
     (ph - margin * 2 - 55) / layout.height,
   )
+  const overview = await doc.embedPage(original)
+  map.drawPage(overview, {
+    x: margin * P,
+    y: (ph - margin - 38 - layout.height * mapScale) * P,
+    width: layout.width * mapScale * P,
+    height: layout.height * mapScale * P,
+  })
   for (const tile of layout.tiles) {
     const x = margin + tile.x * mapScale
     const y = ph - margin - 38 - (tile.y + tile.height) * mapScale
@@ -86,12 +103,12 @@ export async function exportPattern(
       y: y * P,
       width: tile.width * mapScale * P,
       height: tile.height * mapScale * P,
-      borderColor: guide,
-      borderWidth: 0.6,
+      borderColor: excluded.has(tile.label) ? rgb(0.8, 0.8, 0.8) : guide,
+      borderWidth: excluded.has(tile.label) ? 0.3 : 0.6,
     })
     text(
       map,
-      tile.label,
+      excluded.has(tile.label) ? `${tile.label} (skipped)` : tile.label,
       x + 1,
       y + 1,
       Math.max(3, Math.min(10, tile.height * mapScale)),
@@ -124,9 +141,8 @@ export async function exportPattern(
     })
     text(calibration, '50 mm', margin, ph - margin - 109)
   }
-  const source = await PDFDocument.load(pattern.bytes)
-  const original = source.getPage(0)
   for (const tile of layout.tiles) {
+    if (excluded.has(tile.label)) continue
     const sx = tile.x / scale
     const sy = tile.y / scaleY
     const sw = tile.width / scale
@@ -164,18 +180,25 @@ export async function exportPattern(
   return doc.save()
 }
 
-export async function exportPatterns(
+export async function exportDocument(
   patterns: Pattern[],
   layouts: Layout[],
-): Promise<Uint8Array> {
+  excludedKeys: readonly string[] = [],
+): Promise<ExportDocument> {
   if (!patterns.length || patterns.length !== layouts.length)
     throw new Error('Choose template pages before exporting.')
   if (layouts.reduce((total, layout) => total + layout.tiles.length, 0) > 200)
     throw new Error('The selection exceeds 200 printed tiles.')
   const combined = await PDFDocument.create()
+  const information: ExportPage[] = []
+  const excluded = new Set(excludedKeys)
   combined.setTitle('StitchScale - selected templates')
   combined.setCreator('StitchScale')
   for (let i = 0; i < patterns.length; i++) {
+    const printedTiles = layouts[i].tiles.filter(
+      (t) => !excluded.has(`${i}:${t.label}`),
+    )
+    if (!printedTiles.length) continue
     const numbers = patterns[i].sourcePages
     const range = numbers ? formatPageRange(numbers) : ''
     const label = numbers
@@ -183,13 +206,45 @@ export async function exportPatterns(
       : undefined
     const document = await PDFDocument.load(
       await exportPattern(patterns[i], layouts[i], {
-        includeCalibration: i === 0,
+        includeCalibration: information.length === 0,
         label,
         prefix: numbers ? `P${numbers[0]}-` : '',
+        excludedTiles: layouts[i].tiles
+          .filter((t) => excluded.has(`${i}:${t.label}`))
+          .map((t) => t.label),
       }),
     )
     const pages = await combined.copyPages(document, document.getPageIndices())
     pages.forEach((page) => combined.addPage(page))
+    const first = information.length === 0
+    information.push({
+      kind: 'map',
+      title: `${label ?? 'Pattern'} / assembly map`,
+    })
+    if (first)
+      information.push({
+        kind: 'calibration',
+        title: '50 mm calibration square',
+      })
+    information.push(
+      ...printedTiles.map((t) => ({
+        kind: 'tile' as const,
+        title: `${label ?? 'Pattern'} / ${t.label}`,
+        key: `${i}:${t.label}`,
+      })),
+    )
   }
-  return combined.save()
+  if (!information.length)
+    throw new Error(
+      'Keep at least one pattern sheet. All sheets are currently excluded or blank.',
+    )
+  return { bytes: await combined.save(), pages: information }
+}
+
+export async function exportPatterns(
+  patterns: Pattern[],
+  layouts: Layout[],
+  excludedKeys: readonly string[] = [],
+): Promise<Uint8Array> {
+  return (await exportDocument(patterns, layouts, excludedKeys)).bytes
 }

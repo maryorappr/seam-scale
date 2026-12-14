@@ -29,6 +29,7 @@ npm run lint
 npm test
 npm run test:desktop
 npm run test:encrypted
+npm run test:print-preview
 npm run dist -- --publish never
 ```
 

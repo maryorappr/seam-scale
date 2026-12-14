@@ -14,7 +14,7 @@ Not implemented: size-layer selection/preservation, scans/photos, garment gradin
 
 ## Open the Windows app
 
-Build output: `release/0.3.0/StitchScale-0.3.0-Windows-x64.exe`. The unpacked app is `release/0.3.0/win-unpacked/StitchScale.exe`. Double-click to open; no installer is required. These are unsigned development builds. Work stays in memory and is cleared when the app closes; save your exported PDF before exiting.
+Build output: `release/0.3.1/StitchScale-0.3.1-Windows-x64.exe`. The unpacked app is `release/0.3.1/win-unpacked/StitchScale.exe`. Double-click to open; no installer is required. These are unsigned development builds. Work stays in memory and is cleared when the app closes; save your exported PDF before exiting.
 
 Version 0.2.1 fixes the encrypted-document error encountered after selecting pages. Selected pages of these PDFs are rendered at up to 300 dpi while retaining exact physical dimensions, then assembled/scaled normally. Large enlargements can soften image-based lines. Documents requiring an opening password still need a copy that opens without one.
 
@@ -29,6 +29,8 @@ Version 0.2.1 fixes the encrypted-document error encountered after selecting pag
 Under **Room to grow**, choose mm/cm/in/ft and click the width/height link button to enable independent sizing. Height is editable in either mode. Relinking restores the original proportions. All selected templates share the scale settings; object-level scaling is planned separately.
 
 Under **Paper & Print**, choose small corners, small crosses, dashed edges, or **Off**. Mark sizes are 1/2/4 mm, displayed in your chosen unit. Sheet labels can be disabled separately. Thin preview paper boundaries and page-editing handles are screen-only; the PDF uses the selected guide/label settings.
+
+Version 0.3.1 adds artwork to the assembly map and **Preview PDF before saving**. The preview shows the actual generated PDF, including maps, calibration, and print tiles. Navigate pages, remove individual pattern sheets, or restore excluded sheets, then use **Save this PDF** to save the exact previewed bytes. **Skip blank pattern sheets** checks artwork before adding guides/labels; calibration is retained, tile IDs stay stable, and skipped positions are marked on the map. Detection is conservative, so inspect the preview before removing faint details manually.
 
 ## Develop
 
@@ -47,6 +49,7 @@ npm run lint
 npm run build
 npm run test:desktop
 npm run test:encrypted
+npm run test:print-preview
 npm run dist
 ```
 

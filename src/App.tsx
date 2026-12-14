@@ -3,13 +3,15 @@ import { makeLayout } from './lib/layout'
 import type { Layout, Paper, Settings } from './lib/layout'
 import { demoPattern } from './lib/pattern'
 import type { Pattern } from './lib/pattern'
-import { exportPatterns } from './lib/export'
+import { exportPatterns, exportDocument } from './lib/export'
+import type { ExportDocument } from './lib/export'
 import { DEFAULT_ASSEMBLY, formatPageRange } from './lib/pages'
 import type { Assembly } from './lib/pages'
 import type { PdfSource } from './lib/import'
 import { PageSelector } from './components/PageSelector'
 import { PatternCanvas } from './components/PatternCanvas'
 import { GridEditor } from './components/GridEditor'
+import { PdfPreview } from './components/PdfPreview'
 import { composeGrid, moveGridCell } from './lib/grid'
 import { UNITS, fromMm, toMm, measurement } from './lib/units'
 import type { Unit } from './lib/units'
@@ -38,6 +40,14 @@ function App() {
   const [showLabels, setShowLabels] = useState(true)
   const [editingPages, setEditingPages] = useState(true)
   const [snapPages, setSnapPages] = useState(true)
+  const [skipBlank, setSkipBlank] = useState(false)
+  const [pdfPreview, setPdfPreview] = useState<{
+    document: ExportDocument
+    patterns: Pattern[]
+    layouts: Layout[]
+    excluded: string[]
+    blankKeys: string[]
+  } | null>(null)
   const [paper, setPaper] = useState<Paper>('Letter')
   const [landscape, setLandscape] = useState(false)
   const [margin, setMargin] = useState('10')
@@ -216,37 +226,116 @@ function App() {
     Number(fromMm(mm, unit).toFixed(unit === 'in' || unit === 'ft' ? 4 : 2))
 
   async function download() {
-    if (!pattern || !layout || selection) return
+    if (!pattern || !layout || selection || pdfPreview) return
     setBusy(true)
     setError('')
     setMessage('Preparing printable PDF…')
     try {
-      const bytes = await exportPatterns(patterns, layouts)
-      if (window.stitchscale) {
-        const saved = await window.stitchscale.savePdf(bytes)
-        setMessage(
-          saved
-            ? `Saved ${saved.name}. Print the calibration page first at 100% / Actual Size.`
-            : 'Save canceled. Your pattern is still open.',
-        )
-        return
-      }
-      const url = URL.createObjectURL(
-        new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }),
-      )
-      const link = document.createElement('a')
-      link.href = url
-      link.download = 'stitchscale-pattern.pdf'
-      document.body.append(link)
-      link.click()
-      link.remove()
-      window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
-      setMessage(
-        'PDF exported. Print the calibration page first at 100% / Actual Size.',
-      )
+      const excluded = skipBlank
+        ? await (
+            await import('./lib/pdf-preview')
+          ).findBlankTiles(patterns, layouts)
+        : []
+      await saveGenerated(await exportPatterns(patterns, layouts, excluded))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Export failed.')
       setMessage('')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function saveGenerated(bytes: Uint8Array): Promise<boolean> {
+    if (window.stitchscale) {
+      const saved = await window.stitchscale.savePdf(bytes)
+      setMessage(
+        saved
+          ? `Saved ${saved.name}. Print the calibration page first at 100% / Actual Size.`
+          : 'Save canceled. Your pattern is still open.',
+      )
+      return !!saved
+    }
+    const url = URL.createObjectURL(
+      new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }),
+    )
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'stitchscale-pattern.pdf'
+    document.body.append(link)
+    link.click()
+    link.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    setMessage(
+      'PDF exported. Print the calibration page first at 100% / Actual Size.',
+    )
+    return true
+  }
+
+  async function openPdfPreview() {
+    if (!layout || busy) return
+    setBusy(true)
+    setError('')
+    setMessage(
+      skipBlank
+        ? 'Checking artwork for blank sheets…'
+        : 'Preparing PDF preview…',
+    )
+    try {
+      const excluded = skipBlank
+        ? await (
+            await import('./lib/pdf-preview')
+          ).findBlankTiles(patterns, layouts)
+        : []
+      const document = await exportDocument(patterns, layouts, excluded)
+      setPdfPreview({
+        document,
+        patterns: [...patterns],
+        layouts: [...layouts],
+        excluded,
+        blankKeys: excluded,
+      })
+      setMessage('PDF preview ready. Save uses exactly the PDF shown here.')
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : 'Could not prepare the PDF preview.',
+      )
+      setMessage('')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function excludePreviewSheet(key: string, exclude: boolean) {
+    if (!pdfPreview || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const excluded = exclude
+        ? [...new Set([...pdfPreview.excluded, key])]
+        : pdfPreview.excluded.filter((item) => item !== key)
+      const document = await exportDocument(
+        pdfPreview.patterns,
+        pdfPreview.layouts,
+        excluded,
+      )
+      setPdfPreview({ ...pdfPreview, document, excluded })
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not update the PDF.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function savePdfPreview() {
+    if (!pdfPreview || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      if (await saveGenerated(pdfPreview.document.bytes)) setPdfPreview(null)
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : 'Could not save the preview PDF.',
+      )
     } finally {
       setBusy(false)
     }
@@ -281,7 +370,7 @@ function App() {
 
   useEffect(() =>
     window.stitchscale?.onCommand((command) => {
-      if (busy || selection) return
+      if (busy || selection || pdfPreview) return
       if (command === 'open') void open()
       if (command === 'export') void download()
     }),
@@ -623,6 +712,26 @@ function App() {
                   Actual Size and check it first.
                 </p>
               </div>
+              <label className="check-label">
+                <input
+                  id="skip-blank"
+                  type="checkbox"
+                  checked={skipBlank}
+                  onChange={(e) => setSkipBlank(e.target.checked)}
+                />
+                Skip blank pattern sheets
+              </label>
+              <p className="hint">
+                Checks the pattern artwork before adding guides. Preview lets
+                you remove or restore individual sheets.
+              </p>
+              <button
+                className="preview-export"
+                disabled={busy || !layout}
+                onClick={() => void openPdfPreview()}
+              >
+                Preview PDF before saving
+              </button>
               <button
                 className="export"
                 onClick={() => void download()}
@@ -757,6 +866,25 @@ function App() {
           </span>
         </footer>
       </main>
+      {pdfPreview && (
+        <PdfPreview
+          document={pdfPreview.document}
+          excluded={pdfPreview.excluded}
+          skippedBlank={
+            pdfPreview.excluded.filter((key) =>
+              pdfPreview.blankKeys.includes(key),
+            ).length
+          }
+          busy={busy}
+          error={error}
+          onExclude={(key, exclude) => void excludePreviewSheet(key, exclude)}
+          onSave={() => void savePdfPreview()}
+          onClose={() => {
+            setPdfPreview(null)
+            setError('')
+          }}
+        />
+      )}
       {selection && (
         <PageSelector
           source={selection.source}

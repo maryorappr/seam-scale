@@ -39,6 +39,10 @@ The initial grid follows PDF order and its selected pages must share dimensions.
 
 `tileGuides` supplies identical line geometry to preview and PDF output for corners/crosses/dashed/off, with small physical mark sizes independent of source scale. Print labels are optional. Page-editing outlines and faint paper footprints are renderer-only.
 
+Assembly maps embed the actual composed pattern before overlaying the numbered paper grid. `exportDocument` returns both bytes and per-page metadata. Exclusions use stable pattern/tile keys without renumbering the underlying grid; wholly excluded patterns are omitted and one calibration page is attached to the first retained pattern.
+
+Optional blank detection renders original artwork only, clipped to each physical output tile with independent X/Y scale, at 150 dpi. It ignores subsequently generated guides and labels and conservatively retains even a single visible dark pixel. The PDF preview uses a frozen pattern/layout snapshot; changes to included sheets regenerate its cached PDF, and Save writes those exact cached bytes. Opening the preview does not open a save dialog or write an output file.
+
 The renderer retains a preview per prepared template and navigation uses original page numbers. Export combines each template's map/tiles with a single calibration page; tile IDs include a source-page prefix. Selection and import failures or cancellation preserve the previous workspace. Source PDF worker lifetimes are explicitly closed on replacement, canceled new imports, and window teardown.
 
 ## Future module boundaries

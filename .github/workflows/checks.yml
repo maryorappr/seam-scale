@@ -30,6 +30,8 @@ jobs:
         run: node scripts/electron.mjs scripts/desktop-smoke.cjs
       - name: Encrypted PDF regression
         run: node scripts/electron.mjs scripts/encrypted-smoke.cjs
+      - name: Illustrated map, blank sheets, and PDF preview regression
+        run: node scripts/electron.mjs scripts/print-preview-smoke.cjs
       - name: Build portable application
         run: npm run dist -- --publish never
       - name: Version and checksum
