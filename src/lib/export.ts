@@ -141,7 +141,7 @@ export async function exportPattern(
     if (onMap) {
       text(
         map,
-        `Check both sides - ${calibrationText}`,
+        `Calibration - ${calibrationText}`,
         margin + squareX,
         margin + calibrationSize + 4,
         8,

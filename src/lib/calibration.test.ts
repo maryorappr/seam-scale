@@ -24,6 +24,8 @@ describe('calibration options', () => {
       const pattern = await demoPattern()
       const layout = makeLayout(pattern.width, pattern.height, {
         ...settings,
+        scale: 1.75,
+        scaleY: 0.8,
         calibrationSize: size,
       })
       const result = await exportDocument([pattern], [layout])
