@@ -26,7 +26,7 @@ The multipage fixture contains a rotated instruction page followed by two templa
 ## Physical printing — pending user's printer
 
 1. Print calibration page at 100% / Actual Size, disabling Fit/Shrink.
-2. Measure the 50 mm square horizontally and vertically.
+2. Measure the selected square horizontally and vertically (default 2 inches / 50.8 mm). Try another preset or custom size and confirm its label matches the measured size.
 3. Print adjacent tiles, match overlap guides, and confirm crossing lines are continuous.
 4. Assemble enough tiles to measure a known span across page boundaries.
 5. Record printer/settings/paper, both directional errors, and assembly observations.

@@ -15,6 +15,7 @@ import { PdfPreview } from './components/PdfPreview'
 import { composeGrid, moveGridCell } from './lib/grid'
 import { UNITS, fromMm, toMm, measurement } from './lib/units'
 import type { Unit } from './lib/units'
+import { CALIBRATION_PRESETS, DEFAULT_CALIBRATION_MM } from './lib/calibration'
 import './App.css'
 
 function App() {
@@ -37,7 +38,14 @@ function App() {
   const [guideStyle, setGuideStyle] =
     useState<Settings['guideStyle']>('corners')
   const [guideSize, setGuideSize] = useState(2)
+  const [guideDarkness, setGuideDarkness] = useState(50)
+  const [highlightPages, setHighlightPages] = useState(false)
   const [showLabels, setShowLabels] = useState(true)
+  const [calibrationPreset, setCalibrationPreset] = useState('2in')
+  const [calibrationSize, setCalibrationSize] = useState(
+    String(DEFAULT_CALIBRATION_MM),
+  )
+  const [includeCalibration, setIncludeCalibration] = useState(true)
   const [editingPages, setEditingPages] = useState(true)
   const [snapPages, setSnapPages] = useState(true)
   const [skipBlank, setSkipBlank] = useState(false)
@@ -86,7 +94,10 @@ function App() {
           unit,
           guideStyle,
           guideSize,
+          guideDarkness,
           showLabels,
+          calibrationSize: Number(calibrationSize),
+          includeCalibration,
           paper,
           landscape,
           margin: Number(margin),
@@ -195,6 +206,22 @@ function App() {
     setError('')
     try {
       const next = await composeGrid(pattern.parts, options)
+      if (!layout)
+        throw new Error(
+          'Correct the paper and sizing settings before changing the grid.',
+        )
+      const proposed = makeLayout(next.width, next.height, layout.settings)
+      if (
+        layouts.reduce(
+          (sum, item, i) =>
+            sum +
+            (i === activePattern ? proposed.tiles.length : item.tiles.length),
+          0,
+        ) > 200
+      )
+        throw new Error(
+          'That grid would exceed 200 printed sheets. Reduce the grid, scale, or margins. Your arrangement has not changed.',
+        )
       setPatterns((current) =>
         current.map((item, i) =>
           i === activePattern ? { ...item, ...next } : item,
@@ -250,7 +277,7 @@ function App() {
       const saved = await window.stitchscale.savePdf(bytes)
       setMessage(
         saved
-          ? `Saved ${saved.name}. Print the calibration page first at 100% / Actual Size.`
+          ? `Saved ${saved.name}. Print at 100% / Actual Size.`
           : 'Save canceled. Your pattern is still open.',
       )
       return !!saved
@@ -265,9 +292,7 @@ function App() {
     link.click()
     link.remove()
     window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
-    setMessage(
-      'PDF exported. Print the calibration page first at 100% / Actual Size.',
-    )
+    setMessage('PDF exported. Print at 100% / Actual Size.')
     return true
   }
 
@@ -696,6 +721,26 @@ function App() {
                   </select>
                 </div>
               </div>
+              <div className="field guide-darkness">
+                <label htmlFor="guide-darkness">
+                  Guide darkness{' '}
+                  <output htmlFor="guide-darkness">{guideDarkness}%</output>
+                </label>
+                <input
+                  id="guide-darkness"
+                  type="range"
+                  min="10"
+                  max="100"
+                  step="5"
+                  value={guideDarkness}
+                  disabled={guideStyle === 'none'}
+                  onChange={(e) => setGuideDarkness(Number(e.target.value))}
+                />
+                <small>
+                  Light to dark · Applies to preview and printed alignment
+                  guides.
+                </small>
+              </div>
               <label className="check-label sheet-labels">
                 <input
                   id="sheet-labels"
@@ -707,9 +752,66 @@ function App() {
               </label>
               <div className="print-note">
                 <strong>Measure once. Print with confidence.</strong>
+                <label className="check-label">
+                  <input
+                    id="include-calibration"
+                    type="checkbox"
+                    checked={includeCalibration}
+                    onChange={(e) => setIncludeCalibration(e.target.checked)}
+                  />
+                  Include calibration page
+                </label>
+                <div className="field">
+                  <label htmlFor="calibration-size">Calibration square</label>
+                  <select
+                    id="calibration-size"
+                    value={calibrationPreset}
+                    disabled={!includeCalibration}
+                    onChange={(e) => {
+                      setCalibrationPreset(e.target.value)
+                      const preset = CALIBRATION_PRESETS.find(
+                        (item) => item.value === e.target.value,
+                      )
+                      if (preset) setCalibrationSize(String(preset.mm))
+                    }}
+                  >
+                    {CALIBRATION_PRESETS.map((item) => (
+                      <option key={item.value} value={item.value}>
+                        {item.label}
+                      </option>
+                    ))}
+                    <option value="custom">Custom size</option>
+                  </select>
+                </div>
+                {calibrationPreset === 'custom' && (
+                  <div className="field">
+                    <label htmlFor="custom-calibration">
+                      Side length ({unit})
+                    </label>
+                    <input
+                      id="custom-calibration"
+                      type="number"
+                      min={fromMm(5, unit)}
+                      step="any"
+                      disabled={!includeCalibration}
+                      value={
+                        calibrationSize === ''
+                          ? ''
+                          : displayNumber(Number(calibrationSize))
+                      }
+                      onChange={(e) =>
+                        setCalibrationSize(
+                          e.target.value === ''
+                            ? ''
+                            : String(toMm(Number(e.target.value), unit)),
+                        )
+                      }
+                    />
+                  </div>
+                )}
                 <p>
-                  Your export includes a 50 mm test square. Print at 100% /
-                  Actual Size and check it first.
+                  Print at 100% / Actual Size and measure the square in both
+                  directions. Calibration is independent of pattern scaling.
                 </p>
               </div>
               <label className="check-label">
@@ -746,7 +848,7 @@ function App() {
               </button>
               <p className="export-meta">
                 {layout
-                  ? `${tileCount} pattern sheets + ${patterns.length} assembly map${patterns.length === 1 ? '' : 's'} & calibration`
+                  ? `${tileCount} pattern sheets + ${patterns.length} assembly map${patterns.length === 1 ? '' : 's'}${includeCalibration ? ' & calibration' : ''}`
                   : 'Adjust settings to prepare your export'}
               </p>
             </section>
@@ -805,6 +907,13 @@ function App() {
                 <span className="live-dot" />
                 LIVE PAPER PREVIEW
               </div>
+              <button
+                className="highlight-pages"
+                aria-pressed={highlightPages}
+                onClick={() => setHighlightPages((value) => !value)}
+              >
+                Highlight page boundaries
+              </button>
               <label htmlFor="zoom">
                 View{' '}
                 <select
@@ -825,6 +934,7 @@ function App() {
                   pattern={pattern}
                   layout={layout}
                   zoom={zoom}
+                  highlightPages={highlightPages}
                   editing={editingPages && !!pattern.parts}
                   busy={busy}
                   snap={snapPages}
@@ -837,6 +947,13 @@ function App() {
                 </div>
               )}
             </div>
+            {highlightPages && (
+              <p className="page-boundary-legend">
+                Orange: printed sheets
+                {pattern?.parts ? ' · Dashed blue: original PDF pages' : ''} ·
+                Highlights appear on screen only.
+              </p>
+            )}
             <div className="preview-footer">
               <span>
                 <i /> Paper boundaries ·{' '}

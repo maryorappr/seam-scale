@@ -8,7 +8,7 @@ Phase 1 desktop starter. Source repository: [maryorappr/stitchscale](https://git
 
 Desktop features: standalone application window, native PDF Open/Save dialogs, File/Edit/View/Help menus, Ctrl+O to open, and Ctrl+Shift+S to export. Packaged builds run offline without Node, npm, a browser, or a development server.
 
-Implemented: multipage PDF selection, joined-grid default, main-screen rows/columns, snapped page swaps or free movement, linked/unlinked width/height, mm/cm/in/ft units, live Letter/A4 preview, and small optional print guides. PDF export includes source-page labels, maps, and one 50 mm calibration square. Ordinary PDFs retain vectors; encrypted PDFs that open without a password use high-resolution images. Preview and export share physical geometry.
+Implemented: multipage PDF selection, joined-grid default, main-screen rows/columns, snapped page swaps or free movement, linked/unlinked width/height, mm/cm/in/ft units, live Letter/A4 preview, and small optional print guides. PDF export includes source-page labels, maps, and an optional calibration page (2-inch square by default; inch/centimeter presets and custom sizes). Ordinary PDFs retain vectors; encrypted PDFs that open without a password use high-resolution images. Preview and export share physical geometry.
 
 Not implemented: size-layer selection/preservation, scans/photos, garment grading, embroidery, saved projects, or direct printer integration. Unsupported rotated/cropped selected pages are rejected rather than silently resized; unsupported unselected instruction pages do not block import. Export has a combined 200-tile limit.
 
@@ -30,7 +30,7 @@ Under **Room to grow**, choose mm/cm/in/ft and click the width/height link butto
 
 Under **Paper & Print**, choose small corners, small crosses, dashed edges, or **Off**. Mark sizes are 1/2/4 mm, displayed in your chosen unit. Sheet labels can be disabled separately. Thin preview paper boundaries and page-editing handles are screen-only; the PDF uses the selected guide/label settings.
 
-Version 0.3.1 adds artwork to the assembly map and **Preview PDF before saving**. The preview shows the actual generated PDF, including maps, calibration, and print tiles. Navigate pages, remove individual pattern sheets, or restore excluded sheets, then use **Save this PDF** to save the exact previewed bytes. **Skip blank pattern sheets** checks artwork before adding guides/labels; calibration is retained, tile IDs stay stable, and skipped positions are marked on the map. Detection is conservative, so inspect the preview before removing faint details manually.
+Version 0.3.1 adds artwork to the assembly map and **Preview PDF before saving**. The preview shows the actual generated PDF, including maps, calibration, and print tiles. Scroll continuously through pages, enlarge the view, remove individual pattern sheets, or restore excluded sheets, then use **Save this PDF** to save the exact previewed bytes. **Skip blank pattern sheets** checks artwork before adding guides/labels; calibration is retained, tile IDs stay stable, and skipped positions are marked on the map. Detection is conservative, so inspect the preview before removing faint details manually.
 
 ## Develop
 
@@ -85,3 +85,7 @@ docs/                Options, roadmap, architecture, validation
 ```
 
 The project is marked UNLICENSED; no redistribution license has been selected. Do not commit purchased patterns or personal measurements.
+
+Version 0.3.2 adds calibration-size presets/custom sizing and an optional calibration page, continuous scrollable PDF preview with larger viewing sizes, and grid validation that prevents applying dimensions with too few cells. Invalid grid drafts leave the existing arrangement intact.
+
+Version 0.3.3 adds **Highlight page boundaries** above the live canvas: orange outlines and IDs identify printed sheets; dashed blue outlines identify original PDF pages. These overlays are screen-only. **Guide darkness** under Paper & Print adjusts alignment marks from 10% light gray to 100% black in both the canvas and exported PDF; choose Off to omit guides entirely.

@@ -60,6 +60,10 @@ async function run() {
     'document.querySelector(".source strong").textContent === "blank-tiles.pdf"',
   )
   await evaluate('document.querySelector("#skip-blank").click()')
+  assert.equal(
+    await evaluate('document.querySelector("#calibration-size").value'),
+    '2in',
+  )
   await evaluate('document.querySelector(".preview-export").click()')
   await until(
     '!!document.querySelector(".pdf-preview[open]") && !document.querySelector(".save-preview").disabled',
@@ -83,11 +87,32 @@ async function run() {
     coloredMap.red > 20 && coloredMap.blue > 20,
     'Assembly map must contain both artwork shapes',
   )
+  assert.ok(
+    await evaluate(
+      '(()=>{const stage=document.querySelector(".pdf-page-stage"); return stage.scrollHeight > stage.clientHeight * 2})()',
+    ),
+    'Preview must have continuous vertical scrolling',
+  )
+  await evaluate(
+    '(()=>{const stage=document.querySelector(".pdf-page-stage");stage.scrollTop=stage.querySelectorAll(".pdf-sheet")[1].offsetTop-24;stage.dispatchEvent(new Event("scroll"))})()',
+  )
+  await until(
+    'document.querySelector("#pdf-page-number").value === "1" && !document.querySelector(".save-preview").disabled',
+  )
+  await evaluate(
+    '(()=>{const e=document.querySelector("#pdf-zoom");e.value="1224";e.dispatchEvent(new Event("change",{bubbles:true}))})()',
+  )
+  await until(
+    'document.querySelector(".pdf-page-stage").scrollWidth > document.querySelector(".pdf-page-stage").clientWidth',
+  )
+  await evaluate(
+    '(()=>{const e=document.querySelector("#pdf-zoom");e.value="fit";e.dispatchEvent(new Event("change",{bubbles:true}))})()',
+  )
   await evaluate(
     'document.querySelectorAll(".pdf-page-list > button")[3].click()',
   )
   await until(
-    '!document.querySelector(".save-preview").disabled && document.querySelector(".pdf-page-stage canvas").getAttribute("aria-label").includes("B2")',
+    '!document.querySelector(".save-preview").disabled && document.querySelector("#pdf-page-number").value === "3" && document.querySelector(".pdf-sheet:nth-child(4) canvas").width > 0',
   )
   await evaluate('document.querySelector(".exclude-sheet").click()')
   await until(

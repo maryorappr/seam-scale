@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { Assembly } from '../lib/grid'
+import { gridSizeError } from '../lib/grid'
 
 type Props = {
   assembly: Assembly
@@ -26,6 +27,7 @@ export function GridEditor({
   const [rows, setRows] = useState(
     String(assembly.rows ?? Math.ceil(count / assembly.columns)),
   )
+  const error = gridSizeError(Number(columns), Number(rows), count)
   return (
     <div className="grid-editor" aria-label="Arrange source pages">
       <div className="grid-editor-title">
@@ -42,13 +44,10 @@ export function GridEditor({
             max={count}
             value={columns}
             disabled={busy}
+            aria-invalid={!!error}
+            aria-describedby={error ? 'grid-size-error' : undefined}
             onChange={(e) => {
               setColumns(e.target.value)
-              const n = Number(e.target.value)
-              if (Number.isInteger(n) && n > 0 && n <= count)
-                setRows(
-                  String(Math.max(Number(rows) || 1, Math.ceil(count / n))),
-                )
             }}
           />
         </label>
@@ -61,19 +60,16 @@ export function GridEditor({
             max={count}
             value={rows}
             disabled={busy}
+            aria-invalid={!!error}
+            aria-describedby={error ? 'grid-size-error' : undefined}
             onChange={(e) => {
               setRows(e.target.value)
-              const n = Number(e.target.value)
-              if (Number.isInteger(n) && n > 0 && n <= count)
-                setColumns(
-                  String(Math.max(Number(columns) || 1, Math.ceil(count / n))),
-                )
             }}
           />
         </label>
         <button
           className="apply-grid"
-          disabled={busy}
+          disabled={busy || !!error}
           onClick={() =>
             onApply({
               ...assembly,
@@ -111,6 +107,11 @@ export function GridEditor({
           Snap to grid
         </label>
       </div>
+      {error && (
+        <p className="grid-size-error" id="grid-size-error" role="alert">
+          {error} Your current arrangement has not changed.
+        </p>
+      )}
     </div>
   )
 }

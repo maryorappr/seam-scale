@@ -1,3 +1,4 @@
+import { DEFAULT_CALIBRATION_MM } from './calibration'
 export const MM_TO_PT = 72 / 25.4
 export const MAX_TILES = 200
 export const PAPER = { Letter: [215.9, 279.4], A4: [210, 297] } as const
@@ -8,7 +9,10 @@ export type Settings = {
   unit?: import('./units').Unit
   guideStyle?: 'corners' | 'crosses' | 'dashed' | 'none'
   guideSize?: number
+  guideDarkness?: number
   showLabels?: boolean
+  calibrationSize?: number
+  includeCalibration?: boolean
   paper: Paper
   landscape: boolean
   margin: number
@@ -69,6 +73,13 @@ export function makeLayout(
       'Use at least 5 mm of margin for labels and printer clearance.',
     )
   if (overlap < 0) throw new Error('Overlap cannot be negative.')
+  if (
+    settings.guideDarkness !== undefined &&
+    (!Number.isFinite(settings.guideDarkness) ||
+      settings.guideDarkness < 10 ||
+      settings.guideDarkness > 100)
+  )
+    throw new Error('Guide darkness must be between 10% and 100%.')
   const dimensions = PAPER[paper]
   if (!dimensions) throw new Error('Choose Letter or A4 paper.')
   const [paperWidth, paperHeight] = landscape
@@ -82,6 +93,16 @@ export function makeLayout(
     )
   if (overlap >= Math.min(printableWidth, printableHeight) / 2)
     throw new Error('Overlap must be less than half the printable span.')
+  const calibrationSize = settings.calibrationSize ?? DEFAULT_CALIBRATION_MM
+  if (
+    settings.includeCalibration !== false &&
+    (!Number.isFinite(calibrationSize) ||
+      calibrationSize < 5 ||
+      calibrationSize > Math.min(printableWidth, printableHeight - 60))
+  )
+    throw new Error(
+      'The calibration square must be at least 5 mm and fit on the paper below its instructions. Choose a smaller square or smaller margins.',
+    )
   const width = sourceWidth * scale
   const height = sourceHeight * scaleY
   const cols = Math.max(

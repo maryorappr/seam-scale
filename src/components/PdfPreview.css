@@ -82,18 +82,25 @@
   flex: 1;
   min-width: 0;
   min-height: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   overflow: auto;
-  padding: 24px;
   background: #e4e8dc;
   position: relative;
 }
-.pdf-page-stage canvas {
+.pdf-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  padding: 24px;
+  min-width: max-content;
+}
+.pdf-sheet {
+  background: white;
   box-shadow: 0 4px 22px #25362028;
-  max-width: 100%;
-  height: auto;
+  flex-shrink: 0;
+}
+.pdf-page-stage canvas {
+  display: block;
   background: white;
 }
 .pdf-rendering {

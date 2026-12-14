@@ -84,7 +84,7 @@ describe('main-screen grid editing', () => {
     const source = await cells()
     expect(() =>
       gridGeometry(source, { ...DEFAULT_ASSEMBLY, rows: 1 }),
-    ).toThrow('enough cells')
+    ).toThrow('leave 1 page out')
     expect(() =>
       gridGeometry(source, {
         ...DEFAULT_ASSEMBLY,
@@ -155,6 +155,47 @@ describe('units and independent dimensions', () => {
 })
 
 describe('optional compact alignment guides', () => {
+  it.each([10, 50, 80, 100])(
+    'exports guide darkness at %s percent',
+    async (guideDarkness) => {
+      const pattern = await demoPattern()
+      const settings = {
+        scale: 1,
+        paper: 'Letter' as const,
+        landscape: false,
+        margin: 10,
+        overlap: 10,
+        guideDarkness,
+      }
+      const layout = makeLayout(pattern.width, pattern.height, settings)
+      const doc = await PDFDocument.load(await exportPattern(pattern, layout))
+      const contents = doc.getPage(2).node.Contents()!
+      const refs = 'asArray' in contents ? contents.asArray() : [contents]
+      const operations = refs
+        .map((ref) => {
+          const stream = doc.context.lookup(ref)
+          return stream instanceof PDFRawStream
+            ? new TextDecoder().decode(decodePDFRawStream(stream).decode())
+            : ''
+        })
+        .join('\n')
+      const strokes = [...operations.matchAll(/([\d.]+) ([\d.]+) ([\d.]+) RG/g)]
+      expect(
+        strokes.some((match) =>
+          match
+            .slice(1)
+            .every(
+              (value) =>
+                Math.abs(Number(value) - (1 - guideDarkness / 100)) < 1e-8,
+            ),
+        ),
+      ).toBe(true)
+      for (const invalid of [NaN, 0, 101])
+        expect(() =>
+          makeLayout(100, 100, { ...settings, guideDarkness: invalid }),
+        ).toThrow('Guide darkness')
+    },
+  )
   const make = (guideStyle: 'corners' | 'crosses' | 'dashed' | 'none') =>
     makeLayout(280, 360, {
       scale: 1,
