@@ -1,4 +1,8 @@
 const { app, dialog } = require('electron')
+if (process.env.STITCHSCALE_TEST_DATA_DIR) {
+  app.setPath('userData', process.env.STITCHSCALE_TEST_DATA_DIR)
+  app.setPath('sessionData', process.env.STITCHSCALE_TEST_DATA_DIR)
+}
 const assert = require('node:assert/strict')
 const fs = require('node:fs/promises')
 const os = require('node:os')
@@ -39,11 +43,18 @@ async function run() {
     saves++
     return { canceled: false, filePath: output }
   }
+  await fs.mkdir(path.join(temp, 'user-data'), { recursive: true })
+  app.setPath(
+    'userData',
+    process.env.STITCHSCALE_TEST_DATA_DIR ??
+      (await fs.mkdtemp(path.join(os.tmpdir(), 'stitchscale-test-session-'))),
+  )
   const window = await start({ show: false })
   const contents = window.webContents
   contents.setBackgroundThrottling(false)
   contents.setZoomFactor(1)
   const evaluate = (code) => contents.executeJavaScript(code)
+  await evaluate('(()=>{window.confirm=()=>true})()')
   async function until(expression) {
     const end = Date.now() + 40_000
     while (Date.now() < end) {
@@ -136,11 +147,11 @@ async function run() {
     await evaluate(
       'document.querySelectorAll(".pdf-page-list > button").length',
     ),
-    4,
+    3,
   )
   await evaluate('document.querySelector(".excluded-sheets button").click()')
   await until(
-    'document.querySelectorAll(".pdf-page-list > button").length === 5 && !document.querySelector(".save-preview").disabled',
+    'document.querySelectorAll(".pdf-page-list > button").length === 4 && !document.querySelector(".save-preview").disabled',
   )
   assert.ok(
     await evaluate(

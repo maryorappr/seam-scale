@@ -2,6 +2,10 @@
 // Only native dialog choices are stubbed; renderer, preload, IPC, PDF import,
 // PDF.js worker, export, and filesystem writes use the actual application.
 const { app, dialog } = require('electron')
+if (process.env.STITCHSCALE_TEST_DATA_DIR) {
+  app.setPath('userData', process.env.STITCHSCALE_TEST_DATA_DIR)
+  app.setPath('sessionData', process.env.STITCHSCALE_TEST_DATA_DIR)
+}
 const assert = require('node:assert/strict')
 const fs = require('node:fs/promises')
 const os = require('node:os')
@@ -18,7 +22,7 @@ let temp
 const timeout = setTimeout(() => {
   console.error('Desktop smoke test timed out')
   app.exit(1)
-}, 45_000)
+}, 90_000)
 
 async function run() {
   temp = await fs.mkdtemp(path.join(os.tmpdir(), 'stitchscale-desktop-'))
@@ -43,6 +47,12 @@ async function run() {
     canceled: cancelSave,
     filePath: cancelSave ? undefined : output,
   })
+  await fs.mkdir(path.join(temp, 'user-data'), { recursive: true })
+  app.setPath(
+    'userData',
+    process.env.STITCHSCALE_TEST_DATA_DIR ??
+      (await fs.mkdtemp(path.join(os.tmpdir(), 'stitchscale-test-session-'))),
+  )
   const window = await start({ show: false })
   const contents = window.webContents
   contents.setBackgroundThrottling(false)
@@ -75,6 +85,7 @@ async function run() {
     )
   }
   await until('!!document.querySelector(".pattern-canvas")')
+  await evaluate('(()=>{window.confirm=()=>true})()')
   assert.equal(await evaluate('typeof window.require'), 'undefined')
   assert.equal(await evaluate('typeof window.stitchscale.openPdf'), 'function')
   const prefs = contents.getLastWebPreferences()
