@@ -1,7 +1,7 @@
 {
   "name": "stitchscale",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.5.0",
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev.mjs",
@@ -19,7 +19,8 @@
     "test:desktop:dev": "node scripts/dev.mjs --smoke",
     "test:encrypted": "npm run build && node scripts/electron.mjs scripts/encrypted-smoke.cjs",
     "test:print-preview": "npm run build && node scripts/electron.mjs scripts/print-preview-smoke.cjs",
-    "test:project": "npm run build && node scripts/electron.mjs scripts/project-smoke.cjs"
+    "test:project": "npm run build && node scripts/electron.mjs scripts/project-smoke.cjs",
+    "test:preferences": "npm run build && node scripts/electron.mjs scripts/preferences-smoke.cjs"
   },
   "dependencies": {
     "fflate": "0.8.4",
