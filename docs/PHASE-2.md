@@ -14,6 +14,10 @@ Phase 2 builds on the PDF import, sizing, printing and project workflows in 0.6.
 
 Start with the print and canvas tools, then reuse point selection for scan calibration. Phase 2 is ready when representative PDFs and calibrated scans can be sized, saved, reopened and printed to the agreed tolerance. Manual outlines and separate piece scaling are available now. Editable curves, holes, and automatic outline reconstruction remain Phase 3 work. Cricut export follows in Phase 4.
 
+## Printing from StitchScale
+
+Choose **Print…** in the workspace or in **Preview PDF**, or use **Ctrl+P**. The system dialog opens with the finished pattern, including the current sheet exclusions. Select matching paper and keep the printer at Actual Size (100%). Use the dialog’s page range to print only the calibration page or selected sheets. If an original PDF has mixed page sizes, check the output paper for each size.
+
 ## Using the new canvas tools
 
 - **Pan** switches the canvas to drag-to-scroll mode. Use the arrow keys after focusing the canvas or use middle-button drag without switching tools.
