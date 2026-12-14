@@ -1,4 +1,11 @@
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
+import {
+  PDFDocument,
+  PDFRawStream,
+  PDFName,
+  PDFBool,
+  StandardFonts,
+  rgb,
+} from 'pdf-lib'
 import { MM_TO_PT as P } from './layout'
 import type { Layout } from './layout'
 import type { Pattern } from './pattern'
@@ -70,6 +77,19 @@ export async function exportPattern(
     layout.settings.calibrationSize ?? DEFAULT_CALIBRATION_MM
   const calibrationText = calibrationLabel(calibrationSize).replaceAll('×', 'x')
   const source = await PDFDocument.load(pattern.bytes)
+  // Preserve the original samples. Ask PDF viewers to filter fine image
+  // detail during reduction instead of picking a single source pixel.
+  if (scale < 1 || scaleY < 1) {
+    for (const [, stream] of source.context.enumerateIndirectObjects()) {
+      if (
+        stream instanceof PDFRawStream &&
+        stream.dict.get(PDFName.of('Subtype')) === PDFName.of('Image') &&
+        !stream.dict.has(PDFName.of('ImageMask'))
+      ) {
+        stream.dict.set(PDFName.of('Interpolate'), PDFBool.True)
+      }
+    }
+  }
   const original = source.getPage(0)
   const map = doc.addPage(size)
   const text = (
@@ -108,7 +128,9 @@ export async function exportPattern(
     map,
     layout.settings.guideStyle === 'none'
       ? 'Print at 100% / Actual Size. Alignment marks are off.'
-      : 'Print at 100% / Actual Size. Match the alignment marks.',
+      : layout.reducedSheets
+        ? 'Print at Actual Size. Dashed boxes mark cuts. Keep joined artwork together.'
+        : 'Print at 100% / Actual Size. Match the alignment marks.',
     margin,
     ph - margin - 26,
     9,
@@ -142,6 +164,39 @@ export async function exportPattern(
       borderColor: excluded.has(tile.label) ? rgb(0.8, 0.8, 0.8) : guide,
       borderWidth: excluded.has(tile.label) ? 0.3 : 0.6,
     })
+    for (const line of tile.cutLines ?? []) {
+      map.drawLine({
+        start: {
+          x: (margin + line.x1 * mapScale) * P,
+          y: (ph - margin - 38 - line.y1 * mapScale) * P,
+        },
+        end: {
+          x: (margin + line.x2 * mapScale) * P,
+          y: (ph - margin - 38 - line.y2 * mapScale) * P,
+        },
+        color: guide,
+        thickness: 0.5,
+        dashArray: [3, 2],
+      })
+    }
+    for (const cell of tile.cells ?? []) {
+      const px = margin + cell.x * mapScale,
+        py = ph - margin - 38 - cell.y * mapScale
+      const label = 'P' + cell.sourcePage
+      const fs = Math.min(
+        8,
+        (cell.width * mapScale * P) / 4,
+        (cell.height * mapScale * P) / 5,
+      )
+      map.drawRectangle({
+        x: px * P + 1,
+        y: py * P - fs - 2,
+        width: font.widthOfTextAtSize(label, fs) + 3,
+        height: fs + 1,
+        color: rgb(1, 1, 1),
+      })
+      text(map, label, px + 2 / P, py - (fs + 1) / P, fs)
+    }
     text(
       map,
       excluded.has(tile.label) ? `${tile.label} (skipped)` : tile.label,
@@ -211,6 +266,23 @@ export async function exportPattern(
       width: tile.width * P,
       height: tile.height * P,
     })
+    if (layout.settings.guideStyle !== 'none') {
+      for (const line of tile.cutLines ?? []) {
+        page.drawLine({
+          start: {
+            x: (margin + line.x1 - tile.x) * P,
+            y: (ph - margin - line.y1 + tile.y) * P,
+          },
+          end: {
+            x: (margin + line.x2 - tile.x) * P,
+            y: (ph - margin - line.y2 + tile.y) * P,
+          },
+          color: alignmentColor,
+          thickness: 0.6,
+          dashArray: [1.6 * P, 0.9 * P],
+        })
+      }
+    }
     for (const line of tileGuides(tile, layout))
       page.drawLine({
         start: { x: (margin + line.x1) * P, y: (ph - margin - line.y1) * P },
@@ -222,7 +294,7 @@ export async function exportPattern(
     if (layout.settings.showLabels !== false)
       text(
         page,
-        `${tile.sourcePage ? 'P' + tile.sourcePage + '-' : (options.prefix ?? '')}${tile.label} | ${scaleLabel} | Actual Size`,
+        `${tile.cells ? 'PDF ' + formatPageRange(tile.cells.map((c) => c.sourcePage!)) + ' | ' : tile.sourcePage ? 'P' + tile.sourcePage + '-' : (options.prefix ?? '')}${tile.label} | ${scaleLabel} | Actual Size`,
         margin,
         margin / 2 - 1,
         5.5,
@@ -289,7 +361,7 @@ export async function exportDocument(
     information.push(
       ...printedTiles.map((t) => ({
         kind: 'tile' as const,
-        title: `${t.sourcePage ? 'PDF page ' + t.sourcePage : (label ?? 'Pattern')} / ${t.label}`,
+        title: `${t.cells ? 'PDF ' + formatPageRange(t.cells.map((c) => c.sourcePage!)) : t.sourcePage ? 'PDF page ' + t.sourcePage : (label ?? 'Pattern')} / ${t.label}`,
         key: `${i}:${t.label}`,
       })),
     )

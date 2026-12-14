@@ -201,7 +201,16 @@ function App() {
             </p>
           )}
           <div className="preview-footer">
-            {layout?.originalPages ? (
+            {layout?.reducedSheets ? (
+              <span>
+                {layout.settings.guideStyle === 'none'
+                  ? 'Cut lines off'
+                  : 'Dashed lines mark cuts'}{' '}
+                · Whole pages
+                {!workspace.assembly.trim &&
+                  ' · Repeated edges? Check alignment in Pattern.'}
+              </span>
+            ) : layout?.originalPages ? (
               <span>Original pages · Print at Actual Size</span>
             ) : (
               <span>

@@ -59,6 +59,7 @@ export function documentLayouts(document: WorkspaceDocument) {
         scaleY: Number(s.linked ? s.scale : s.heightScale) / 100,
         unit: s.unit,
         guideStyle: s.guideStyle,
+        printCuts: s.printCuts,
         guideSize: s.guideSize,
         guideDarkness: s.guideDarkness,
         showLabels: s.showLabels,
@@ -204,7 +205,9 @@ export async function decodeProject(
     `Project version ${m.version} is not supported. Open it with a compatible StitchScale version.`,
   )
   check(m.settings && typeof m.settings === 'object')
-  // Preserve old sheet IDs and exclusions when opening projects saved before 0.6.1.
+  const legacySheets = !Object.hasOwn(m.settings, 'printCuts')
+  if (legacySheets) m.settings.printCuts = m.settings.guideStyle !== 'none'
+  // Projects saved before 0.6.1 always used the selected printer paper.
   if (!Object.hasOwn(m.settings, 'retileAt100')) m.settings.retileAt100 = true
   if (!Object.hasOwn(m.settings, 'keepSheets')) m.settings.keepSheets = false
   // v0.4 archives always used a dedicated sheet when calibration was on.
@@ -417,7 +420,14 @@ export async function decodeProject(
     includedTiles: m.includedTiles,
     layerVisibility: m.layerVisibility,
   }
-  documentLayouts(document)
+  const layouts = documentLayouts(document)
+  if (legacySheets) {
+    // Old tile IDs may now refer to different pages grouped on the same sheet.
+    const unchanged = (key: string) =>
+      !layouts[Number(key.split(':')[0])]?.reducedSheets
+    document.excludedTiles = document.excludedTiles.filter(unchanged)
+    document.includedTiles = document.includedTiles.filter(unchanged)
+  }
   let source = null
   if (m.source) {
     check(typeof m.source.name === 'string' && m.source.name.length <= 512)

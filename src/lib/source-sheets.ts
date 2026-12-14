@@ -1,4 +1,5 @@
 import { makeLayout, rowName, type Layout, type Settings } from './layout'
+import { reducedSheets } from './reduced-sheets'
 import type { Pattern } from './pattern'
 
 export function hasOriginalPages(
@@ -28,6 +29,12 @@ export function patternLayout(
   // overlap or a deliberate re-tile are what activate print geometry.
   const original =
     !retileAt100 && sx === 1 && sy === 1 && hasOriginalPages(pattern, assembly)
+  const reduced =
+    sx <= 1 &&
+    sy <= 1 &&
+    (sx < 1 || sy < 1) &&
+    (parts?.length ?? 0) > 1 &&
+    assembly?.overlap === 0
   if (original && !parts?.length) {
     return originalLayout(pattern, settings, 1, 1, [
       {
@@ -43,7 +50,7 @@ export function patternLayout(
     ])
   }
   if (
-    (!original && !keepSheets) ||
+    (!original && !keepSheets && !reduced) ||
     !parts?.length ||
     !assembly ||
     assembly.mode !== 'grid'
@@ -93,6 +100,16 @@ export function patternLayout(
     overlap: 0,
   })
   if (probe.tiles.length !== 1) return regular()
+  if (reduced)
+    return reducedSheets(
+      probe,
+      tiles,
+      assembly,
+      cols,
+      rows,
+      pattern.width * sx,
+      pattern.height * sy,
+    )
   return {
     ...probe,
     cols,

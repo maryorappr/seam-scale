@@ -33,7 +33,7 @@ export function defaultPreferences(): Preferences {
   }
 }
 export function validatePreferences(input: unknown): Preferences {
-  const p = input as Preferences
+  let p = input as Preferences
   const invalid = () => {
     throw new Error(
       'Preferences contain invalid settings. Check the measurements and colors.',
@@ -48,6 +48,11 @@ export function validatePreferences(input: unknown): Preferences {
     typeof p.snapPages !== 'boolean'
   )
     invalid()
+  if (!Object.hasOwn(p.defaults, 'printCuts'))
+    p = {
+      ...p,
+      defaults: { ...p.defaults, printCuts: p.defaults.guideStyle !== 'none' },
+    }
   const alignment = p.alignment === undefined ? alignmentOff : p.alignment
   if (
     !alignment ||

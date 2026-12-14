@@ -215,7 +215,7 @@ async function run() {
   // boundary should report the new count without a warning.
   await scale(45)
   assert.equal(await count(), 1)
-  assert.ok(await js('!!document.querySelector("#overlap")'))
+  assert.ok(await js('!!document.querySelector("#source-cuts")'))
   await scale(145)
   assert.equal(await count(), 9)
   assert.equal(await js('!!document.querySelector(".sheet-warning")'), false)

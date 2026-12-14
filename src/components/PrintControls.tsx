@@ -22,6 +22,7 @@ export function PrintFields({
     calibrationPreset,
     separateCalibration,
     guideStyle,
+    printCuts,
     guideSize,
     guideDarkness,
     showLabels,
@@ -122,7 +123,7 @@ export function PrintFields({
               <span>{unit}</span>
             </div>
           </div>
-          {!layout?.sourceSheets && (
+          {!layout?.sourceSheets && !layout?.reducedSheets && (
             <div className="field">
               <label htmlFor={prefix + 'overlap'}>Print overlap</label>
               <div className="input-unit">
@@ -145,40 +146,65 @@ export function PrintFields({
             </div>
           )}
         </div>
-        <div className="dimensions">
-          <div className="field">
-            <label htmlFor={prefix + 'guide-style'}>Alignment guides</label>
-            <select
-              id={prefix + 'guide-style'}
-              value={guideStyle}
+        {layout?.reducedSheets ? (
+          <label className="check-label">
+            <input
+              id="source-cuts"
+              type="checkbox"
+              checked={printCuts}
               onChange={(e) =>
-                setGuideStyle(
-                  e.target.value as NonNullable<Settings['guideStyle']>,
-                )
+                update({ printCuts: e.target.checked }, 'printCuts')
               }
-            >
-              <option value="corners">Small corners</option>
-              <option value="crosses">Small crosses</option>
-              <option value="dashed">Dashed edges</option>
-              <option value="none">Off</option>
-            </select>
+            />
+            Print dashed cut lines
+          </label>
+        ) : (
+          <div className="dimensions">
+            <div className="field">
+              <label htmlFor={prefix + 'guide-style'}>Alignment guides</label>
+              <select
+                id={prefix + 'guide-style'}
+                value={guideStyle}
+                onChange={(e) =>
+                  setGuideStyle(
+                    e.target.value as NonNullable<Settings['guideStyle']>,
+                  )
+                }
+              >
+                <option value="corners">Small corners</option>
+                <option value="crosses">Small crosses</option>
+                <option value="dashed">Dashed edges</option>
+                <option value="none">Off</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor={prefix + 'guide-size'}>Mark size</label>
+              <select
+                id={prefix + 'guide-size'}
+                value={guideSize}
+                disabled={guideStyle === 'none' || guideStyle === 'dashed'}
+                onChange={(e) => setGuideSize(Number(e.target.value))}
+              >
+                {[1, 2, 4].map((value) => (
+                  <option key={value} value={value}>
+                    {measurement(value, unit)}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
-          <div className="field">
-            <label htmlFor={prefix + 'guide-size'}>Mark size</label>
-            <select
-              id={prefix + 'guide-size'}
-              value={guideSize}
-              disabled={guideStyle === 'none' || guideStyle === 'dashed'}
-              onChange={(e) => setGuideSize(Number(e.target.value))}
-            >
-              {[1, 2, 4].map((value) => (
-                <option key={value} value={value}>
-                  {measurement(value, unit)}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
+        )}
+        {prefix && (
+          <label className="check-label">
+            <input
+              type="checkbox"
+              id={prefix + 'source-cuts'}
+              checked={printCuts}
+              onChange={(e) => update({ printCuts: e.target.checked })}
+            />
+            Print cut lines on reduced pages
+          </label>
+        )}
         <div className="field guide-darkness">
           <label htmlFor={prefix + 'guide-darkness'}>
             Guide darkness{' '}
@@ -193,7 +219,9 @@ export function PrintFields({
             max="100"
             step="5"
             value={guideDarkness}
-            disabled={guideStyle === 'none'}
+            disabled={
+              layout?.reducedSheets ? !printCuts : guideStyle === 'none'
+            }
             onChange={(e) => setGuideDarkness(Number(e.target.value))}
           />
           <small>

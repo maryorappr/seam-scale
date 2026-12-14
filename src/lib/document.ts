@@ -12,6 +12,7 @@ export type DocumentSettings = {
   linked: boolean
   unit: Unit
   guideStyle: NonNullable<Settings['guideStyle']>
+  printCuts: boolean
   guideSize: number
   guideDarkness: number
   showLabels: boolean
@@ -47,6 +48,7 @@ export const DEFAULT_SETTINGS: DocumentSettings = {
   linked: true,
   unit: 'mm',
   guideStyle: 'corners',
+  printCuts: true,
   guideSize: 2,
   guideDarkness: 50,
   showLabels: true,

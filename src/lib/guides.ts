@@ -13,7 +13,7 @@ export type GuideLine = {
 
 export function tileGuides(tile: Tile, layout: Layout): GuideLine[] {
   const style = layout.settings.guideStyle ?? 'corners'
-  if (style === 'none') return []
+  if (style === 'none' || tile.cells) return []
   const size = layout.settings.guideSize ?? 2
   if (!Number.isFinite(size) || size < 0.5 || size > 8)
     throw new Error('Guide size must be between 0.5 and 8 mm.')

@@ -50,12 +50,16 @@ export function PatternCanvas({
   const viewWidth =
     Math.max(
       layout.width,
-      ...layout.tiles.map((t) => t.x + layout.printableWidth),
+      ...layout.tiles.map(
+        (t) => t.x + (t.cells ? t.width : layout.printableWidth),
+      ),
     ) + 20
   const viewHeight =
     Math.max(
       layout.height,
-      ...layout.tiles.map((t) => t.y + layout.printableHeight),
+      ...layout.tiles.map(
+        (t) => t.y + (t.cells ? t.height : layout.printableHeight),
+      ),
     ) + 20
   function point(event: ReactPointerEvent<SVGGElement>) {
     const matrix = svg.current?.getScreenCTM()
@@ -218,12 +222,23 @@ export function PatternCanvas({
               <rect
                 x={tile.x}
                 y={tile.y}
-                width={layout.printableWidth}
-                height={layout.printableHeight}
+                width={tile.cells ? tile.width : layout.printableWidth}
+                height={tile.cells ? tile.height : layout.printableHeight}
                 fill="none"
                 stroke="#9aab96"
                 strokeWidth="0.15"
               />
+              {layout.settings.guideStyle !== 'none' &&
+                tile.cutLines?.map((line, i) => (
+                  <line
+                    key={'cut' + i}
+                    className="source-cut"
+                    {...line}
+                    stroke={`rgb(${gray}, ${gray}, ${gray})`}
+                    strokeWidth={0.22}
+                    strokeDasharray="1.6 0.9"
+                  />
+                ))}
               {tileGuides(tile, layout).map((line, i) => (
                 <line
                   key={i}
@@ -302,8 +317,8 @@ export function PatternCanvas({
                   data-sheet={tile.label}
                   x={tile.x}
                   y={tile.y}
-                  width={layout.printableWidth}
-                  height={layout.printableHeight}
+                  width={tile.cells ? tile.width : layout.printableWidth}
+                  height={tile.cells ? tile.height : layout.printableHeight}
                   fill={colors.printedSheets}
                   fillOpacity="0.035"
                   stroke={colors.printedSheets}

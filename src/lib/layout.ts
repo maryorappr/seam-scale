@@ -8,6 +8,7 @@ export type Settings = {
   scaleY?: number
   unit?: import('./units').Unit
   guideStyle?: 'corners' | 'crosses' | 'dashed' | 'none'
+  printCuts?: boolean
   guideSize?: number
   guideDarkness?: number
   showLabels?: boolean
@@ -20,6 +21,8 @@ export type Settings = {
   overlap: number
 }
 export type Tile = {
+  cells?: Tile[]
+  cutLines?: { x1: number; y1: number; x2: number; y2: number }[]
   sourcePage?: number
   row: number
   col: number
@@ -30,6 +33,7 @@ export type Tile = {
   height: number
 }
 export type Layout = {
+  reducedSheets?: boolean
   originalPages?: boolean
   sourceSheets?: boolean
   sheetWarning?: string
