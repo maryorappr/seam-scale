@@ -9,7 +9,10 @@ declare global {
         value: import('./lib/preferences').Preferences,
       ) => Promise<void>
       openPdf: () => Promise<{ name: string; bytes: Uint8Array } | null>
-      savePdf: (bytes: Uint8Array) => Promise<{ name: string } | null>
+      savePdf: (
+        bytes: Uint8Array,
+        sheetKey?: string,
+      ) => Promise<{ name: string } | null>
       openProject: () => Promise<{
         id: string
         name: string

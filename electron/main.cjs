@@ -156,12 +156,16 @@ function registerFiles() {
     if (result.canceled || !result.filePaths.length) return null
     return readPdf(result.filePaths[0])
   })
-  ipcMain.handle('pattern:save', async (event, value) => {
+  ipcMain.handle('pattern:save', async (event, value, sheetKey) => {
     requireMainFrame(event)
     const bytes = pdfBytes(value, MAX_OUTPUT_BYTES)
     const result = await dialog.showSaveDialog(mainWindow, {
       title: 'Save printable pattern',
-      defaultPath: 'stitchscale-pattern.pdf',
+      defaultPath:
+        typeof sheetKey === 'string' &&
+        /^\d{1,3}:[A-Z]{1,3}\d{1,3}$/.test(sheetKey)
+          ? 'stitchscale-sheet-' + sheetKey.replace(':', '-') + '.pdf'
+          : 'stitchscale-pattern.pdf',
       filters: [{ name: 'Printable PDF', extensions: ['pdf'] }],
       properties: ['showOverwriteConfirmation'],
     })

@@ -9,7 +9,11 @@ import { useAlignment } from './useAlignment'
 import { useSheets } from './useSheets'
 import type { Layout } from '../lib/layout'
 import type { Pattern } from '../lib/pattern'
-import { exportPatterns, exportDocument } from '../lib/export'
+import {
+  exportPatterns,
+  exportDocument,
+  exportSingleSheet,
+} from '../lib/export'
 import type { ExportDocument } from '../lib/export'
 import { DEFAULT_ASSEMBLY } from '../lib/pages'
 import type { Assembly } from '../lib/pages'
@@ -322,9 +326,12 @@ export function useWorkspace() {
     }
   }
 
-  async function saveGenerated(bytes: Uint8Array): Promise<boolean> {
+  async function saveGenerated(
+    bytes: Uint8Array,
+    sheetKey?: string,
+  ): Promise<boolean> {
     if (window.stitchscale) {
-      const saved = await window.stitchscale.savePdf(bytes)
+      const saved = await window.stitchscale.savePdf(bytes, sheetKey)
       setMessage(
         saved
           ? `Saved ${saved.name}. Print at 100% / Actual Size.`
@@ -337,7 +344,9 @@ export function useWorkspace() {
     )
     const link = document.createElement('a')
     link.href = url
-    link.download = 'stitchscale-pattern.pdf'
+    link.download = sheetKey
+      ? 'stitchscale-sheet-' + sheetKey.replace(':', '-') + '.pdf'
+      : 'stitchscale-pattern.pdf'
     document.body.append(link)
     link.click()
     link.remove()
@@ -405,16 +414,25 @@ export function useWorkspace() {
     }
   }
 
-  async function savePdfPreview() {
-    if (!pdfPreview || busy) return
+  async function savePdfPreview(sheetIndex?: number): Promise<boolean> {
+    if (!pdfPreview || busy) return false
     setBusy(true)
     setError('')
     try {
-      if (await saveGenerated(pdfPreview.document.bytes)) setPdfPreview(null)
+      const { document } = pdfPreview
+      if (sheetIndex !== undefined) {
+        const bytes = await exportSingleSheet(document, sheetIndex)
+        const key = document.pages[sheetIndex].key
+        return await saveGenerated(bytes, key)
+      }
+      const saved = await saveGenerated(document.bytes)
+      if (saved) setPdfPreview(null)
+      return saved
     } catch (e) {
       setError(
         e instanceof Error ? e.message : 'Could not save the preview PDF.',
       )
+      return false
     } finally {
       setBusy(false)
     }

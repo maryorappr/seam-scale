@@ -262,7 +262,7 @@ function App() {
           busy={busy}
           error={error}
           onExclude={(key, exclude) => void excludePreviewSheet(key, exclude)}
-          onSave={() => void savePdfPreview()}
+          onSave={savePdfPreview}
           onClose={() => {
             setPdfPreview(null)
             setError('')
