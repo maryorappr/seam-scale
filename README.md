@@ -4,7 +4,7 @@ A Windows desktop workspace for resizing sewing patterns, planning home printing
 
 ## Status
 
-**0.6.5** adds direct Windows printing from the workspace or PDF preview, with Ctrl+P available in both. Choose **Original PDF**, **Letter** or **A4** in the Paper menu. The workspace keeps the pattern visible while you edit in Pattern, Size and Print tabs. Set defaults and screen colors under **Edit → Preferences**. The first assembly map includes a 2-inch test square by default. [Read the Phase 1 walkthrough, limits and printer checks](docs/PHASE-1.md).
+**0.6.6** places **Print…** in the **Print** tab alongside the paper settings. You can also print from PDF Preview or press **Ctrl+P**. Choose **Original PDF**, **Letter** or **A4** in the Paper menu. The workspace keeps the pattern visible while you edit in Pattern, Size and Print tabs. Set defaults and screen colors under **Edit → Preferences**. The first assembly map includes a 2-inch test square by default. [Read the Phase 1 walkthrough, limits and printer checks](docs/PHASE-1.md).
 
 Pattern preparation desktop MVP. Source repository: [maryorappr/stitchscale](https://github.com/maryorappr/stitchscale). The application processes files locally; no hosted processing service is required.
 
@@ -16,7 +16,7 @@ Version 0.4.0 adds editable project files, undo/redo, automatic desktop recovery
 
 ## Open the Windows app
 
-Build output: `release/0.6.5/StitchScale-0.6.5-Windows-x64.exe`. The unpacked app is `release/0.6.5/win-unpacked/StitchScale.exe`. Double-click to open; no installer is required. These are unsigned development builds. Use **Save project** to keep the editable arrangement in a self-contained `.stitchscale` file. An exported PDF is a separate print output.
+Build output: `release/0.6.6/StitchScale-0.6.6-Windows-x64.exe`. The unpacked app is `release/0.6.6/win-unpacked/StitchScale.exe`. Double-click to open; no installer is required. These are unsigned development builds. Use **Save project** to keep the editable arrangement in a self-contained `.stitchscale` file. An exported PDF is a separate print output.
 
 Version 0.2.1 fixes the encrypted-document error encountered after selecting pages. Selected pages of these PDFs are rendered at up to 300 dpi while retaining exact physical dimensions, then assembled/scaled normally. Large enlargements can soften image-based lines. Documents requiring an opening password still need a copy that opens without one.
 
