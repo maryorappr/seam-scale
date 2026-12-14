@@ -1,6 +1,6 @@
 # Phase 1 · Scale a PDF sewing pattern for a home printer
 
-**Status for 0.6.2 — Software workflow implemented. Physical print acceptance pending.**
+**Status for 0.6.3 — Software workflow implemented. Physical print acceptance pending.**
 
 The goal is to go from a PDF to a correctly sized paper pattern without manually reconstructing a print layout in Acrobat. StitchScale can select the artwork, assemble it, resize it, preview the sheets, and save a print-ready PDF. The remaining decision is whether the packaged app and the actual printer reproduce a known distance and a clean join on paper.
 
@@ -9,9 +9,9 @@ The goal is to go from a PDF to a correctly sized paper pattern without manually
 Suppose a pattern has 15 pages of instructions followed by three template pages. The finished pattern should be 75% larger.
 
 1. In **Pattern**, open the PDF and choose **From here to end** on page 16. Check that only 16–18 are selected. If the PDF exposes size layers, keep the desired size and any shared markings.
-2. Use **One pattern joined in a grid**. For an L-shaped layout start with two columns and two rows. Check the publisher's alignment marks, trim and repeated edges. Drag to swap pages, or turn off **Snap to grid** to make small adjustments. The fourth cell can stay empty. At 100%, an untouched grid exports only the selected pages at their original dimensions. Use **Print → Re-tile at 100%** to add printer margins and a calibration map without changing size. **Check alignment & margins** can suggest placement, repeated edge depth and trim for 2–24 matching pages. Review the suggested grid before applying it.
+2. Use **One pattern joined in a grid**. For an L-shaped layout start with two columns and two rows. Check the publisher's alignment marks, trim and repeated edges. Drag to swap pages, or turn off **Snap to grid** to make small adjustments. The fourth cell can stay empty. At 100%, an untouched grid exports only the selected pages at their original dimensions. Choose **Letter** or **A4** under **Print → Paper** to add printer margins and a calibration map without changing size. **Check alignment & margins** can suggest placement, repeated edge depth and trim for 2–24 matching pages. Review the suggested grid before applying it.
 3. In **Size**, leave width and height linked and enter **175%**. A 100 mm reference line in the original artwork should now measure 175 mm. The project's target width includes blank space around pieces, so use a known scale factor when the measurement belongs to a specific piece.
-4. In **Print**, choose the paper in the printer, its orientation, margins and overlap. Turn on **Highlight pages** to see where new sheets cross the original pages. When each trimmed page fits the paper, **Keep source sheets when they fit** omits unused cells. At larger sizes, enable blank skipping to check each output sheet.
+4. In **Print**, choose the paper in the printer, its orientation, margins and overlap. Turn on **Highlight pages** to see where new sheets cross the original pages. At 100%, trimmed pages that fit the paper automatically use one sheet per occupied cell. At larger sizes, enable blank skipping to check each output sheet.
 5. Open **Preview PDF**. Check the illustrated map, skipped positions, faint lines and any joins. Restore any needed sheet. Save from this window to keep exactly the PDF shown.
 6. Print page one at **100% / Actual Size** with Fit and Shrink disabled. The app's 2-inch square must still be 2 inches, even at 175% pattern scale. A square already drawn by the pattern designer is part of the artwork and scales with it. A 2-inch original would now be 3.5 inches.
 7. Print and assemble the remaining sheets only after checking the square. Save the editable project separately if the arrangement will be reused.
@@ -43,7 +43,7 @@ Limits include a 25 MB input PDF, 1,000 source pages, 200 selected pages, 400 so
 
 ## Evidence and remaining checks
 
-The 0.6.2 local suite includes **96 core tests, 10 native and release-policy tests and six Electron workflows**. The Windows workflow runs the same groups before packaging. Native file-dialog choices are simulated in unattended tests.
+The 0.6.3 local suite includes **97 core tests, 10 native and release-policy tests and six Electron workflows**. The Windows workflow runs the same groups before packaging. Native file-dialog choices are simulated in unattended tests.
 
 - The tests examine actual PDF page dimensions, clipping bounds, guide marks, square dimensions under unequal scaling, old-project compatibility and handling of skipped templates.
 - The encrypted regression creates an 18-page fixture, selects 16–18 and checks exported pixels. This is a reproduction of the reported scenario using synthetic artwork. The original pattern file still needs a hands-on check.

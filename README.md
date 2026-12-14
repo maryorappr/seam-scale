@@ -4,7 +4,7 @@ A Windows desktop workspace for resizing sewing patterns, planning home printing
 
 ## Status
 
-**0.6.2** preserves the original sheet count and dimensions on fresh imports at 100%. The workspace keeps the pattern visible while you edit in Pattern, Size and Print tabs. Set defaults and screen colors under **Edit → Preferences**. The first assembly map includes a 2-inch test square by default. [Read the Phase 1 walkthrough, limits and printer checks](docs/PHASE-1.md).
+**0.6.3** simplifies printing. Choose **Original PDF**, **Letter** or **A4** in the Paper menu. The workspace keeps the pattern visible while you edit in Pattern, Size and Print tabs. Set defaults and screen colors under **Edit → Preferences**. The first assembly map includes a 2-inch test square by default. [Read the Phase 1 walkthrough, limits and printer checks](docs/PHASE-1.md).
 
 Pattern preparation desktop MVP. Source repository: [maryorappr/stitchscale](https://github.com/maryorappr/stitchscale). The application processes files locally; no hosted processing service is required.
 
@@ -16,7 +16,7 @@ Version 0.4.0 adds editable project files, undo/redo, automatic desktop recovery
 
 ## Open the Windows app
 
-Build output: `release/0.6.2/StitchScale-0.6.2-Windows-x64.exe`. The unpacked app is `release/0.6.2/win-unpacked/StitchScale.exe`. Double-click to open; no installer is required. These are unsigned development builds. Use **Save project** to keep the editable arrangement in a self-contained `.stitchscale` file. An exported PDF is a separate print output.
+Build output: `release/0.6.3/StitchScale-0.6.3-Windows-x64.exe`. The unpacked app is `release/0.6.3/win-unpacked/StitchScale.exe`. Double-click to open; no installer is required. These are unsigned development builds. Use **Save project** to keep the editable arrangement in a self-contained `.stitchscale` file. An exported PDF is a separate print output.
 
 Version 0.2.1 fixes the encrypted-document error encountered after selecting pages. Selected pages of these PDFs are rendered at up to 300 dpi while retaining exact physical dimensions, then assembled/scaled normally. Large enlargements can soften image-based lines. Documents requiring an opening password still need a copy that opens without one.
 
@@ -24,14 +24,16 @@ Version 0.2.1 fixes the encrypted-document error encountered after selecting pag
 
 Select your template pages and leave the scale at 100%. Each selected page exports at its own size. The workspace grid is an arrangement aid. An empty grid cell takes no paper. The app adds no guides, sheet labels, assembly map or calibration page in this mode. The printable PDF may be a different size from the paper in your printer. Check the printer's edge clearance and print at Actual Size.
 
-Change either scale, trim or overlap the originals, move a page off grid, or choose **Print → Re-tile at 100%** to generate print sheets with margins, guides and a map. For future imports this switch also appears under **Preferences → Print defaults**. Returning both scales to 100% restores original pages when the other tiling conditions are off. Older saved projects retain their prior tiling to keep manual exclusions in the same positions. Turn off **Re-tile at 100%** to use original pages in those projects.
+In **Print → Paper**, leave **Original PDF** selected to preserve the pages. Choose **Letter** or **A4** to print on home printer paper at 100% with margins, guides and an assembly map. You can switch back to **Original PDF** for untrimmed pages with no source overlap on the grid.
+
+Resizing automatically uses your printer paper. Set the preferred paper under **Edit → Preferences → Print defaults**. When you return to 100%, StitchScale restores your original pages unless you explicitly chose printer paper at 100% or edited the joins. Previously saved projects retain their print layouts.
 
 ## Align a tiled pattern
 
 1. Choose 2–24 matching template pages in a joined grid. In **Pattern → Check alignment & margins**, review the suggested positions and match scores. Select which adjustments to use, then click **Apply alignment**. Undo restores the preceding layout.
 2. Compare the artwork where each pair meets. The detector compares repeated edge artwork, including registration marks. It cannot infer every publisher's layout. Use **Fine-tune a page** for small adjustments. A weak match or an incomplete grid needs manual review.
-3. **Print → Keep source sheets when they fit** gives each occupied grid cell its own sheet. It uses the source overlap and omits empty cells. When scaled pages need more space, the workspace shows the sheet count at your chosen scale. A warning asks you to check placement if pages move off grid or share a cell. **Highlight pages** shows the sheets retained after blank checks and manual exclusions.
-4. Preview the PDF and measure the calibration square after printing at Actual Size. For future imports, **Edit → Preferences** offers three independent options under **Automatic alignment** and a separate **Keep source sheets when they fit** print default. All four start off.
+3. At 100%, trimmed pages that fit the paper automatically get one sheet per occupied grid cell. When scaled pages need more space, the workspace shows the sheet count at your chosen scale. A warning asks you to check placement if pages move off grid or share a cell. **Highlight pages** shows the sheets retained after blank checks and manual exclusions.
+4. Preview the PDF and measure the calibration square after printing at Actual Size. For future imports, **Edit → Preferences** offers three independent options under **Automatic alignment** for matching edges, trimming and arranging pages. All three start off.
 
 ## Keep your arrangement
 
