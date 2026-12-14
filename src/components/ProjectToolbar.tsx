@@ -52,13 +52,15 @@ export function ProjectToolbar({
       >
         Redo
       </button>
-      <button
-        className="open-preferences"
-        disabled={disabled}
-        onClick={() => workspace.setPreferencesOpen(true)}
-      >
-        Preferences
-      </button>
+      {!window.stitchscale && (
+        <button
+          className="open-preferences"
+          disabled={disabled}
+          onClick={() => workspace.setPreferencesOpen(true)}
+        >
+          Preferences
+        </button>
+      )}
       <input
         ref={projectFiles.picker}
         type="file"

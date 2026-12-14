@@ -102,6 +102,15 @@ async function run() {
     )
   }
   await until('!!document.querySelector(".pattern-canvas")')
+  assert.equal(
+    await js('!!document.querySelector(".project-toolbar .open-preferences")'),
+    false,
+  )
+  assert.ok(
+    Menu.getApplicationMenu()
+      .items.find((item) => item.label === 'Edit')
+      ?.submenu?.items.includes(menu('preferences')),
+  )
   assert.equal(menu('undo-project').enabled, false)
   assert.equal(menu('redo-project').enabled, false)
   assert.equal(menu('redo-alternate').visible, false)
@@ -129,11 +138,13 @@ async function run() {
     ),
     '#af215d',
   )
-  await click('.open-preferences')
+  menu('preferences').click()
+  await until('!!document.querySelector(".preferences[open]")')
   await click('.restore-preferences')
   assert.equal(await get('pref-unit'), 'mm')
   await click('.cancel-preferences')
-  await click('.open-preferences')
+  menu('preferences').click()
+  await until('!!document.querySelector(".preferences[open]")')
   assert.equal(await get('pref-unit'), 'in')
   await click('#apply-current')
   await click('.save-preferences')

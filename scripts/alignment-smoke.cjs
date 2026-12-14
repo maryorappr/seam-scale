@@ -1,4 +1,4 @@
-const { app, dialog } = require('electron')
+const { app, dialog, Menu } = require('electron')
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const assert = require('node:assert/strict')
@@ -257,7 +257,8 @@ async function run() {
   )
   assert.equal(await paper(), 'Letter')
   assert.equal(await js('!!document.querySelector("#overlap")'), false)
-  await click('.open-preferences')
+  Menu.getApplicationMenu().getMenuItemById('preferences').click()
+  await until('!!document.querySelector(".preferences[open]")')
   assert.equal(
     await js(
       '!!document.querySelector("#pref-retile-at-100,#pref-keep-sheets")',
