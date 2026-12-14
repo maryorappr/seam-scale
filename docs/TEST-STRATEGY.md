@@ -46,3 +46,5 @@ Generate synthetic PDFs/SVGs/embroidery data whenever possible. Redistribute rea
 GitHub Actions can validate numeric geometry, commands, previews, and packaged behavior. It cannot operate the user's printer/cutter/embroidery machine or guarantee a future Design Space version. Record application/machine/profile versions, material/stabilizer, settings, expected/measured sizes, and pass/fail observations in a validation report. Require those reports before labeling a new export/engine profile as physically verified.
 
 Initial printing tolerance is proposed at ±0.5 mm over 100 mm, subject to printer capability. Join/tracing/cutting/embroidery tolerances must be selected for their actual use rather than copied indiscriminately from this value.
+
+Project persistence is covered by format/archive/history/fragment tests, native atomic-save tests, and `scripts/project-smoke.cjs` in GitHub Actions. Desktop tests use isolated application/session data directories, removed by the launcher after Electron exits; fixtures never read or overwrite user recovery data. See PROJECT-FORMAT.md for test cases and limits.

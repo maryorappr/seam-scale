@@ -1,12 +1,13 @@
 # Starter status — 2026-12-13
 
-Desktop version 0.3.3 includes the 0.3.0 workspace changes plus illustrated assembly maps, optional blank-sheet removal, and an exact PDF preview with individual sheet exclusion/restoration. Version 0.3.2 adds continuous scrolling, enlarged views, configurable/optional calibration (2 in default), and grid-draft capacity errors. Local output is under `release/0.3.3/`. Versioned output preserves older running builds. Version 0.3.3 adds screen-only print/source page highlighting and shared preview/export guide-darkness controls. Expanded future features and CI/release policy are documented separately.
+Desktop version 0.4.0 adds self-contained editable projects, atomic saves, automatic recovery, close protection, bounded undo/redo, PDF layer selection and rotation/crop/custom-unit normalization, lazy PDF composition, and named piece regions. Local output is under `release/0.4.0/`. Format and limitations are in PROJECT-FORMAT.md.
 
 ## Checks performed
 
-- 66 automated renderer/core tests: physical geometry, ranges, source selection, grid composition/movement, independent scaling, units, guides/off, assembly-map artwork, sheet exclusions/metadata, blank detection, and exported content.
+- 79 automated renderer/core tests: physical geometry, ranges, source selection, grid composition/movement, independent scaling, units, guides/off, assembly-map artwork, sheet exclusions/metadata, blank detection, and exported content.
+- Project desktop regression: portable save/load after moving the source, grid undo/redo and grouped edits, destination reuse, named pieces, restored layer selections/pixels, canceled saves, corrupt-file preservation, recovery, close cancellation/save, and normalized PDF dimensions.
 - Lint and TypeScript/production build.
-- Two additional native-file validation tests.
+- Four native-file tests, including atomic project replacement and failed-write preservation.
 - Five release-policy tests: main/new-version gating, duplicate prevention, branch refusal, prereleases, and invalid version rejection.
 - Desktop interaction regression passed with actual Chromium pointer dragging/swapping, main-screen grid changes, keyboard fine movement, unit conversion, unlinked dimensions, guide styles/off, and resized PDF export.
 - Print-preview regression verifies both artwork shapes in the rendered map, four blank sheets skipped despite guides, manual removal/restoration, saved page counts matching the preview, and no native save dialog before explicit Save.
@@ -24,4 +25,4 @@ Desktop version 0.3.3 includes the 0.3.0 workspace changes plus illustrated asse
 - Physical printer calibration and assembled-page measurements.
 - Representative pattern samples, embroidery machine/formats/hoop, and resize examples.
 
-The starter has no embroidery support, object-level editing or project persistence yet. These and Cricut/native drafting/visualization are specified in FEATURE-PLAN.md with test gates. The Windows build is unsigned. Source is published in [maryorappr/stitchscale](https://github.com/maryorappr/stitchscale). GitHub workflows test PRs/main and publish only new package versions after successful main checks. No redistribution license has been selected.
+The starter has no embroidery support or contour-level object editing yet. Named rectangular regions are implemented; automatic outline recognition, cross-page contour joins, and individual scaling remain planned. These and Cricut/native drafting/visualization are specified in FEATURE-PLAN.md with test gates. The Windows build is unsigned. Source is published in [maryorappr/stitchscale](https://github.com/maryorappr/stitchscale). GitHub workflows test PRs/main and publish only new package versions after successful main checks. No redistribution license has been selected.

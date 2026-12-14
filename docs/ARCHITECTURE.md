@@ -1,10 +1,10 @@
 # Architecture
 
-Electron desktop application with a Vite/React/TypeScript renderer. PDF.js renders import previews; pdf-lib embeds original page content into exports. Exports do not use preview screenshots. Original bytes stay immutable in renderer memory. No server, uploads, telemetry, or project persistence.
+Electron desktop application with a Vite/React/TypeScript renderer. PDF.js renders import previews; pdf-lib embeds original page content into exports. Exports do not use preview screenshots. Original bytes stay immutable in renderer memory. No server, uploads, or telemetry. Versioned editable project archives and desktop recovery are described in [PROJECT-FORMAT.md](PROJECT-FORMAT.md).
 
 ## Desktop boundary
 
-- Main process owns the window, native menus, and file dialogs. It reads only the PDF selected in Open and writes only the destination selected in Save.
+- Main process owns the window, native menus, and file dialogs. It reads PDFs/projects selected in Open, writes project/PDF destinations selected in Save, and owns the application-data recovery file.
 - A sandboxed, isolated preload exposes `openPdf`, `savePdf`, and a bounded menu-command subscription. Renderer Node integration is disabled; no generic IPC or filesystem/path API is exposed.
 - File IPC validates the calling window/main frame and its exact application URL. Input files are limited to 25 MB; output payloads to 100 MB, with PDF-header validation.
 - Production loads bundled assets using relative paths from the application archive. Development uses a loopback Vite server launched and closed with Electron.
@@ -27,7 +27,7 @@ Electron desktop application with a Vite/React/TypeScript renderer. PDF.js rende
 
 PDFs up to 25 MB / 1,000 pages can be inspected. Multipage files show thumbnails rendered lazily through a serial queue. Selection uses original PDF page positions and supports ranges, sparse checkboxes, or a tail selection. At most 200 source pages may be selected, with a combined 200-tile output limit.
 
-Only selected pages are checked for supported physical geometry. Rotated/cropped instruction pages that are not selected are allowed. Selected custom-unit/rotated/nonstandard-crop pages remain unsupported in the vector import path. Layered PDFs should be flattened until visibility parity is validated.
+Only selected pages are checked for supported physical geometry. Rotated/cropped instruction pages that are not selected are allowed. Selected custom-unit, rotated, and cropped pages are normalized through PDF.js at bounded print resolution. Layer checkboxes feed the same optional-content visibility configuration to thumbnails and normalized assets. Selected layered artwork is flattened before composition so exported visibility is deterministic.
 
 PDF.js permissions identify encrypted PDFs that can be opened without an opening password. For these sources, the importer serially renders only selected pages to PNG at a target 300 dpi, capped at 6,000 pixels on an axis and 24 million pixels per page. A fresh PDF embeds those images at the original PDF.js viewport dimensions, preserving physical size and normalizing page transforms. Grid composition and printing then use the ordinary path. Source page numbers are mapped back to the original document after selection. No original file is modified. This fallback is explicitly image-based, so large enlargements can soften lines. It does not merely set pdf-lib's `ignoreEncryption` flag, which cannot decrypt encrypted content streams.
 
@@ -57,3 +57,5 @@ The renderer retains a preview per prepared template and navigation uses origina
 A format library is an adapter, not a digitizing engine. The desktop shell is implemented; a Python sidecar remains a separate future integration if embroidery processing requires it.
 
 Calibration is stored in physical millimeters independently of display units and pattern scaling. Its optional export page defaults to 50.8 mm (2 in), with inch/centimeter presets and custom sizes; layout validation rejects squares that cannot fit below the instructions. Grid drafts reject fractional, nonpositive, excessive, and insufficient dimensions before composition; failed print-layout validation leaves the prior arrangement intact. The PDF preview scrolls a continuous stack, renders nearby pages on demand, and releases offscreen canvas pixels.
+
+`App.tsx` composes panels. `useWorkspace` coordinates import, placement and print-preview workflows; `useProjectDocument` owns document state/history, and `useProjectFiles` owns portable files and recovery. Source assets are immutable and retained while reachable from history. Grid edits change placement data; `materializePattern` composes and weakly caches PDF content only for export/blank checking. Named piece regions derive source-page fragments separately from print tiles.
