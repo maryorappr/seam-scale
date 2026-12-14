@@ -351,19 +351,9 @@ export function ExportActions({
     tileCount,
     download,
     openPdfPreview,
-    printPattern,
   } = workspace
   return (
     <div className="export-actions">
-      {window.stitchscale?.printPdf && (
-        <button
-          className="print-pattern"
-          disabled={busy || !layout}
-          onClick={() => void printPattern()}
-        >
-          Print…
-        </button>
-      )}
       <button
         className="preview-export"
         disabled={busy || !layout}

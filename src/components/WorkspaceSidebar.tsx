@@ -115,7 +115,16 @@ export function WorkspaceSidebar({
             {label === 'Size' && <SizingControls workspace={w} />}
             {label === 'Print' && (
               <section>
-                <h2>Paper &amp; print</h2>
+                <h2>Paper and guides</h2>
+                {window.stitchscale?.printPdf && (
+                  <button
+                    className="print-pattern"
+                    disabled={busy || !w.layout}
+                    onClick={() => void w.printPattern()}
+                  >
+                    Print…
+                  </button>
+                )}
                 <PrintFields
                   layout={w.layout}
                   choosePaper={allowOriginal ? choosePaper : undefined}

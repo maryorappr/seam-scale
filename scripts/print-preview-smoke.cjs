@@ -87,7 +87,36 @@ async function run() {
   await until(
     'document.querySelector(".source strong").textContent === "blank-tiles.pdf"',
   )
+  assert.equal(
+    await evaluate('document.querySelector("#tab-print").textContent'),
+    'Print',
+  )
+  assert.equal(
+    await evaluate(
+      'document.querySelector(".print-pattern").closest("[role=tabpanel]").hidden',
+    ),
+    true,
+  )
+  assert.equal(
+    await evaluate(
+      '!!document.querySelector(".export-actions .print-pattern")',
+    ),
+    false,
+  )
   await evaluate('document.querySelector("#tab-print").click()')
+  assert.equal(
+    await evaluate(
+      'document.querySelector(".print-pattern").closest("[role=tabpanel]").hidden',
+    ),
+    false,
+  )
+  assert.equal(
+    await evaluate(
+      'document.querySelector("#tab-print").getAttribute("aria-selected")',
+    ),
+    'true',
+  )
+  assert.equal(printJobs.length, 0)
   await evaluate(
     '(()=>{const paper=document.querySelector("#paper");paper.value="Letter";paper.dispatchEvent(new Event("change",{bubbles:true}))})()',
   )

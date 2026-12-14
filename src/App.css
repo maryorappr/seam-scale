@@ -222,13 +222,6 @@
   padding: 11px 5px;
   font-weight: 600;
 }
-.export-actions .print-pattern {
-  grid-column: 1/-1;
-  background: #285c47;
-  color: white;
-  border: 1px solid #285c47;
-  border-radius: 6px;
-}
 .export-actions p {
   grid-column: 1/-1;
   margin: 0;
@@ -365,7 +358,8 @@ output span {
   margin-top: 6px;
   color: #526a50;
 }
-.export {
+.export,
+.print-pattern {
   width: 100%;
   display: flex;
   justify-content: space-between;
@@ -377,7 +371,14 @@ output span {
   margin-top: 18px;
   font-size: 12px;
 }
-.export:hover:enabled {
+.print-pattern {
+  justify-content: center;
+  margin: 0 0 18px;
+  padding: 11px;
+  font-weight: 600;
+}
+.export:hover:enabled,
+.print-pattern:hover:enabled {
   background: #204c3b;
 }
 .export-meta {
