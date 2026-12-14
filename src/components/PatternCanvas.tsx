@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { Pattern } from '../lib/pattern'
+import type { CanvasPoint } from '../lib/measurement'
 import type { Layout } from '../lib/layout'
 import { tileGuides, guideGray } from '../lib/guides'
 import { measurement } from '../lib/units'
@@ -18,6 +19,7 @@ type Props = {
   busy: boolean
   snap: boolean
   sourceOverlap: number
+  picker?: { points: CanvasPoint[]; onPick: (p: CanvasPoint) => void }
   onMove: (page: number, dx: number, dy: number) => void
 }
 type Drag = {
@@ -40,6 +42,7 @@ export function PatternCanvas({
   snap,
   sourceOverlap,
   onMove,
+  picker,
 }: Props) {
   const svg = useRef<SVGSVGElement>(null)
   const dragRef = useRef<Drag | null>(null)
@@ -61,13 +64,13 @@ export function PatternCanvas({
         (t) => t.y + (t.cells ? t.height : layout.printableHeight),
       ),
     ) + 20
-  function point(event: ReactPointerEvent<SVGGElement>) {
+  function point(event: { clientX: number; clientY: number }, inset = 0) {
     const matrix = svg.current?.getScreenCTM()
     if (!matrix) return { x: 0, y: 0 }
     const position = new DOMPoint(event.clientX, event.clientY).matrixTransform(
       matrix.inverse(),
     )
-    return { x: position.x / sx, y: position.y / sy }
+    return { x: (position.x - inset) / sx, y: (position.y - inset) / sy }
   }
   function move(event: ReactPointerEvent<SVGGElement>) {
     if (!dragRef.current) return
@@ -269,17 +272,30 @@ export function PatternCanvas({
         </g>
         {selectedPiece && (
           <g className="piece-highlight" pointerEvents="none">
-            <rect
-              x={selectedPiece.region.x * sx}
-              y={selectedPiece.region.y * sy}
-              width={selectedPiece.region.width * sx}
-              height={selectedPiece.region.height * sy}
-              fill={colors.namedPieces}
-              fillOpacity=".08"
-              stroke={colors.namedPieces}
-              strokeWidth="2"
-              vectorEffect="non-scaling-stroke"
-            />
+            {selectedPiece.outline ? (
+              <polygon
+                points={selectedPiece.outline
+                  .map((p) => [p.x * sx, p.y * sy].join(','))
+                  .join(' ')}
+                fill={colors.namedPieces}
+                fillOpacity=".08"
+                stroke={colors.namedPieces}
+                strokeWidth="2"
+                vectorEffect="non-scaling-stroke"
+              />
+            ) : (
+              <rect
+                x={selectedPiece.region.x * sx}
+                y={selectedPiece.region.y * sy}
+                width={selectedPiece.region.width * sx}
+                height={selectedPiece.region.height * sy}
+                fill={colors.namedPieces}
+                fillOpacity=".08"
+                stroke={colors.namedPieces}
+                strokeWidth="2"
+                vectorEffect="non-scaling-stroke"
+              />
+            )}
             <text
               x={selectedPiece.region.x * sx + 3}
               y={selectedPiece.region.y * sy + 8}
@@ -345,6 +361,41 @@ export function PatternCanvas({
                 </text>
               </g>
             ))}
+          </g>
+        )}
+        {picker && (
+          <g className="point-picker" fill={colors.namedPieces}>
+            <polyline
+              points={picker.points
+                .map((p) => [p.x * sx, p.y * sy].join(','))
+                .join(' ')}
+              fill="none"
+              stroke={colors.namedPieces}
+              strokeWidth="2"
+              vectorEffect="non-scaling-stroke"
+            />
+            {picker.points.map((p, i) => (
+              <g key={i} transform={`translate(${p.x * sx} ${p.y * sy})`}>
+                <path
+                  d="M-1.8 0H1.8M0-1.8V1.8"
+                  fill="none"
+                  stroke={colors.namedPieces}
+                  strokeWidth="2"
+                  vectorEffect="non-scaling-stroke"
+                />
+                <text x="2" y="-2" fontSize="4">
+                  {i + 1}
+                </text>
+              </g>
+            ))}
+            <rect
+              width={layout.width}
+              height={layout.height}
+              fill="transparent"
+              onClick={(event) => {
+                if (!busy) picker.onPick(point(event, 10))
+              }}
+            />
           </g>
         )}
       </g>

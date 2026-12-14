@@ -4,6 +4,11 @@ import { WorkspaceSidebar } from './components/WorkspaceSidebar'
 import { PreferencesDialog } from './components/PreferencesDialog'
 import { sheetSummary } from './lib/layout'
 import { measurement } from './lib/units'
+import { useState } from 'react'
+import { useCanvasPan } from './hooks/useCanvasPan'
+import { CanvasToolPanel, type CanvasTool } from './components/CanvasToolPanel'
+import { MAX_OUTLINE_POINTS } from './lib/piece-artwork'
+import type { Pattern } from './lib/pattern'
 import { PageSelector } from './components/PageSelector'
 import { PatternCanvas } from './components/PatternCanvas'
 import { PdfPreview } from './components/PdfPreview'
@@ -41,6 +46,29 @@ function App() {
     excludePreviewSheet,
     savePdfPreview,
   } = workspace
+  const [pan, setPan] = useState(false)
+  const panHandlers = useCanvasPan(pan)
+  const [selectionTool, setSelectionTool] = useState<
+    (CanvasTool & { pattern: Pattern }) | null
+  >(null)
+  const tool =
+    selectionTool?.pattern === pattern &&
+    selectionTool.unit === unit &&
+    (selectionTool.mode !== 'trace' || workspace.showPieces)
+      ? selectionTool
+      : null
+  const points = tool?.points ?? []
+  function openTool(mode: CanvasTool['mode']) {
+    if (!pattern) return
+    setPan(false)
+    setError('')
+    setSelectionTool(
+      tool?.mode === mode
+        ? null
+        : { pattern, mode, points: [], target: '', unit },
+    )
+  }
+
   return (
     <div className="app" onBlurCapture={workspace.project.endGroup}>
       <header className="topbar">
@@ -117,6 +145,46 @@ function App() {
             >
               Highlight pages
             </button>
+            <button
+              className="canvas-command"
+              aria-pressed={pan}
+              disabled={!layout || busy}
+              onClick={() => {
+                setSelectionTool(null)
+                setPan(!pan)
+                if (!pan && zoom <= 100) setZoom(150)
+              }}
+            >
+              Pan
+            </button>
+            <button
+              className="canvas-command"
+              aria-pressed={tool?.mode === 'measure'}
+              disabled={!layout || busy}
+              onClick={() => openTool('measure')}
+            >
+              Resize by distance
+            </button>
+            {!workspace.showPieces && (pattern?.parts?.length ?? 0) > 1 && (
+              <button
+                className="canvas-command"
+                aria-pressed={tool?.mode === 'join'}
+                disabled={!layout || busy}
+                onClick={() => openTool('join')}
+              >
+                Match page marks
+              </button>
+            )}
+            {workspace.showPieces && (
+              <button
+                className="canvas-command"
+                aria-pressed={tool?.mode === 'trace'}
+                disabled={!layout || busy}
+                onClick={() => openTool('trace')}
+              >
+                Trace piece
+              </button>
+            )}
             <label htmlFor="zoom">
               View{' '}
               <select
@@ -144,7 +212,24 @@ function App() {
               </p>
             )
           )}
-          <div className="preview-stage">
+          {tool && layout && (
+            <CanvasToolPanel
+              tool={tool}
+              settings={layout.settings}
+              busy={busy}
+              onChange={(fields) => setSelectionTool({ ...tool, ...fields })}
+              onClose={() => setSelectionTool(null)}
+              onMeasure={workspace.applyMeasuredDistance}
+              onTrace={workspace.addTracedPiece}
+              onJoin={workspace.matchPagePoints}
+            />
+          )}
+          <div
+            className={`preview-stage${pan ? ' panning' : ''}`}
+            tabIndex={pan ? 0 : undefined}
+            aria-label={pan ? 'Pan canvas with arrow keys' : undefined}
+            {...panHandlers}
+          >
             {layout && pattern ? (
               <PatternCanvas
                 pattern={pattern}
@@ -165,7 +250,39 @@ function App() {
                   editingPages &&
                   !!pattern.parts &&
                   pattern.parts.length > 1 &&
-                  !workspace.showPieces
+                  !workspace.showPieces &&
+                  !pan &&
+                  !tool
+                }
+                picker={
+                  tool
+                    ? {
+                        points,
+                        onPick: (point) => {
+                          if (
+                            points.length >=
+                            (tool.mode === 'trace' ? MAX_OUTLINE_POINTS : 2)
+                          )
+                            return
+                          setSelectionTool({
+                            ...tool,
+                            points: [
+                              ...points,
+                              {
+                                x: Math.min(
+                                  pattern.width,
+                                  Math.max(0, point.x),
+                                ),
+                                y: Math.min(
+                                  pattern.height,
+                                  Math.max(0, point.y),
+                                ),
+                              },
+                            ],
+                          })
+                        },
+                      }
+                    : undefined
                 }
                 busy={busy}
                 snap={snapPages}

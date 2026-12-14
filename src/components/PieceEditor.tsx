@@ -14,9 +14,12 @@ function PieceForm({
   const [name, setName] = useState(piece.name)
   const [notes, setNotes] = useState(piece.notes)
   const [region, setRegion] = useState(piece.region)
+  const [scale, setScale] = useState(String(piece.scalePercent ?? 100))
   const { pattern, unit, project, busy, setSelectedPieceId } = workspace
   const valid =
     name.trim().length > 0 &&
+    Number(scale) >= 5 &&
+    Number(scale) <= 500 &&
     Object.values(region).every(Number.isFinite) &&
     region.x >= 0 &&
     region.y >= 0 &&
@@ -52,6 +55,7 @@ function PieceForm({
               aria-label={`Piece ${key}`}
               type="number"
               step="any"
+              readOnly={!!piece.outline}
               value={Number(fromMm(region[key], unit).toFixed(4))}
               onChange={(e) =>
                 setRegion((current) => ({
@@ -64,6 +68,31 @@ function PieceForm({
         ))}
       </div>
       <label>
+        Piece scale (%)
+        <input
+          aria-label="Piece scale"
+          type="number"
+          min="5"
+          max="500"
+          step="any"
+          value={scale}
+          onChange={(event) => setScale(event.target.value)}
+        />
+      </label>
+      {valid && (
+        <p className="hint">
+          Print size{' '}
+          {Number(
+            fromMm((region.width * Number(scale)) / 100, unit).toFixed(3),
+          )}{' '}
+          ×{' '}
+          {Number(
+            fromMm((region.height * Number(scale)) / 100, unit).toFixed(3),
+          )}{' '}
+          {unit}
+        </p>
+      )}
+      <label>
         Notes
         <textarea
           maxLength={2000}
@@ -73,8 +102,8 @@ function PieceForm({
       </label>
       {!valid && (
         <p role="alert">
-          Give the piece a name and a positive region inside the original
-          pattern.
+          Use a name, a region inside the pattern, and a scale between 5% and
+          500%.
         </p>
       )}
       <button
@@ -84,13 +113,33 @@ function PieceForm({
           project.update({
             pieces: project.pieces.map((item) =>
               item.id === piece.id
-                ? { ...piece, name: name.trim(), notes, region }
+                ? {
+                    ...piece,
+                    name: name.trim(),
+                    notes,
+                    region,
+                    scalePercent: Number(scale),
+                  }
                 : item,
             ),
           })
         }
       >
         Apply piece
+      </button>
+      <button
+        className="save-piece"
+        disabled={busy || !valid}
+        onClick={() =>
+          void workspace.savePiecePdf({
+            ...piece,
+            region,
+            name: name.trim(),
+            scalePercent: Number(scale),
+          })
+        }
+      >
+        Save piece PDF
       </button>
       <button
         className="delete-piece"
@@ -129,10 +178,9 @@ export function PieceEditor({
     <section className="piece-editor">
       <h3>Named pattern pieces</h3>
       <p className="hint">
-        Define a rectangular region and notes for a piece, including artwork
-        spanning several source pages. Regions use original pattern measurements
-        and stay at their coordinates when pages move. Contour tracing and
-        individual piece scaling are planned.
+        Align the source pages first, then use Trace piece above the canvas or
+        define a rectangular region. Save each piece at its own scale. Apply
+        piece keeps the scale and notes in the project.
       </p>
       <button
         className="add-piece"
@@ -170,7 +218,7 @@ export function PieceEditor({
       </select>
       {selected && (
         <PieceForm
-          key={`${selected.id}:${selected.name}:${JSON.stringify(selected.region)}:${selected.notes}`}
+          key={`${selected.id}:${selected.name}:${JSON.stringify(selected.region)}:${selected.notes}:${selected.scalePercent}`}
           piece={selected}
           workspace={workspace}
         />

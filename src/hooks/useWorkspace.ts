@@ -20,6 +20,9 @@ import type { Assembly } from '../lib/pages'
 import type { PdfSource } from '../lib/import'
 import { gridGeometry, moveGridCell } from '../lib/grid'
 
+import { scaleToDistance, type CanvasPoint } from '../lib/measurement'
+import { extractPiece, outlineBounds, validOutline } from '../lib/piece-artwork'
+import type { PatternPiece } from '../lib/document'
 import { fromMm } from '../lib/units'
 
 export function useWorkspace() {
@@ -253,7 +256,7 @@ export function useWorkspace() {
   }
 
   async function reflow(options: Assembly) {
-    if (!pattern?.parts || busy) return
+    if (!pattern?.parts || busy) return false
     setBusy(true)
     setError('')
     try {
@@ -291,8 +294,10 @@ export function useWorkspace() {
       setMessage(
         'Pattern arrangement updated. The printable PDF uses these page positions.',
       )
+      return true
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not update the grid.')
+      return false
     } finally {
       setBusy(false)
     }
@@ -309,6 +314,116 @@ export function useWorkspace() {
 
   const displayNumber = (mm: number) =>
     Number(fromMm(mm, unit).toFixed(unit === 'in' || unit === 'ft' ? 4 : 2))
+
+  async function matchPagePoints(a: CanvasPoint, b: CanvasPoint) {
+    if (!pattern?.parts || busy) return false
+    const pageAt = ({ x, y }: CanvasPoint) =>
+      pattern.parts!.findLast(
+        (part) =>
+          x >= part.x &&
+          y >= part.y &&
+          x < part.x + part.width &&
+          y < part.y + part.height,
+      )
+    const fixed = pageAt(a)
+    const moving = pageAt(b)
+    if (!fixed || !moving || fixed.page === moving.page) {
+      setError('Pick the same registration mark on two different source pages.')
+      return false
+    }
+    try {
+      return await reflow(
+        moveGridCell(
+          pattern.parts,
+          assembly,
+          moving.page,
+          a.x - b.x,
+          a.y - b.y,
+          false,
+        ),
+      )
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not align those pages.')
+      return false
+    }
+  }
+
+  function applyMeasuredDistance(
+    a: CanvasPoint,
+    b: CanvasPoint,
+    targetMm: number,
+  ) {
+    if (!layout || busy) return false
+    setError('')
+    try {
+      const patch = scaleToDistance(a, b, layout.settings, targetMm)
+      const next = { ...project.document, ...patch }
+      documentLayouts({
+        ...next,
+        keepSheets: shouldKeepTrimmedSheets(next, assembly),
+      })
+      project.update(patch)
+      setMessage('Pattern resized using the measured distance.')
+      return true
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : 'Could not resize from these points.',
+      )
+      return false
+    }
+  }
+
+  function addTracedPiece(points: CanvasPoint[]) {
+    if (!pattern || busy || project.pieces.length >= 1000) return false
+    const region = outlineBounds(points)
+    if (!validOutline(points, region)) {
+      setError(
+        'Draw a closed outline with at least three points and no crossing edges.',
+      )
+      return false
+    }
+    const id = crypto.randomUUID()
+    project.update({
+      pieces: [
+        ...project.pieces,
+        {
+          id,
+          name: 'Piece ' + (project.pieces.length + 1),
+          patternIndex: activePattern,
+          notes: '',
+          region,
+          outline: points,
+        },
+      ],
+    })
+    setError('')
+    setSelectedPieceId(id)
+    setShowPieces(true)
+    return true
+  }
+
+  async function savePiecePdf(piece: PatternPiece) {
+    if (!pattern || !layout || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const extracted = await extractPiece(pattern, piece)
+      const scale = String(piece.scalePercent ?? 100)
+      const plans = documentLayouts({
+        ...project.document,
+        patterns: [extracted],
+        scale,
+        heightScale: scale,
+        linked: true,
+        keepSheets: false,
+      })
+      await saveGenerated(await exportPatterns([extracted], plans))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save the piece PDF.')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function download() {
     if (!pattern || !layout || selection || pdfPreview) return
@@ -553,5 +668,9 @@ export function useWorkspace() {
     openPdfPreview,
     excludePreviewSheet,
     savePdfPreview,
+    applyMeasuredDistance,
+    matchPagePoints,
+    addTracedPiece,
+    savePiecePdf,
   }
 }
