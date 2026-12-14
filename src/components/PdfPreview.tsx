@@ -97,6 +97,7 @@ type Props = {
   busy: boolean
   error: string
   onExclude: (key: string, excluded: boolean) => void
+  onPrint?: () => void
   onSave: (sheetIndex?: number) => Promise<boolean>
   onClose: () => void
 }
@@ -109,6 +110,7 @@ export function PdfPreview({
   error,
   onExclude,
   onSave,
+  onPrint,
   onClose,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -178,8 +180,8 @@ export function PdfPreview({
         <div>
           <h2 id="pdf-preview-title">Preview your printable PDF</h2>
           <p>
-            {document.pages.length} pages · This is the exact PDF that will be
-            saved.
+            {document.pages.length} pages · Print at Actual Size using the
+            matching paper size.
             {skippedBlank
               ? ` ${skippedBlank} blank pattern sheets skipped.`
               : ''}
@@ -331,6 +333,15 @@ export function PdfPreview({
               }}
             >
               Save this sheet
+            </button>
+          )}
+          {onPrint && (
+            <button
+              className="print-preview"
+              disabled={busy || rendering || !!renderError}
+              onClick={onPrint}
+            >
+              Print…
             </button>
           )}
           <button

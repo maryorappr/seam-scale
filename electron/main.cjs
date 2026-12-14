@@ -12,6 +12,7 @@ const { pathToFileURL } = require('node:url')
 const { pdfBytes, readPdf, MAX_OUTPUT_BYTES } = require('./files.cjs')
 const { readProject, atomicWrite } = require('./projects.cjs')
 const { loadPreferences, savePreferences } = require('./preferences.cjs')
+const { printPdf } = require('./printing.cjs')
 const { randomUUID } = require('node:crypto')
 
 app.setName('StitchScale')
@@ -119,6 +120,7 @@ function registerFiles() {
     enabled('redo-alternate', status?.canRedo === true)
     enabled('preferences')
     enabled('pieces')
+    enabled('print-pattern')
     if (documentDirty) savedForClose = false
     mainWindow.setDocumentEdited(documentDirty)
   })
@@ -155,6 +157,10 @@ function registerFiles() {
     })
     if (result.canceled || !result.filePaths.length) return null
     return readPdf(result.filePaths[0])
+  })
+  ipcMain.handle('pattern:print', (event, bytes) => {
+    requireMainFrame(event)
+    return printPdf(mainWindow, bytes)
   })
   ipcMain.handle('pattern:save', async (event, value, sheetKey) => {
     requireMainFrame(event)
@@ -210,6 +216,12 @@ function createMenu() {
             label: 'Open PDF…',
             accelerator: 'CmdOrCtrl+O',
             click: () => command('open'),
+          },
+          {
+            id: 'print-pattern',
+            label: 'Print…',
+            accelerator: 'CmdOrCtrl+P',
+            click: () => command('print'),
           },
           {
             label: 'Export printable PDF…',
