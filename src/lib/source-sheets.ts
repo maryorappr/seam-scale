@@ -1,6 +1,16 @@
 import { makeLayout, rowName, type Layout, type Settings } from './layout'
 import type { Pattern } from './pattern'
 
+export function hasOriginalPages(
+  pattern: Pattern,
+  assembly = pattern.assembly,
+) {
+  return (
+    !!pattern.sourcePages?.length &&
+    (!pattern.parts?.length || (assembly?.trim === 0 && assembly.overlap === 0))
+  )
+}
+
 // Use the actual occupied cells for both PDF clipping and screen guides.
 // No fitting by scaling. Free positioning or an oversized cell falls back to tiling.
 export function patternLayout(
@@ -17,11 +27,7 @@ export function patternLayout(
   // A new PDF starts in original-page mode. Scale, cropping, source
   // overlap or a deliberate re-tile are what activate print geometry.
   const original =
-    !retileAt100 &&
-    sx === 1 &&
-    sy === 1 &&
-    !!pattern.sourcePages?.length &&
-    (!parts?.length || (assembly?.trim === 0 && assembly.overlap === 0))
+    !retileAt100 && sx === 1 && sy === 1 && hasOriginalPages(pattern, assembly)
   if (original && !parts?.length) {
     return originalLayout(pattern, settings, 1, 1, [
       {

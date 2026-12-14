@@ -10,7 +10,7 @@ import { gridGeometry, type Assembly } from '../lib/grid'
 import type { PdfSource } from '../lib/import'
 import type { Pattern } from '../lib/pattern'
 import { documentLayouts } from '../lib/project-file'
-import type { DocumentSettings } from '../lib/document'
+import { shouldKeepTrimmedSheets, type DocumentSettings } from '../lib/document'
 
 type Context = {
   source: PdfSource
@@ -50,7 +50,6 @@ export function useAlignment({
     c: Context,
     result: Alignment,
     choices: AlignmentChoices,
-    keepSheets: boolean,
     automatic: boolean,
   ) {
     const options = suggestedAssembly(result, c.assembly, choices)
@@ -83,7 +82,7 @@ export function useAlignment({
     const patch = {
       patterns,
       assembly: options,
-      keepSheets,
+      keepSheets: shouldKeepTrimmedSheets(c.settings, options),
       excludedTiles: [],
       includedTiles: [],
     }
@@ -121,7 +120,7 @@ export function useAlignment({
         ((auto.arrange && result.positions) ||
           (auto.trim && result.trim) ||
           (auto.overlap && result.overlap))
-      if (change) await perform(c, result, auto, c.settings.keepSheets, true)
+      if (change) await perform(c, result, auto, true)
       else
         setMessage(
           result.positions
@@ -137,12 +136,12 @@ export function useAlignment({
       setBusy(false)
     }
   }
-  async function apply(choices: AlignmentChoices, keepSheets: boolean) {
+  async function apply(choices: AlignmentChoices) {
     if (!review || review.patterns !== project.patterns) return
     setBusy(true)
     setError('')
     try {
-      await perform(context(), review.result, choices, keepSheets, false)
+      await perform(context(), review.result, choices, false)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not apply alignment.')
     } finally {

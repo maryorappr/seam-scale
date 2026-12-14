@@ -71,7 +71,9 @@ async function run() {
     'document.querySelector(".source strong").textContent === "blank-tiles.pdf"',
   )
   await evaluate('document.querySelector("#tab-print").click()')
-  await evaluate('document.querySelector("#retile-at-100").click()')
+  await evaluate(
+    '(()=>{const paper=document.querySelector("#paper");paper.value="Letter";paper.dispatchEvent(new Event("change",{bubbles:true}))})()',
+  )
   assert.equal(
     await evaluate('document.querySelector("#separate-calibration").checked'),
     false,

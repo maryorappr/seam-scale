@@ -98,8 +98,22 @@ async function run() {
   assert.equal(await js('!!document.querySelector(".join-review")'), false)
   // A brand-new, untouched import must have the original page boundaries,
   // even when 10 mm printer margins would force extra Letter tiles.
+  const paper = () => js('document.querySelector("#paper").value')
+  const selectPaper = async (value) =>
+    js(
+      '(()=>{const paper=document.querySelector("#paper");paper.value="' +
+        value +
+        '";paper.dispatchEvent(new Event("change",{bubbles:true}))})()',
+    )
+  assert.equal(await paper(), 'original')
+  assert.deepEqual(
+    await js(
+      '[...document.querySelector("#paper").options].map(o=>o.textContent)',
+    ),
+    ['Original PDF', 'Letter', 'A4'],
+  )
   assert.equal(
-    await js('document.querySelector("#retile-at-100").checked'),
+    await js('!!document.querySelector("#retile-at-100,#keep-sheets")'),
     false,
   )
   assert.deepEqual(
@@ -138,9 +152,13 @@ async function run() {
   console.log(
     'Fresh import saved exactly 3 original pages at 594 × 774 points.',
   )
-  await click('#retile-at-100')
+  await selectPaper('Letter')
   assert.equal(await count(), 9)
-  await click('#retile-at-100')
+  await selectPaper('A4')
+  assert.equal(await paper(), 'A4')
+  await click('.undo-project')
+  assert.equal(await paper(), 'Letter')
+  await selectPaper('original')
   assert.equal(await count(), 3)
   const scale = async (value) =>
     js(
@@ -149,6 +167,8 @@ async function run() {
         '");r.dispatchEvent(new Event("input",{bubbles:true}))})()',
     )
   await scale(125)
+  assert.equal(await paper(), 'Letter')
+  assert.equal(await js('document.querySelector("#paper").options.length'), 2)
   assert.ok((await count()) > 3)
   assert.equal(await js('!!document.querySelector(".sheet-warning")'), false)
   assert.ok(
@@ -158,11 +178,13 @@ async function run() {
   )
   await scale(100)
   assert.equal(await count(), 3)
+  assert.equal(await paper(), 'original')
   await click('.analyze-joins')
   await until('!!document.querySelector(".join-review")')
   console.log(await js('document.querySelector(".join-review").innerText'))
   assert.equal(await js('document.querySelectorAll(".strong-join").length'), 2)
   assert.equal(await count(), 3)
+  assert.equal(await js('!!document.querySelector("#match-sheets")'), false)
   await click('.apply-alignment')
   await until('!document.querySelector(".export").disabled')
   console.log(await js('document.querySelector(".preview").innerText'))
@@ -191,6 +213,9 @@ async function run() {
   assert.equal(await count(), 3)
   // Preserving the source grid is enabled here. Scaling past the paper
   // boundary should report the new count without a warning.
+  await scale(45)
+  assert.equal(await count(), 1)
+  assert.ok(await js('!!document.querySelector("#overlap")'))
   await scale(145)
   assert.equal(await count(), 9)
   assert.equal(await js('!!document.querySelector(".sheet-warning")'), false)
@@ -230,13 +255,19 @@ async function run() {
   await until(
     'document.querySelector(".export-meta").textContent.includes("3 pattern sheets")',
   )
-  assert.equal(await js('document.querySelector("#keep-sheets").checked'), true)
+  assert.equal(await paper(), 'Letter')
+  assert.equal(await js('!!document.querySelector("#overlap")'), false)
   await click('.open-preferences')
+  assert.equal(
+    await js(
+      '!!document.querySelector("#pref-retile-at-100,#pref-keep-sheets")',
+    ),
+    false,
+  )
   for (const id of [
     'pref-align-arrange',
     'pref-align-overlap',
     'pref-align-trim',
-    'pref-keep-sheets',
   ]) {
     assert.equal(await js(`document.getElementById('${id}').checked`), false)
     await click('#' + id)

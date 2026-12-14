@@ -1,5 +1,5 @@
 import type { useWorkspace } from '../hooks/useWorkspace'
-import type { Paper, Settings } from '../lib/layout'
+import type { Layout, Paper, Settings } from '../lib/layout'
 import { fromMm, toMm, measurement } from '../lib/units'
 import { CALIBRATION_PRESETS } from '../lib/calibration'
 import type { DocumentSettings } from '../lib/document'
@@ -7,13 +7,16 @@ export function PrintFields({
   settings,
   update,
   prefix = '',
-  originalPages,
+  layout,
+  choosePaper,
 }: {
   settings: DocumentSettings
   update: (fields: Partial<DocumentSettings>, key?: string) => void
   prefix?: string
-  originalPages?: { paperWidth: number; paperHeight: number }
+  layout?: Layout | null
+  choosePaper?: (value: Paper | 'original') => void
 }) {
+  const originalPages = layout?.originalPages
   const {
     unit,
     calibrationPreset,
@@ -47,8 +50,10 @@ export function PrintFields({
   ) => update({ includeCalibration: value }, 'includeCalibration')
   const setSkipBlank = (value: DocumentSettings['skipBlank']) =>
     update({ skipBlank: value }, 'skipBlank')
-  const setPaper = (value: DocumentSettings['paper']) =>
-    update({ paper: value }, 'paper')
+  const setPaper = (value: Paper | 'original') => {
+    if (choosePaper) choosePaper(value)
+    else if (value !== 'original') update({ paper: value }, 'paper')
+  }
   const setLandscape = (value: DocumentSettings['landscape']) =>
     update({ landscape: value }, 'landscape')
   const setMargin = (value: DocumentSettings['margin']) =>
@@ -57,43 +62,20 @@ export function PrintFields({
     update({ overlap: value }, 'overlap')
   return (
     <>
-      <label className="check-label">
-        <input
-          type="checkbox"
-          id={prefix + 'retile-at-100'}
-          checked={settings.retileAt100}
-          onChange={(e) => update({ retileAt100: e.target.checked })}
-        />
-        Re-tile at 100%
-      </label>
-      {originalPages && (
-        <strong>
-          Original sheet · {measurement(originalPages.paperWidth, unit)} ×{' '}
-          {measurement(originalPages.paperHeight, unit)}
-        </strong>
-      )}
-      <p className="hint">
-        {originalPages
-          ? 'Check that your printer can print the page at Actual Size. Turn on re-tiling for Letter or A4, margins, guides and a calibration map.'
-          : 'These settings apply when you resize, trim, overlap or move pages off grid. Re-tiling also applies them to untouched pages.'}
-      </p>
-      <fieldset
-        className="controls-lock"
-        disabled={!!originalPages}
-        hidden={!!originalPages}
-      >
-        <div className="dimensions">
-          <div className="field">
-            <label htmlFor={prefix + 'paper'}>Paper</label>
-            <select
-              id={prefix + 'paper'}
-              value={paper}
-              onChange={(e) => setPaper(e.target.value as Paper)}
-            >
-              <option>Letter</option>
-              <option>A4</option>
-            </select>
-          </div>
+      <div className={originalPages ? undefined : 'dimensions'}>
+        <div className="field">
+          <label htmlFor={prefix + 'paper'}>Paper</label>
+          <select
+            id={prefix + 'paper'}
+            value={originalPages ? 'original' : paper}
+            onChange={(e) => setPaper(e.target.value as Paper | 'original')}
+          >
+            {choosePaper && <option value="original">Original PDF</option>}
+            <option>Letter</option>
+            <option>A4</option>
+          </select>
+        </div>
+        {!originalPages && (
           <div className="field">
             <label htmlFor={prefix + 'orientation'}>Orientation</label>
             <select
@@ -105,7 +87,20 @@ export function PrintFields({
               <option value="landscape">Landscape</option>
             </select>
           </div>
-        </div>
+        )}
+      </div>
+      {originalPages && (
+        <p className="hint">
+          {measurement(layout.paperWidth, unit)} ×{' '}
+          {measurement(layout.paperHeight, unit)} per page. Choose Letter or A4
+          to split the pattern across printer sheets at actual size.
+        </p>
+      )}
+      <fieldset
+        className="controls-lock"
+        disabled={!!originalPages}
+        hidden={!!originalPages}
+      >
         <div className="dimensions">
           <div className="field">
             <label htmlFor={prefix + 'margin'}>Margins</label>
@@ -127,40 +122,29 @@ export function PrintFields({
               <span>{unit}</span>
             </div>
           </div>
-          <div className="field">
-            <label htmlFor={prefix + 'overlap'}>Print overlap</label>
-            <div className="input-unit">
-              <input
-                id={prefix + 'overlap'}
-                type="number"
-                min="0"
-                step="any"
-                value={overlap === '' ? '' : displayNumber(Number(overlap))}
-                onChange={(e) =>
-                  setOverlap(
-                    e.target.value === ''
-                      ? ''
-                      : String(toMm(Number(e.target.value), unit)),
-                  )
-                }
-              />
-              <span>{unit}</span>
+          {!layout?.sourceSheets && (
+            <div className="field">
+              <label htmlFor={prefix + 'overlap'}>Print overlap</label>
+              <div className="input-unit">
+                <input
+                  id={prefix + 'overlap'}
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={overlap === '' ? '' : displayNumber(Number(overlap))}
+                  onChange={(e) =>
+                    setOverlap(
+                      e.target.value === ''
+                        ? ''
+                        : String(toMm(Number(e.target.value), unit)),
+                    )
+                  }
+                />
+                <span>{unit}</span>
+              </div>
             </div>
-          </div>
+          )}
         </div>
-        <label className="check-label">
-          <input
-            type="checkbox"
-            id={prefix + 'keep-sheets'}
-            checked={settings.keepSheets}
-            onChange={(e) => update({ keepSheets: e.target.checked })}
-          />
-          Keep source sheets when they fit
-        </label>
-        <p className="hint">
-          Uses the original grid and source overlap instead of print overlap.
-          Larger pages tile at the chosen scale.
-        </p>
         <div className="dimensions">
           <div className="field">
             <label htmlFor={prefix + 'guide-style'}>Alignment guides</label>

@@ -1,5 +1,8 @@
 import { useState } from 'react'
 import type { useWorkspace } from '../hooks/useWorkspace'
+import { atOriginalSize } from '../lib/document'
+import type { Paper } from '../lib/layout'
+import { hasOriginalPages } from '../lib/source-sheets'
 import { SourceControls } from './SourceControls'
 import { SizingControls } from './SizingControls'
 import { AlignmentTools } from './AlignmentTools'
@@ -15,6 +18,18 @@ export function WorkspaceSidebar({
 }) {
   const [active, setActive] = useState(0)
   const { pattern, assembly, busy, project } = w
+  const allowOriginal =
+    !!pattern &&
+    hasOriginalPages(pattern, assembly) &&
+    atOriginalSize(project.document) &&
+    !w.layout?.sheetWarning
+  function choosePaper(value: Paper | 'original') {
+    project.update(
+      value === 'original'
+        ? { retileAt100: false, keepSheets: false }
+        : { paper: value, retileAt100: true, keepSheets: false },
+    )
+  }
   return (
     <aside className="controls" aria-label="Pattern and print settings">
       {w.showPieces ? (
@@ -102,7 +117,8 @@ export function WorkspaceSidebar({
               <section>
                 <h2>Paper &amp; print</h2>
                 <PrintFields
-                  originalPages={w.layout?.originalPages ? w.layout : undefined}
+                  layout={w.layout}
+                  choosePaper={allowOriginal ? choosePaper : undefined}
                   settings={project.document}
                   update={project.update}
                 />

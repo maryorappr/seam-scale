@@ -10,7 +10,6 @@ function Review({ w, result: r }: { w: W; result: Alignment }) {
     trim: !!r.trim,
     overlap: !!r.overlap,
   })
-  const [keep, setKeep] = useState(w.project.keepSheets || !!r.trim)
   const unit = w.unit
   const dimension = (mm: number) =>
     Number(fromMm(mm, unit).toFixed(unit === 'mm' ? 4 : 5))
@@ -111,27 +110,13 @@ function Review({ w, result: r }: { w: W; result: Alignment }) {
       {choices.trim && choices.overlap && (
         <p>Trim counts toward overlap. The same strip is removed only once.</p>
       )}
-      <label className="check-label">
-        <input
-          id="match-sheets"
-          type="checkbox"
-          checked={keep}
-          onChange={(e) => setKeep(e.target.checked)}
-        />
-        Keep source sheets when they fit
-      </label>
       {!!(w.project.excludedTiles.length || w.project.includedTiles.length) && (
         <p>Applying resets removed and restored sheets.</p>
       )}
       <button
         className="apply-alignment"
-        disabled={
-          !choices.arrange &&
-          !choices.overlap &&
-          !choices.trim &&
-          keep === w.project.keepSheets
-        }
-        onClick={() => void w.alignment.apply(choices, keep)}
+        disabled={!choices.arrange && !choices.overlap && !choices.trim}
+        onClick={() => void w.alignment.apply(choices)}
       >
         Apply alignment
       </button>

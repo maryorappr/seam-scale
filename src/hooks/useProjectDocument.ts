@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import type { SetStateAction } from 'react'
-import { emptyDocument } from '../lib/document'
+import { emptyDocument, shouldKeepTrimmedSheets } from '../lib/document'
 import type { WorkspaceDocument } from '../lib/document'
 import { change, undo, redo } from '../lib/history'
 import type { History } from '../lib/history'
@@ -38,6 +38,14 @@ export function useProjectDocument() {
         )
           return current
         const next = { ...current.present, ...fields }
+        // Restored projects keep their saved sheet plan until sizing changes.
+        if (
+          next.scale !== current.present.scale ||
+          next.heightScale !== current.present.heightScale ||
+          next.linked !== current.present.linked
+        ) {
+          next.keepSheets = shouldKeepTrimmedSheets(next, next.assembly)
+        }
         // A sheet ID can cover different artwork after scaling or moving a page.
         // Never transfer an old removal to a new layout.
         if (

@@ -1,3 +1,4 @@
+import { shouldKeepTrimmedSheets } from '../lib/document'
 import { usePreferences } from './usePreferences'
 import type { Preferences } from '../lib/preferences'
 import { useProjectFiles } from './useProjectFiles'
@@ -145,7 +146,13 @@ export function useWorkspace() {
       excludedTiles: [],
       includedTiles: [],
       layerVisibility: visibility,
-      ...(source !== doc ? preferences.value.defaults : {}),
+      ...(source !== doc
+        ? { ...preferences.value.defaults, retileAt100: false }
+        : {}),
+      keepSheets: shouldKeepTrimmedSheets(
+        source !== doc ? preferences.value.defaults : project.document,
+        options,
+      ),
     })
     if (source !== doc) {
       projectFiles.startNewProject()

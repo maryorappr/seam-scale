@@ -182,10 +182,11 @@ async function run() {
     'document.querySelector(".source strong").textContent==="scale-check.pdf"',
   )
   assert.equal(await get('measurement-unit'), 'in')
-  assert.equal(await get('paper'), 'A4')
+  assert.equal(await get('paper'), 'original')
   assert.equal(await get('scale'), '100')
   await click('#tab-size')
   await set('scale', 125)
+  assert.equal(await get('paper'), 'A4')
   await capture('sizing')
   await click('#tab-print')
   for (const paper of ['A4', 'Letter']) {

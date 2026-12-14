@@ -101,7 +101,9 @@ async function run() {
     '',
   )
   // Exercise explicit Letter tiling and the assembly map at 100%.
-  await evaluate('document.querySelector("#retile-at-100").click()')
+  await evaluate(
+    '(()=>{const paper=document.querySelector("#paper");paper.value="Letter";paper.dispatchEvent(new Event("change",{bubbles:true}))})()',
+  )
   await evaluate('document.querySelector("button.export").click()')
   await until(
     'document.querySelector(".status").textContent.includes("Saved printed-pattern.pdf")',
