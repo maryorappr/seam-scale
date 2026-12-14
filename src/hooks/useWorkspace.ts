@@ -102,7 +102,9 @@ export function useWorkspace() {
     (sum, item) => sum + item.tiles.length,
     0,
   )
-  const mapCount = sheets.visible.filter((item) => item.tiles.length).length
+  const mapCount = sheets.visible.filter(
+    (item) => !item.originalPages && item.tiles.length,
+  ).length
   async function savePreferences(next: Preferences, apply: boolean) {
     const settings = { ...next.defaults, scale, heightScale, linked }
     if (apply) documentLayouts({ ...project.document, ...settings })

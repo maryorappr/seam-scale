@@ -137,6 +137,18 @@ export async function preparePages(
   const cells: GridCell[] = []
   for (const [i, page] of pages.entries()) {
     const doc = await PDFDocument.create()
+    if (trim === 0) {
+      // Keep an independent unmodified page for original-size exports.
+      const [copy] = await doc.copyPages(source, [numbers[i] - 1])
+      doc.addPage(copy)
+      cells.push({
+        page: numbers[i],
+        bytes: await doc.save(),
+        width: pageWidth,
+        height: pageHeight,
+      })
+      continue
+    }
     const canvas = doc.addPage([cellWidth * P, cellHeight * P])
     const embedded = await doc.embedPage(page, {
       left: trim * P,

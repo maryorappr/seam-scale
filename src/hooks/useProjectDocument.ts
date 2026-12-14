@@ -53,6 +53,7 @@ export function useProjectDocument() {
               'margin',
               'overlap',
               'keepSheets',
+              'retileAt100',
             ] as const
           ).some((k) => current.present[k] !== next[k])
         ) {

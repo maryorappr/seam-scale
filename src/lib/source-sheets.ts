@@ -8,24 +8,44 @@ export function patternLayout(
   settings: Settings,
   keepSheets: boolean,
   assembly = pattern.assembly,
+  retileAt100 = false,
 ): Layout {
   const { parts } = pattern
   const regular = () => makeLayout(pattern.width, pattern.height, settings)
-  if (!keepSheets || !parts?.length || !assembly || assembly.mode !== 'grid')
-    return regular()
   const sx = settings.scale,
     sy = settings.scaleY ?? sx
+  // A new PDF starts in original-page mode. Scale, cropping, source
+  // overlap or a deliberate re-tile are what activate print geometry.
+  const original =
+    !retileAt100 &&
+    sx === 1 &&
+    sy === 1 &&
+    !!pattern.sourcePages?.length &&
+    (!parts?.length || (assembly?.trim === 0 && assembly.overlap === 0))
+  if (original && !parts?.length) {
+    return originalLayout(pattern, settings, 1, 1, [
+      {
+        label: 'A1',
+        col: 0,
+        row: 0,
+        x: 0,
+        y: 0,
+        width: pattern.width,
+        height: pattern.height,
+        sourcePage: pattern.sourcePages![0],
+      },
+    ])
+  }
+  if (
+    (!original && !keepSheets) ||
+    !parts?.length ||
+    !assembly ||
+    assembly.mode !== 'grid'
+  )
+    return regular()
   const width = parts[0].width * sx,
     height = parts[0].height * sy
-  const probe = makeLayout(parts[0].width, parts[0].height, {
-    ...settings,
-    overlap: 0,
-  })
   const fallback = (reason: string) => ({ ...regular(), sheetWarning: reason })
-  if (probe.tiles.length !== 1)
-    return fallback(
-      'Source pages exceed the printable area. Using extra sheets to preserve scale. Check source trim, orientation and margins.',
-    )
   const stepX = parts[0].width - assembly.overlap,
     stepY = parts[0].height - assembly.overlap
   const cols = assembly.columns,
@@ -61,6 +81,15 @@ export function patternLayout(
     })
   }
   tiles.sort((a, b) => a.row - b.row || a.col - b.col)
+  if (original) return originalLayout(pattern, settings, cols, rows, tiles)
+  const probe = makeLayout(parts[0].width, parts[0].height, {
+    ...settings,
+    overlap: 0,
+  })
+  if (probe.tiles.length !== 1)
+    return fallback(
+      'Source pages exceed the printable area. Using extra sheets to preserve scale. Check source trim, orientation and margins.',
+    )
   return {
     ...probe,
     cols,
@@ -73,5 +102,36 @@ export function patternLayout(
     sourceSheets: true,
     overlapX: assembly.overlap * sx,
     overlapY: assembly.overlap * sy,
+  }
+}
+
+function originalLayout(
+  pattern: Pattern,
+  settings: Settings,
+  cols: number,
+  rows: number,
+  tiles: Layout['tiles'],
+): Layout {
+  const { width, height } = tiles[0]
+  return {
+    originalPages: true,
+    sourceSheets: true,
+    cols,
+    rows,
+    tiles,
+    width: pattern.width,
+    height: pattern.height,
+    paperWidth: width,
+    paperHeight: height,
+    printableWidth: width,
+    printableHeight: height,
+    settings: {
+      ...settings,
+      margin: 0,
+      overlap: 0,
+      guideStyle: 'none',
+      showLabels: false,
+      includeCalibration: false,
+    },
   }
 }

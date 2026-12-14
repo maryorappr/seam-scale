@@ -66,6 +66,7 @@ describe('optional alignment', () => {
     const prefs = defaultPreferences()
     const legacy = JSON.parse(JSON.stringify(prefs))
     delete legacy.alignment
+    delete legacy.defaults.retileAt100
     delete legacy.defaults.keepSheets
     expect(validatePreferences(legacy)).toEqual(prefs)
     expect(prefs.alignment).toEqual(alignmentOff)

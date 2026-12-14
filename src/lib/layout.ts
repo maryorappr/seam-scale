@@ -30,6 +30,7 @@ export type Tile = {
   height: number
 }
 export type Layout = {
+  originalPages?: boolean
   sourceSheets?: boolean
   sheetWarning?: string
   overlapX?: number

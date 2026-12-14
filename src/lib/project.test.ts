@@ -77,8 +77,12 @@ describe('portable versioned projects', () => {
     )
     const files = unzipSync(original)
     const m = JSON.parse(strFromU8(files['project.json']))
+    delete m.settings.retileAt100
     delete m.settings.separateCalibration
     files['project.json'] = strToU8(JSON.stringify(m))
+    expect((await decodeProject(zipSync(files))).document.retileAt100).toBe(
+      true,
+    )
     expect(
       (await decodeProject(zipSync(files))).document.separateCalibration,
     ).toBe(true)

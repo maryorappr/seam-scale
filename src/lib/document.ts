@@ -19,6 +19,7 @@ export type DocumentSettings = {
   calibrationSize: string
   includeCalibration: boolean
   separateCalibration: boolean
+  retileAt100: boolean
   keepSheets: boolean
   skipBlank: boolean
   paper: Paper
@@ -39,6 +40,7 @@ export const DEFAULT_SETTINGS: DocumentSettings = {
   calibrationSize: '50.8',
   includeCalibration: true,
   separateCalibration: false,
+  retileAt100: false,
   keepSheets: false,
   skipBlank: false,
   paper: 'Letter',

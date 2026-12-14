@@ -56,6 +56,8 @@ export function validatePreferences(input: unknown): Preferences {
     typeof alignment.overlap !== 'boolean'
   )
     invalid()
+  if (!Object.hasOwn(p.defaults, 'retileAt100'))
+    p = { ...p, defaults: { ...p.defaults, retileAt100: false } }
   if (!Object.hasOwn(p.defaults, 'keepSheets'))
     p = { ...p, defaults: { ...p.defaults, keepSheets: false } }
   for (const [key, initial] of Object.entries(DEFAULT_SETTINGS))

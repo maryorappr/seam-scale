@@ -71,6 +71,7 @@ export function documentLayouts(document: WorkspaceDocument) {
       },
       s.keepSheets,
       pattern.assembly ?? document.assembly,
+      s.retileAt100,
     ),
   )
   check(
@@ -202,6 +203,8 @@ export async function decodeProject(
     `Project version ${m.version} is not supported. Open it with a compatible StitchScale version.`,
   )
   check(m.settings && typeof m.settings === 'object')
+  // Preserve old sheet IDs and exclusions when opening projects saved before 0.6.1.
+  if (!Object.hasOwn(m.settings, 'retileAt100')) m.settings.retileAt100 = true
   if (!Object.hasOwn(m.settings, 'keepSheets')) m.settings.keepSheets = false
   // v0.4 archives always used a dedicated sheet when calibration was on.
   if (!Object.hasOwn(m.settings, 'separateCalibration'))

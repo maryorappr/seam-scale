@@ -32,6 +32,21 @@ export async function exportPattern(
     excludedTiles?: string[]
   } = {},
 ): Promise<Uint8Array> {
+  const excluded = new Set(options.excludedTiles ?? [])
+  if (layout.originalPages) {
+    const result = await PDFDocument.create()
+    for (const tile of layout.tiles) {
+      if (excluded.has(tile.label)) continue
+      const bytes = pattern.parts?.length
+        ? pattern.parts.find((p) => p.page === tile.sourcePage)?.bytes
+        : pattern.bytes
+      if (!bytes) throw new Error('The selected original page is missing.')
+      const source = await PDFDocument.load(bytes)
+      const [page] = await result.copyPages(source, [0])
+      result.addPage(page)
+    }
+    return result.save()
+  }
   pattern = await materializePattern(pattern)
   const doc = await PDFDocument.create()
   doc.setTitle('StitchScale - tiled pattern')
@@ -54,7 +69,6 @@ export async function exportPattern(
   const calibrationSize =
     layout.settings.calibrationSize ?? DEFAULT_CALIBRATION_MM
   const calibrationText = calibrationLabel(calibrationSize).replaceAll('×', 'x')
-  const excluded = new Set(options.excludedTiles ?? [])
   const source = await PDFDocument.load(pattern.bytes)
   const original = source.getPage(0)
   const map = doc.addPage(size)
@@ -262,10 +276,11 @@ export async function exportDocument(
     const square = calibrationLabel(
       layouts[i].settings.calibrationSize ?? DEFAULT_CALIBRATION_MM,
     )
-    information.push({
-      kind: 'map',
-      title: `${label ?? 'Pattern'} / assembly map${calibration && !separate ? ' + ' + square + ' calibration' : ''}`,
-    })
+    if (!layouts[i].originalPages)
+      information.push({
+        kind: 'map',
+        title: `${label ?? 'Pattern'} / assembly map${calibration && !separate ? ' + ' + square + ' calibration' : ''}`,
+      })
     if (calibration && separate)
       information.push({
         kind: 'calibration',
