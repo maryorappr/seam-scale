@@ -20,6 +20,7 @@ export type Settings = {
   overlap: number
 }
 export type Tile = {
+  sourcePage?: number
   row: number
   col: number
   label: string
@@ -29,6 +30,10 @@ export type Tile = {
   height: number
 }
 export type Layout = {
+  sourceSheets?: boolean
+  sheetWarning?: string
+  overlapX?: number
+  overlapY?: number
   width: number
   height: number
   paperWidth: number

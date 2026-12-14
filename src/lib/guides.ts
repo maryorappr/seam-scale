@@ -19,14 +19,17 @@ export function tileGuides(tile: Tile, layout: Layout): GuideLine[] {
     throw new Error('Guide size must be between 0.5 and 8 mm.')
   const w = layout.printableWidth
   const h = layout.printableHeight
-  const overlap = layout.settings.overlap
+  const overlapX = layout.overlapX ?? layout.settings.overlap,
+    overlapY = layout.overlapY ?? layout.settings.overlap
   const vertical = new Set([0, w])
   const horizontal = new Set([0, h])
-  if (overlap > 0) {
-    if (tile.col > 0) vertical.add(overlap)
-    if (tile.col < layout.cols - 1) vertical.add(w - overlap)
-    if (tile.row > 0) horizontal.add(overlap)
-    if (tile.row < layout.rows - 1) horizontal.add(h - overlap)
+  if (overlapX > 0) {
+    if (tile.col > 0) vertical.add(overlapX)
+    if (tile.col < layout.cols - 1) vertical.add(w - overlapX)
+  }
+  if (overlapY > 0) {
+    if (tile.row > 0) horizontal.add(overlapY)
+    if (tile.row < layout.rows - 1) horizontal.add(h - overlapY)
   }
   if (style === 'dashed')
     return [

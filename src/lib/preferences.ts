@@ -2,6 +2,7 @@ import { DEFAULT_SETTINGS, emptyDocument } from './document'
 import type { DocumentSettings } from './document'
 import { documentLayouts } from './project-file'
 import { CALIBRATION_PRESETS } from './calibration'
+import { alignmentOff, type AlignmentChoices } from './alignment'
 
 export type HighlightColors = {
   printedSheets: string
@@ -14,6 +15,7 @@ export type Preferences = {
   colors: HighlightColors
   highlightPages: boolean
   snapPages: boolean
+  alignment: AlignmentChoices
 }
 export const DEFAULT_COLORS: HighlightColors = {
   printedSheets: '#bd6800',
@@ -27,10 +29,11 @@ export function defaultPreferences(): Preferences {
     colors: { ...DEFAULT_COLORS },
     highlightPages: false,
     snapPages: true,
+    alignment: { ...alignmentOff },
   }
 }
 export function validatePreferences(input: unknown): Preferences {
-  const p = input as Preferences
+  let p = input as Preferences
   const invalid = () => {
     throw new Error(
       'Preferences contain invalid settings. Check the measurements and colors.',
@@ -45,6 +48,16 @@ export function validatePreferences(input: unknown): Preferences {
     typeof p.snapPages !== 'boolean'
   )
     invalid()
+  const alignment = p.alignment === undefined ? alignmentOff : p.alignment
+  if (
+    !alignment ||
+    typeof alignment.arrange !== 'boolean' ||
+    typeof alignment.trim !== 'boolean' ||
+    typeof alignment.overlap !== 'boolean'
+  )
+    invalid()
+  if (!Object.hasOwn(p.defaults, 'keepSheets'))
+    p = { ...p, defaults: { ...p.defaults, keepSheets: false } }
   for (const [key, initial] of Object.entries(DEFAULT_SETTINGS))
     if (typeof p.defaults[key as keyof DocumentSettings] !== typeof initial)
       invalid()
@@ -122,5 +135,10 @@ export function validatePreferences(input: unknown): Preferences {
     },
     highlightPages: p.highlightPages,
     snapPages: p.snapPages,
+    alignment: {
+      trim: alignment.trim,
+      arrange: alignment.arrange,
+      overlap: alignment.overlap,
+    },
   }
 }

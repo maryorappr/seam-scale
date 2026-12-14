@@ -6,7 +6,8 @@ import type { WorkspaceDocument, PatternPiece } from './document'
 import type { Pattern } from './pattern'
 import type { Assembly, PlacedCell } from './grid'
 import { gridGeometry } from './grid'
-import { makeLayout, MM_TO_PT } from './layout'
+import { patternLayout } from './source-sheets'
+import { MM_TO_PT } from './layout'
 
 export const PROJECT_VERSION = 1
 export const MAX_PROJECT_BYTES = 100 * 1024 * 1024
@@ -50,22 +51,27 @@ async function digest(bytes: Uint8Array): Promise<string> {
 export function documentLayouts(document: WorkspaceDocument) {
   const s = document
   const layouts = s.patterns.map((pattern) =>
-    makeLayout(pattern.width, pattern.height, {
-      scale: Number(s.scale) / 100,
-      scaleY: Number(s.linked ? s.scale : s.heightScale) / 100,
-      unit: s.unit,
-      guideStyle: s.guideStyle,
-      guideSize: s.guideSize,
-      guideDarkness: s.guideDarkness,
-      showLabels: s.showLabels,
-      calibrationSize: Number(s.calibrationSize),
-      includeCalibration: s.includeCalibration,
-      separateCalibration: s.separateCalibration,
-      paper: s.paper,
-      landscape: s.landscape,
-      margin: Number(s.margin),
-      overlap: Number(s.overlap),
-    }),
+    patternLayout(
+      pattern,
+      {
+        scale: Number(s.scale) / 100,
+        scaleY: Number(s.linked ? s.scale : s.heightScale) / 100,
+        unit: s.unit,
+        guideStyle: s.guideStyle,
+        guideSize: s.guideSize,
+        guideDarkness: s.guideDarkness,
+        showLabels: s.showLabels,
+        calibrationSize: Number(s.calibrationSize),
+        includeCalibration: s.includeCalibration,
+        separateCalibration: s.separateCalibration,
+        paper: s.paper,
+        landscape: s.landscape,
+        margin: Number(s.margin),
+        overlap: Number(s.overlap),
+      },
+      s.keepSheets,
+      pattern.assembly ?? document.assembly,
+    ),
   )
   check(
     layouts.reduce((n, layout) => n + layout.tiles.length, 0) <= 200,
@@ -196,6 +202,7 @@ export async function decodeProject(
     `Project version ${m.version} is not supported. Open it with a compatible StitchScale version.`,
   )
   check(m.settings && typeof m.settings === 'object')
+  if (!Object.hasOwn(m.settings, 'keepSheets')) m.settings.keepSheets = false
   // v0.4 archives always used a dedicated sheet when calibration was on.
   if (!Object.hasOwn(m.settings, 'separateCalibration'))
     m.settings.separateCalibration = true

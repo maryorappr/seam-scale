@@ -208,7 +208,7 @@ export async function exportPattern(
     if (layout.settings.showLabels !== false)
       text(
         page,
-        `${options.prefix ?? ''}${tile.label} | ${scaleLabel} | Actual Size`,
+        `${tile.sourcePage ? 'P' + tile.sourcePage + '-' : (options.prefix ?? '')}${tile.label} | ${scaleLabel} | Actual Size`,
         margin,
         margin / 2 - 1,
         5.5,
@@ -274,7 +274,7 @@ export async function exportDocument(
     information.push(
       ...printedTiles.map((t) => ({
         kind: 'tile' as const,
-        title: `${label ?? 'Pattern'} / ${t.label}`,
+        title: `${t.sourcePage ? 'PDF page ' + t.sourcePage : (label ?? 'Pattern')} / ${t.label}`,
         key: `${i}:${t.label}`,
       })),
     )
