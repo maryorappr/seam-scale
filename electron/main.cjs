@@ -10,9 +10,17 @@ const fs = require('node:fs/promises')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { pdfBytes, readPdf, MAX_OUTPUT_BYTES } = require('./files.cjs')
+const { readProject, atomicWrite } = require('./projects.cjs')
+const { randomUUID } = require('node:crypto')
 
 app.setName('StitchScale')
 let mainWindow = null
+let documentDirty = false
+let documentBusy = false
+let allowClose = false
+let closePrompt = false
+let savedForClose = false
+const projectPaths = new Map()
 
 function entryUrl() {
   const devUrl = !app.isPackaged && process.env.STITCHSCALE_DEV_URL
@@ -48,6 +56,75 @@ function requireMainFrame(event) {
 }
 
 function registerFiles() {
+  ipcMain.handle('project:open', async (event) => {
+    requireMainFrame(event)
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Open StitchScale project',
+      properties: ['openFile'],
+      filters: [{ name: 'StitchScale projects', extensions: ['stitchscale'] }],
+    })
+    if (result.canceled || !result.filePaths.length) return null
+    const filename = result.filePaths[0]
+    const bytes = await readProject(filename)
+    const id = randomUUID()
+    projectPaths.set(id, filename)
+    return { id, name: path.basename(filename), bytes }
+  })
+  ipcMain.handle('project:save', async (event, bytes, id) => {
+    requireMainFrame(event)
+    let filename = typeof id === 'string' ? projectPaths.get(id) : null
+    if (!filename) {
+      const result = await dialog.showSaveDialog(mainWindow, {
+        title: 'Save editable project',
+        defaultPath: 'my-pattern.stitchscale',
+        filters: [
+          { name: 'StitchScale projects', extensions: ['stitchscale'] },
+        ],
+        properties: ['showOverwriteConfirmation'],
+      })
+      if (result.canceled || !result.filePath) return null
+      filename = result.filePath.toLowerCase().endsWith('.stitchscale')
+        ? result.filePath
+        : `${result.filePath}.stitchscale`
+    }
+    await atomicWrite(filename, bytes)
+    const key =
+      typeof id === 'string' && projectPaths.has(id) ? id : randomUUID()
+    projectPaths.set(key, filename)
+    savedForClose = true
+    return { id: key, name: path.basename(filename) }
+  })
+  ipcMain.handle('project:status', (event, status) => {
+    requireMainFrame(event)
+    documentDirty = status?.dirty === true
+    documentBusy = status?.busy === true
+    if (documentDirty) savedForClose = false
+    mainWindow.setDocumentEdited(documentDirty)
+  })
+  ipcMain.handle('project:finish-close', (event) => {
+    requireMainFrame(event)
+    if (!savedForClose) return
+    allowClose = true
+    mainWindow.close()
+  })
+  const recovery = () =>
+    path.join(app.getPath('userData'), 'recovery.stitchscale')
+  ipcMain.handle('project:recover', async (event) => {
+    requireMainFrame(event)
+    try {
+      return await readProject(recovery())
+    } catch (error) {
+      if (error.code === 'ENOENT') return null
+      throw error
+    }
+  })
+  let recoveryQueue = Promise.resolve()
+  ipcMain.handle('project:autosave', (event, bytes) => {
+    requireMainFrame(event)
+    const result = recoveryQueue.then(() => atomicWrite(recovery(), bytes))
+    recoveryQueue = result.catch(() => {})
+    return result
+  })
   ipcMain.handle('pattern:open', async (event) => {
     requireMainFrame(event)
     const result = await dialog.showOpenDialog(mainWindow, {
@@ -89,6 +166,22 @@ function createMenu() {
         label: 'File',
         submenu: [
           {
+            label: 'Open project…',
+            accelerator: 'CmdOrCtrl+Shift+O',
+            click: () => command('open-project'),
+          },
+          {
+            label: 'Save project',
+            accelerator: 'CmdOrCtrl+S',
+            click: () => command('save-project'),
+          },
+          {
+            label: 'Save project as…',
+            accelerator: 'CmdOrCtrl+Alt+S',
+            click: () => command('save-project-as'),
+          },
+          { type: 'separator' },
+          {
             label: 'Open PDF…',
             accelerator: 'CmdOrCtrl+O',
             click: () => command('open'),
@@ -102,7 +195,31 @@ function createMenu() {
           { role: 'quit' },
         ],
       },
-      { role: 'editMenu' },
+      {
+        label: 'Edit',
+        submenu: [
+          {
+            label: 'Undo',
+            accelerator: 'CmdOrCtrl+Z',
+            click: () => command('undo'),
+          },
+          {
+            label: 'Redo',
+            accelerator: 'CmdOrCtrl+Shift+Z',
+            click: () => command('redo'),
+          },
+          {
+            label: 'Redo',
+            accelerator: 'CmdOrCtrl+Y',
+            click: () => command('redo'),
+          },
+          { type: 'separator' },
+          { role: 'cut' },
+          { role: 'copy' },
+          { role: 'paste' },
+          { role: 'selectAll' },
+        ],
+      },
       {
         label: 'View',
         submenu: [
@@ -151,6 +268,50 @@ async function createWindow({ show = true } = {}) {
     },
   })
   mainWindow = window
+  window.on('close', (event) => {
+    if (allowClose || (!documentDirty && !documentBusy)) return
+    event.preventDefault()
+    if (closePrompt) return
+    closePrompt = true
+    void dialog
+      .showMessageBox(
+        window,
+        documentBusy
+          ? {
+              type: 'info',
+              message:
+                'Please wait for the current operation to finish before closing.',
+              buttons: ['Keep working'],
+            }
+          : {
+              type: 'question',
+              message: 'Save your project before closing?',
+              detail:
+                'Save keeps an editable project with your arrangement and settings.',
+              buttons: ['Save project', 'Discard changes', 'Cancel'],
+              defaultId: 0,
+              cancelId: 2,
+            },
+      )
+      .then((result) => {
+        closePrompt = false
+        if (documentBusy) return
+        if (result.response === 1) {
+          void fs
+            .rm(path.join(app.getPath('userData'), 'recovery.stitchscale'), {
+              force: true,
+            })
+            .then(() => {
+              allowClose = true
+              window.close()
+            })
+        } else if (result.response === 0)
+          window.webContents.send('pattern:command', 'save-project-and-close')
+      })
+      .catch(() => {
+        closePrompt = false
+      })
+  })
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   window.webContents.on('will-navigate', (event) => event.preventDefault())
   window.webContents.on('will-attach-webview', (event) =>
