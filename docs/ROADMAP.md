@@ -28,13 +28,15 @@ Exit: a representative file set, expected measurements, and agreed scope.
 
 Exit: supported input dimensions are retained, preview/export agree, crossing lines assemble continuously, and measured output meets a tolerance agreed for the user's printer. Proposed starting tolerance: ±0.5 mm over 100 mm, subject to printer capability. The [Phase 1 status and acceptance run](PHASE-1.md) details implemented features, sample PDFs and remaining hands-on checks.
 
-## Phase 2 — Practical pattern MVP (another 3–6 weeks estimate)
+## Phase 2 — Practical pattern MVP
+
+See the [active Phase 2 task list](PHASE-2.md) for development order and acceptance checks.
 
 1. Implemented: multipage thumbnail/range/tail selection, independent template navigation, main-screen rows/columns, snapped swaps/free positions, uniform edge trim, and source overlap. Nonuniform edge trims remain future work.
 2. Implemented: reconstruct one continuous grid pattern before scaling; never independently resize old tiles when grid mode is selected. Separate mode is explicitly for independent templates.
 3. Implemented in 0.4.0: normalize rotated/cropped/custom-unit PDF pages with physical-dimension regressions; vector normalization remains future work.
 4. Add scans/images with two-point calibration and deskew. Photo perspective correction is an additional enhancement.
-5. Implemented: mm/cm/in/ft display, independent width/height scaling, preview zoom, and selected-source-page export. Add two-point target measurement, canvas pan, and individual printed-tile export.
+5. Implemented: mm/cm/in/ft display, independent width/height scaling, preview zoom, and selected-source-page export. Implemented in Phase 2 development: save one printed sheet from the PDF preview. Two-point target measurement and canvas pan are pending.
 6. Implemented in 0.4.0: size-layer selection with shared thumbnail/normalized-export visibility and layer-persistence/pixel regressions.
 7. Implemented in 0.4.0: self-contained versioned projects, atomic saves, desktop recovery, bounded undo/redo, lazy composition, and stable named piece-region IDs with derived cross-page fragments. Editable contours and stable sewing-edge IDs remain Phase 3 work.
 8. Test the Windows desktop app with agreed printers and improve keyboard accessibility/error recovery.
