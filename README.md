@@ -4,7 +4,7 @@ A Windows desktop workspace for resizing sewing patterns, planning home printing
 
 ## Status
 
-**0.6.4** keeps reduced pages together and marks where to cut. Choose **Original PDF**, **Letter** or **A4** in the Paper menu. The workspace keeps the pattern visible while you edit in Pattern, Size and Print tabs. Set defaults and screen colors under **Edit → Preferences**. The first assembly map includes a 2-inch test square by default. [Read the Phase 1 walkthrough, limits and printer checks](docs/PHASE-1.md).
+**0.6.5** adds direct Windows printing from the workspace or PDF preview, with Ctrl+P available in both. Choose **Original PDF**, **Letter** or **A4** in the Paper menu. The workspace keeps the pattern visible while you edit in Pattern, Size and Print tabs. Set defaults and screen colors under **Edit → Preferences**. The first assembly map includes a 2-inch test square by default. [Read the Phase 1 walkthrough, limits and printer checks](docs/PHASE-1.md).
 
 Pattern preparation desktop MVP. Source repository: [maryorappr/stitchscale](https://github.com/maryorappr/stitchscale). The application processes files locally; no hosted processing service is required.
 
@@ -12,11 +12,11 @@ Desktop features: standalone application window, native PDF Open/Save dialogs, F
 
 Implemented: multipage PDF selection, joined-grid default, main-screen rows/columns, snapped page swaps or free movement, linked/unlinked width/height, mm/cm/in/ft units, live Letter/A4 preview, and small optional print guides. PDF export includes source-page labels, maps, and an optional calibration square (2-inch square by default; inch/centimeter presets and custom sizes). Ordinary PDFs retain vectors; encrypted PDFs that open without a password use high-resolution images. Preview and export share physical geometry.
 
-Version 0.4.0 adds editable project files, undo/redo, automatic desktop recovery, named piece regions, PDF size-layer selection, and physical normalization of rotated/cropped/custom-unit pages. Ordinary supported PDFs retain vectors; normalized pages use high-resolution images. Scans/photos, garment grading, embroidery, contour editing/individual piece scaling, and direct printer integration remain planned. Export has a combined 200-tile limit.
+Version 0.4.0 adds editable project files, undo/redo, automatic desktop recovery, named piece regions, PDF size-layer selection, and physical normalization of rotated/cropped/custom-unit pages. Ordinary supported PDFs retain vectors; normalized pages use high-resolution images. Scans/photos, garment grading, embroidery, and contour editing/individual piece scaling remain planned. Export has a combined 200-tile limit.
 
 ## Open the Windows app
 
-Build output: `release/0.6.4/StitchScale-0.6.4-Windows-x64.exe`. The unpacked app is `release/0.6.4/win-unpacked/StitchScale.exe`. Double-click to open; no installer is required. These are unsigned development builds. Use **Save project** to keep the editable arrangement in a self-contained `.stitchscale` file. An exported PDF is a separate print output.
+Build output: `release/0.6.5/StitchScale-0.6.5-Windows-x64.exe`. The unpacked app is `release/0.6.5/win-unpacked/StitchScale.exe`. Double-click to open; no installer is required. These are unsigned development builds. Use **Save project** to keep the editable arrangement in a self-contained `.stitchscale` file. An exported PDF is a separate print output.
 
 Version 0.2.1 fixes the encrypted-document error encountered after selecting pages. Selected pages of these PDFs are rendered at up to 300 dpi while retaining exact physical dimensions, then assembled/scaled normally. Large enlargements can soften image-based lines. Documents requiring an opening password still need a copy that opens without one.
 

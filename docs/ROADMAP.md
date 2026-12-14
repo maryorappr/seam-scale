@@ -23,6 +23,7 @@ Exit: a representative file set, expected measurements, and agreed scope.
 - [x] Verify supported import/export in the production desktop renderer, including PDF.js worker and native IPC round-trips.
 - [x] Fit the canvas alongside Pattern, Size and Print tabs. Save local preferences and optional highlight colors.
 - [x] Put the true-size calibration square on the first retained map by default, support a dedicated page, and generate two-sheet test patterns.
+- [x] Print directly through the Windows print dialog, including current sheet exclusions.
 - [ ] Manually exercise OS file dialogs, menu shortcuts, and packaged distribution on representative user files.
 - [ ] Test representative user files and physical prints.
 
