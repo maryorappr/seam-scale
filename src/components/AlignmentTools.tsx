@@ -40,7 +40,19 @@ function Review({ w, result: r }: { w: W; result: Alignment }) {
       {unknown.length > 0 && (
         <p className="weak-join">No clear match for {unknown.join(', ')}.</p>
       )}
-      {!r.positions && (
+      {r.partialGrid && (
+        <p>
+          Use {columns} columns to line up the matched edges in PDF order. Other
+          pages remain separate.
+        </p>
+      )}
+      {!r.positions && r.framed && (
+        <p>
+          Matching borders found. Trim the repeated edges to join adjacent
+          matches. Other pages stay in place.
+        </p>
+      )}
+      {!r.positions && !r.framed && (
         <p>Could not verify the whole grid. Use manual positioning below.</p>
       )}
       {r.positions && (
@@ -67,7 +79,7 @@ function Review({ w, result: r }: { w: W; result: Alignment }) {
           })}
         </div>
       )}
-      {r.positions && !r.overlap && (
+      {r.positions && !r.partialGrid && !r.overlap && (
         <p className="weak-join">Overlap varies. Check the spacing manually.</p>
       )}
       {r.positions && (
@@ -105,6 +117,7 @@ function Review({ w, result: r }: { w: W; result: Alignment }) {
             onChange={(e) => setChoices({ ...choices, trim: e.target.checked })}
           />
           Trim {dimension(r.trim)} {unit} from each edge
+          {r.framed ? ' and join matching pages' : ''}
         </label>
       )}
       {choices.trim && choices.overlap && (

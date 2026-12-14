@@ -3,6 +3,7 @@ import type { useProjectDocument } from './useProjectDocument'
 import {
   ALIGNMENT_LIMIT,
   suggestedAssembly,
+  suggestGrid,
   type Alignment,
   type AlignmentChoices,
 } from '../lib/alignment'
@@ -113,7 +114,10 @@ export function useAlignment({
     setError('')
     setMessage('Comparing artwork and registration marks along the page edges…')
     try {
-      const result = await c.source.analyzeJoins(c.pages, c.visibility)
+      const result = suggestGrid(
+        await c.source.analyzeJoins(c.pages, c.visibility),
+        c.assembly,
+      )
       setReview({ patterns: c.patterns, result })
       const change =
         auto &&
@@ -123,7 +127,7 @@ export function useAlignment({
       if (change) await perform(c, result, auto, true)
       else
         setMessage(
-          result.positions
+          result.positions || result.framed
             ? 'Check the proposed joins in Pattern before applying.'
             : 'No complete, unambiguous match. Review the page positions manually.',
         )

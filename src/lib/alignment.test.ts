@@ -3,6 +3,7 @@ import {
   analyze,
   alignmentOff,
   suggestedAssembly,
+  suggestGrid,
   type Scan,
 } from './alignment'
 import { gridGeometry, type Assembly } from './grid'
@@ -66,12 +67,49 @@ describe('optional alignment', () => {
     const prefs = defaultPreferences()
     const legacy = JSON.parse(JSON.stringify(prefs))
     delete legacy.alignment
+    delete legacy.defaults.printCuts
     legacy.defaults.retileAt100 = true
     legacy.defaults.keepSheets = true
     expect(validatePreferences(legacy)).toEqual(prefs)
     expect(prefs.alignment).toEqual(alignmentOff)
     expect(prefs.defaults).not.toHaveProperty('keepSheets')
     expect(prefs.defaults).not.toHaveProperty('retileAt100')
+  })
+  it('suggests an adjacent partial match without overriding custom placements', () => {
+    const partial = {
+      ...result,
+      pages: [27, 28, 29, 30, 31],
+      framed: true,
+      positions: null,
+      overlap: 0,
+      matches: [
+        {
+          from: 28,
+          to: 29,
+          axis: 'right' as const,
+          score: 1,
+          reliable: true,
+          depth: 38,
+        },
+      ],
+    }
+    const proposal = suggestGrid(partial, base)
+    expect(proposal.positions?.slice(1, 3)).toEqual([
+      { col: 1, row: 0 },
+      { col: 2, row: 0 },
+    ])
+    expect(suggestedAssembly(proposal, base, all)).toMatchObject({
+      columns: 3,
+      rows: 2,
+      trim: 9.525,
+      overlap: 0,
+      joins: [{ from: 28, to: 29, axis: 'right' }],
+    })
+    expect(suggestGrid(partial, { ...base, columns: 3 })).toBe(partial)
+    expect(
+      suggestGrid(partial, { ...base, offsets: { 27: { x: 1, y: 0 } } }),
+    ).toBe(partial)
+    expect(suggestedAssembly(proposal, base, alignmentOff)).toEqual(base)
   })
   it('does not infer joins from blank sheets or a repeated border', () => {
     const pages = [scan(1), scan(2)]

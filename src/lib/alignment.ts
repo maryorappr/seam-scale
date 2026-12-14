@@ -32,6 +32,8 @@ export type Alignment = {
   width: number
   height: number
   matches: Match[]
+  framed?: boolean
+  partialGrid?: boolean
   positions: Position[] | null
   overlap: number
   trim: number
@@ -218,7 +220,8 @@ export function analyze(
   const depth = depths[Math.floor(depths.length / 2)] ?? 0
   const uniform = depths.every((d) => Math.abs(d - depth) <= 1)
   const mm = (n: number) => Number((n / px).toFixed(4))
-  const overlap = positions && uniform ? mm(depth) : 0
+  const repeated = uniform ? mm(depth) : 0
+  const overlap = positions ? repeated : 0
   const borders = profiles.flatMap((profile, i) => {
     const page = pages[i]
     return (Object.keys(profile) as (keyof Edges)[])
@@ -234,7 +237,7 @@ export function analyze(
       .map((side) => profile[side])
   })
   const framed =
-    overlap > 0 &&
+    repeated > 0 &&
     borders.every(
       (edge) => edge.margin > 0 && Math.abs(edge.margin - depth / 2) < 2,
     ) &&
@@ -269,8 +272,44 @@ export function analyze(
   const safeBlank = scans.every((s) => s.ink.some((v) => v > 35))
     ? Math.min(20, Math.floor(clearance / px) - 1)
     : 0
-  const trim = framed ? overlap / 2 : !overlap && safeBlank >= 2 ? safeBlank : 0
-  return { pages, width, height, matches, positions, overlap, trim }
+  const trim = framed
+    ? repeated / 2
+    : !repeated && safeBlank >= 2
+      ? safeBlank
+      : 0
+  return { pages, width, height, matches, positions, overlap, trim, framed }
+}
+
+// For a partial match, suggest a different row length only if it satisfies
+// every known seam without reordering pages or discarding hand placement.
+export function suggestGrid(result: Alignment, base: Assembly): Alignment {
+  if (
+    result.positions ||
+    !result.framed ||
+    Object.values(base.offsets ?? {}).some((o) => o.x || o.y)
+  )
+    return result
+  const links = result.matches.filter((m) => m.reliable)
+  const pages = result.pages
+  const columns = pages
+    .map((_, i) => i + 1)
+    .sort((a, b) => Math.abs(a - base.columns) - Math.abs(b - base.columns))
+    .find((n) =>
+      links.every(({ from, to, axis }) => {
+        const a = pages.indexOf(from),
+          b = pages.indexOf(to)
+        return axis === 'down' ? b === a + n : b === a + 1 && b % n !== 0
+      }),
+    )
+  if (!columns || columns === base.columns) return result
+  return {
+    ...result,
+    partialGrid: true,
+    positions: pages.map((_, i) => ({
+      col: i % columns,
+      row: Math.floor(i / columns),
+    })),
+  }
 }
 
 export function suggestedAssembly(
@@ -283,6 +322,10 @@ export function suggestedAssembly(
   const total =
     choices.overlap && overlap ? overlap : base.overlap + 2 * base.trim
   const next = { ...base, trim, overlap: Math.max(0, total - 2 * trim) }
+  if (result.framed && choices.trim && next.overlap === 0)
+    next.joins = result.matches
+      .filter((m) => m.reliable)
+      .map(({ from, to, axis }) => ({ from, to, axis }))
   if (positions && choices.arrange) {
     const columns = Math.max(...positions.map((p) => p.col)) + 1
     const rows = Math.max(...positions.map((p) => p.row)) + 1

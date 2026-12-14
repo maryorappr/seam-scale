@@ -7,6 +7,7 @@ export type Assembly = {
   rows?: number
   trim: number
   overlap: number
+  joins?: { from: number; to: number; axis: 'right' | 'down' }[]
   offsets?: Record<number, { x: number; y: number }>
 }
 export type GridCell = {
@@ -35,6 +36,19 @@ export function gridSizeError(
 
 export function gridGeometry(cells: GridCell[], options: Assembly) {
   if (!cells.length) throw new Error('Select at least one page to arrange.')
+  if (
+    options.joins !== undefined &&
+    (!Array.isArray(options.joins) ||
+      options.joins.length > 48 ||
+      options.joins.some(
+        (j) =>
+          !j ||
+          !Number.isInteger(j.from) ||
+          !Number.isInteger(j.to) ||
+          !['right', 'down'].includes(j.axis),
+      ))
+  )
+    throw Error('Invalid page joins.')
   const columns = options.columns
   const rows = options.rows ?? Math.ceil(cells.length / columns)
   const sizeError = gridSizeError(columns, rows, cells.length)
