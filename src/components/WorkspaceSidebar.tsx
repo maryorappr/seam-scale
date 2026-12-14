@@ -102,6 +102,7 @@ export function WorkspaceSidebar({
               <section>
                 <h2>Paper &amp; print</h2>
                 <PrintFields
+                  originalPages={w.layout?.originalPages ? w.layout : undefined}
                   settings={project.document}
                   update={project.update}
                 />

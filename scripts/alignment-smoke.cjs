@@ -94,13 +94,69 @@ async function run() {
   await js('(()=>{window.confirm=()=>true})()')
   await load()
   await click('.highlight-pages')
-  assert.equal(await count(), 9)
+  assert.equal(await count(), 3)
   assert.equal(await js('!!document.querySelector(".join-review")'), false)
+  // A brand-new, untouched import must have the original page boundaries,
+  // even when 10 mm printer margins would force extra Letter tiles.
+  assert.equal(
+    await js('document.querySelector("#retile-at-100").checked'),
+    false,
+  )
+  assert.deepEqual(
+    await js(
+      '[...document.querySelectorAll(".print-boundary-highlight")].map(e=>e.dataset.sheet)',
+    ),
+    ['A1', 'A2', 'B1'],
+  )
+  assert.equal(
+    await js(
+      'document.querySelectorAll(".alignment-guide,.sheet-label").length',
+    ),
+    0,
+  )
+  assert.ok(
+    await js(
+      'document.querySelector(".export-meta").textContent.includes("3 original PDF pages")',
+    ),
+  )
+  await click('.preview-export')
+  await until(
+    '!!document.querySelector(".pdf-preview[open]") && !document.querySelector(".save-preview").disabled',
+  )
+  assert.equal(
+    await js('document.querySelectorAll(".pdf-page-list>button").length'),
+    3,
+  )
+  await click('.save-preview')
+  await until('!document.querySelector(".pdf-preview")')
+  const untouched = await PDFDocument.load(await fs.readFile(out + '.pdf'))
+  assert.equal(untouched.getPageCount(), 3)
+  for (const page of untouched.getPages()) {
+    assert.ok(Math.abs(page.getWidth() - 594) < 0.01)
+    assert.ok(Math.abs(page.getHeight() - 774) < 0.01)
+  }
+  console.log(
+    'Fresh import saved exactly 3 original pages at 594 × 774 points.',
+  )
+  await click('#retile-at-100')
+  assert.equal(await count(), 9)
+  await click('#retile-at-100')
+  assert.equal(await count(), 3)
+  const scale = async (value) =>
+    js(
+      '(()=>{const r=document.querySelector("#scale");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(r,"' +
+        value +
+        '");r.dispatchEvent(new Event("input",{bubbles:true}))})()',
+    )
+  await scale(125)
+  assert.ok((await count()) > 3)
+  await scale(100)
+  assert.equal(await count(), 3)
   await click('.analyze-joins')
   await until('!!document.querySelector(".join-review")')
   console.log(await js('document.querySelector(".join-review").innerText'))
   assert.equal(await js('document.querySelectorAll(".strong-join").length'), 2)
-  assert.equal(await count(), 9)
+  assert.equal(await count(), 3)
   await click('.apply-alignment')
   await until('!document.querySelector(".export").disabled')
   console.log(await js('document.querySelector(".preview").innerText'))
@@ -124,7 +180,7 @@ async function run() {
     console.log('Private output', out)
   }
   await click('.undo-project')
-  assert.equal(await count(), 9)
+  assert.equal(await count(), 3)
   await click('.redo-project')
   assert.equal(await count(), 3)
   await click('.nudge-buttons button:last-child')

@@ -100,6 +100,8 @@ async function run() {
     await evaluate('document.querySelector(".error")?.textContent ?? ""'),
     '',
   )
+  // Exercise explicit Letter tiling and the assembly map at 100%.
+  await evaluate('document.querySelector("#retile-at-100").click()')
   await evaluate('document.querySelector("button.export").click()')
   await until(
     'document.querySelector(".status").textContent.includes("Saved printed-pattern.pdf")',
@@ -182,7 +184,9 @@ async function run() {
     'document.querySelector(".status").textContent.includes("Saved printed-pattern.pdf")',
   )
   const separate = await PDFDocument.load(await fs.readFile(output))
-  assert.equal(separate.getPageCount(), 4)
+  assert.equal(separate.getPageCount(), 2)
+  for (const page of separate.getPages())
+    assert.deepEqual(page.getSize(), { width: 300, height: 400 })
   function assertTemplatesOnly(document) {
     const contents = document.context
       .enumerateIndirectObjects()
@@ -239,7 +243,9 @@ async function run() {
     'document.querySelector(".status").textContent.includes("Saved printed-pattern.pdf")',
   )
   const joined = await PDFDocument.load(await fs.readFile(output))
-  assert.equal(joined.getPageCount(), 3) // map with calibration + two tiles for joined pages
+  assert.equal(joined.getPageCount(), 2) // original pages in the joined workspace
+  for (const page of joined.getPages())
+    assert.deepEqual(page.getSize(), { width: 300, height: 400 })
   assertTemplatesOnly(joined)
   async function inputValue(id, value) {
     await evaluate(

@@ -203,20 +203,24 @@ function App() {
             </p>
           )}
           <div className="preview-footer">
-            <span>
-              <i /> Paper boundaries ·{' '}
-              {guideStyle === 'none'
-                ? 'Alignment guides off'
-                : {
-                    corners: 'Corner guides',
-                    crosses: 'Cross guides',
-                    dashed: 'Dashed guides',
-                  }[guideStyle]}
-            </span>
+            {layout?.originalPages ? (
+              <span>Original pages · Print at Actual Size</span>
+            ) : (
+              <span>
+                <i /> Paper boundaries ·{' '}
+                {guideStyle === 'none'
+                  ? 'Alignment guides off'
+                  : {
+                      corners: 'Corner guides',
+                      crosses: 'Cross guides',
+                      dashed: 'Dashed guides',
+                    }[guideStyle]}
+              </span>
+            )}
             <strong>
               {layout
                 ? workspace.sheets.ready
-                  ? `${layout.tiles.length} sheets · ${layout.sourceSheets ? 'Source grid' : layout.cols + ' across × ' + layout.rows + ' down'}`
+                  ? `${layout.tiles.length} ${layout.tiles.length === 1 ? 'sheet' : 'sheets'} · ${layout.sourceSheets ? 'Source grid' : layout.cols + ' across × ' + layout.rows + ' down'}`
                   : 'Checking sheets…'
                 : '—'}
             </strong>

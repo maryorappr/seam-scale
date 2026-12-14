@@ -7,10 +7,12 @@ export function PrintFields({
   settings,
   update,
   prefix = '',
+  originalPages,
 }: {
   settings: DocumentSettings
   update: (fields: Partial<DocumentSettings>, key?: string) => void
   prefix?: string
+  originalPages?: { paperWidth: number; paperHeight: number }
 }) {
   const {
     unit,
@@ -55,227 +57,257 @@ export function PrintFields({
     update({ overlap: value }, 'overlap')
   return (
     <>
-      <div className="dimensions">
-        <div className="field">
-          <label htmlFor={prefix + 'paper'}>Paper</label>
-          <select
-            id={prefix + 'paper'}
-            value={paper}
-            onChange={(e) => setPaper(e.target.value as Paper)}
-          >
-            <option>Letter</option>
-            <option>A4</option>
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor={prefix + 'orientation'}>Orientation</label>
-          <select
-            id={prefix + 'orientation'}
-            value={landscape ? 'landscape' : 'portrait'}
-            onChange={(e) => setLandscape(e.target.value === 'landscape')}
-          >
-            <option value="portrait">Portrait</option>
-            <option value="landscape">Landscape</option>
-          </select>
-        </div>
-      </div>
-      <div className="dimensions">
-        <div className="field">
-          <label htmlFor={prefix + 'margin'}>Margins</label>
-          <div className="input-unit">
-            <input
-              id={prefix + 'margin'}
-              type="number"
-              min={fromMm(5, unit)}
-              step="any"
-              value={margin === '' ? '' : displayNumber(Number(margin))}
-              onChange={(e) =>
-                setMargin(
-                  e.target.value === ''
-                    ? ''
-                    : String(toMm(Number(e.target.value), unit)),
-                )
-              }
-            />
-            <span>{unit}</span>
-          </div>
-        </div>
-        <div className="field">
-          <label htmlFor={prefix + 'overlap'}>Print overlap</label>
-          <div className="input-unit">
-            <input
-              id={prefix + 'overlap'}
-              type="number"
-              min="0"
-              step="any"
-              value={overlap === '' ? '' : displayNumber(Number(overlap))}
-              onChange={(e) =>
-                setOverlap(
-                  e.target.value === ''
-                    ? ''
-                    : String(toMm(Number(e.target.value), unit)),
-                )
-              }
-            />
-            <span>{unit}</span>
-          </div>
-        </div>
-      </div>
       <label className="check-label">
         <input
           type="checkbox"
-          id={prefix + 'keep-sheets'}
-          checked={settings.keepSheets}
-          onChange={(e) => update({ keepSheets: e.target.checked })}
+          id={prefix + 'retile-at-100'}
+          checked={settings.retileAt100}
+          onChange={(e) => update({ retileAt100: e.target.checked })}
         />
-        Keep source sheets when they fit
+        Re-tile at 100%
       </label>
+      {originalPages && (
+        <strong>
+          Original sheet · {measurement(originalPages.paperWidth, unit)} ×{' '}
+          {measurement(originalPages.paperHeight, unit)}
+        </strong>
+      )}
       <p className="hint">
-        Uses the original grid and source overlap instead of print overlap.
-        Larger pages tile at the chosen scale.
+        {originalPages
+          ? 'Check that your printer can print the page at Actual Size. Turn on re-tiling for Letter or A4, margins, guides and a calibration map.'
+          : 'These settings apply when you resize, trim, overlap or move pages off grid. Re-tiling also applies them to untouched pages.'}
       </p>
-      <div className="dimensions">
-        <div className="field">
-          <label htmlFor={prefix + 'guide-style'}>Alignment guides</label>
-          <select
-            id={prefix + 'guide-style'}
-            value={guideStyle}
-            onChange={(e) =>
-              setGuideStyle(
-                e.target.value as NonNullable<Settings['guideStyle']>,
-              )
-            }
-          >
-            <option value="corners">Small corners</option>
-            <option value="crosses">Small crosses</option>
-            <option value="dashed">Dashed edges</option>
-            <option value="none">Off</option>
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor={prefix + 'guide-size'}>Mark size</label>
-          <select
-            id={prefix + 'guide-size'}
-            value={guideSize}
-            disabled={guideStyle === 'none' || guideStyle === 'dashed'}
-            onChange={(e) => setGuideSize(Number(e.target.value))}
-          >
-            {[1, 2, 4].map((value) => (
-              <option key={value} value={value}>
-                {measurement(value, unit)}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-      <div className="field guide-darkness">
-        <label htmlFor={prefix + 'guide-darkness'}>
-          Guide darkness{' '}
-          <output htmlFor={prefix + 'guide-darkness'}>{guideDarkness}%</output>
-        </label>
-        <input
-          id={prefix + 'guide-darkness'}
-          type="range"
-          min="10"
-          max="100"
-          step="5"
-          value={guideDarkness}
-          disabled={guideStyle === 'none'}
-          onChange={(e) => setGuideDarkness(Number(e.target.value))}
-        />
-        <small>
-          Light to dark · Applies to preview and printed alignment guides.
-        </small>
-      </div>
-      <label className="check-label sheet-labels">
-        <input
-          id={prefix + 'sheet-labels'}
-          type="checkbox"
-          checked={showLabels}
-          onChange={(e) => setShowLabels(e.target.checked)}
-        />
-        Show small sheet labels
-      </label>
-      <div className="print-note">
-        <strong>Print check</strong>
-        <label className="check-label">
-          <input
-            id={prefix + 'include-calibration'}
-            type="checkbox"
-            checked={includeCalibration}
-            onChange={(e) => setIncludeCalibration(e.target.checked)}
-          />
-          Include calibration square
-        </label>
-        <label className="check-label">
-          <input
-            id={prefix + 'separate-calibration'}
-            type="checkbox"
-            disabled={!includeCalibration}
-            checked={separateCalibration}
-            onChange={(e) => update({ separateCalibration: e.target.checked })}
-          />
-          Use a separate page
-        </label>
-        <div className="field">
-          <label htmlFor={prefix + 'calibration-size'}>Square size</label>
-          <select
-            id={prefix + 'calibration-size'}
-            value={calibrationPreset}
-            disabled={!includeCalibration}
-            onChange={(e) => {
-              const preset = CALIBRATION_PRESETS.find(
-                (item) => item.value === e.target.value,
-              )
-              update({
-                calibrationPreset: e.target.value,
-                ...(preset ? { calibrationSize: String(preset.mm) } : {}),
-              })
-            }}
-          >
-            {CALIBRATION_PRESETS.map((item) => (
-              <option key={item.value} value={item.value}>
-                {item.label}
-              </option>
-            ))}
-            <option value="custom">Custom size</option>
-          </select>
-        </div>
-        {calibrationPreset === 'custom' && (
+      <fieldset
+        className="controls-lock"
+        disabled={!!originalPages}
+        hidden={!!originalPages}
+      >
+        <div className="dimensions">
           <div className="field">
-            <label htmlFor={prefix + 'custom-calibration'}>
-              Side length ({unit})
-            </label>
-            <input
-              id={prefix + 'custom-calibration'}
-              type="number"
-              min={fromMm(5, unit)}
-              step="any"
-              disabled={!includeCalibration}
-              value={
-                calibrationSize === ''
-                  ? ''
-                  : displayNumber(Number(calibrationSize))
-              }
+            <label htmlFor={prefix + 'paper'}>Paper</label>
+            <select
+              id={prefix + 'paper'}
+              value={paper}
+              onChange={(e) => setPaper(e.target.value as Paper)}
+            >
+              <option>Letter</option>
+              <option>A4</option>
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor={prefix + 'orientation'}>Orientation</label>
+            <select
+              id={prefix + 'orientation'}
+              value={landscape ? 'landscape' : 'portrait'}
+              onChange={(e) => setLandscape(e.target.value === 'landscape')}
+            >
+              <option value="portrait">Portrait</option>
+              <option value="landscape">Landscape</option>
+            </select>
+          </div>
+        </div>
+        <div className="dimensions">
+          <div className="field">
+            <label htmlFor={prefix + 'margin'}>Margins</label>
+            <div className="input-unit">
+              <input
+                id={prefix + 'margin'}
+                type="number"
+                min={fromMm(5, unit)}
+                step="any"
+                value={margin === '' ? '' : displayNumber(Number(margin))}
+                onChange={(e) =>
+                  setMargin(
+                    e.target.value === ''
+                      ? ''
+                      : String(toMm(Number(e.target.value), unit)),
+                  )
+                }
+              />
+              <span>{unit}</span>
+            </div>
+          </div>
+          <div className="field">
+            <label htmlFor={prefix + 'overlap'}>Print overlap</label>
+            <div className="input-unit">
+              <input
+                id={prefix + 'overlap'}
+                type="number"
+                min="0"
+                step="any"
+                value={overlap === '' ? '' : displayNumber(Number(overlap))}
+                onChange={(e) =>
+                  setOverlap(
+                    e.target.value === ''
+                      ? ''
+                      : String(toMm(Number(e.target.value), unit)),
+                  )
+                }
+              />
+              <span>{unit}</span>
+            </div>
+          </div>
+        </div>
+        <label className="check-label">
+          <input
+            type="checkbox"
+            id={prefix + 'keep-sheets'}
+            checked={settings.keepSheets}
+            onChange={(e) => update({ keepSheets: e.target.checked })}
+          />
+          Keep source sheets when they fit
+        </label>
+        <p className="hint">
+          Uses the original grid and source overlap instead of print overlap.
+          Larger pages tile at the chosen scale.
+        </p>
+        <div className="dimensions">
+          <div className="field">
+            <label htmlFor={prefix + 'guide-style'}>Alignment guides</label>
+            <select
+              id={prefix + 'guide-style'}
+              value={guideStyle}
               onChange={(e) =>
-                setCalibrationSize(
-                  e.target.value === ''
-                    ? ''
-                    : String(toMm(Number(e.target.value), unit)),
+                setGuideStyle(
+                  e.target.value as NonNullable<Settings['guideStyle']>,
                 )
               }
-            />
+            >
+              <option value="corners">Small corners</option>
+              <option value="crosses">Small crosses</option>
+              <option value="dashed">Dashed edges</option>
+              <option value="none">Off</option>
+            </select>
           </div>
-        )}
-        <p>
-          {includeCalibration
-            ? (separateCalibration
-                ? 'Print page 2 first.'
-                : 'The square is on the first assembly map.') +
-              ' Use 100% / Actual Size and measure both sides.'
-            : 'Calibration is off.'}
-        </p>
-      </div>
+          <div className="field">
+            <label htmlFor={prefix + 'guide-size'}>Mark size</label>
+            <select
+              id={prefix + 'guide-size'}
+              value={guideSize}
+              disabled={guideStyle === 'none' || guideStyle === 'dashed'}
+              onChange={(e) => setGuideSize(Number(e.target.value))}
+            >
+              {[1, 2, 4].map((value) => (
+                <option key={value} value={value}>
+                  {measurement(value, unit)}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <div className="field guide-darkness">
+          <label htmlFor={prefix + 'guide-darkness'}>
+            Guide darkness{' '}
+            <output htmlFor={prefix + 'guide-darkness'}>
+              {guideDarkness}%
+            </output>
+          </label>
+          <input
+            id={prefix + 'guide-darkness'}
+            type="range"
+            min="10"
+            max="100"
+            step="5"
+            value={guideDarkness}
+            disabled={guideStyle === 'none'}
+            onChange={(e) => setGuideDarkness(Number(e.target.value))}
+          />
+          <small>
+            Light to dark · Applies to preview and printed alignment guides.
+          </small>
+        </div>
+        <label className="check-label sheet-labels">
+          <input
+            id={prefix + 'sheet-labels'}
+            type="checkbox"
+            checked={showLabels}
+            onChange={(e) => setShowLabels(e.target.checked)}
+          />
+          Show small sheet labels
+        </label>
+        <div className="print-note">
+          <strong>Print check</strong>
+          <label className="check-label">
+            <input
+              id={prefix + 'include-calibration'}
+              type="checkbox"
+              checked={includeCalibration}
+              onChange={(e) => setIncludeCalibration(e.target.checked)}
+            />
+            Include calibration square
+          </label>
+          <label className="check-label">
+            <input
+              id={prefix + 'separate-calibration'}
+              type="checkbox"
+              disabled={!includeCalibration}
+              checked={separateCalibration}
+              onChange={(e) =>
+                update({ separateCalibration: e.target.checked })
+              }
+            />
+            Use a separate page
+          </label>
+          <div className="field">
+            <label htmlFor={prefix + 'calibration-size'}>Square size</label>
+            <select
+              id={prefix + 'calibration-size'}
+              value={calibrationPreset}
+              disabled={!includeCalibration}
+              onChange={(e) => {
+                const preset = CALIBRATION_PRESETS.find(
+                  (item) => item.value === e.target.value,
+                )
+                update({
+                  calibrationPreset: e.target.value,
+                  ...(preset ? { calibrationSize: String(preset.mm) } : {}),
+                })
+              }}
+            >
+              {CALIBRATION_PRESETS.map((item) => (
+                <option key={item.value} value={item.value}>
+                  {item.label}
+                </option>
+              ))}
+              <option value="custom">Custom size</option>
+            </select>
+          </div>
+          {calibrationPreset === 'custom' && (
+            <div className="field">
+              <label htmlFor={prefix + 'custom-calibration'}>
+                Side length ({unit})
+              </label>
+              <input
+                id={prefix + 'custom-calibration'}
+                type="number"
+                min={fromMm(5, unit)}
+                step="any"
+                disabled={!includeCalibration}
+                value={
+                  calibrationSize === ''
+                    ? ''
+                    : displayNumber(Number(calibrationSize))
+                }
+                onChange={(e) =>
+                  setCalibrationSize(
+                    e.target.value === ''
+                      ? ''
+                      : String(toMm(Number(e.target.value), unit)),
+                  )
+                }
+              />
+            </div>
+          )}
+          <p>
+            {includeCalibration
+              ? (separateCalibration
+                  ? 'Print page 2 first.'
+                  : 'The square is on the first assembly map.') +
+                ' Use 100% / Actual Size and measure both sides.'
+              : 'Calibration is off.'}
+          </p>
+        </div>
+      </fieldset>
       <label className="check-label">
         <input
           id={prefix + 'skip-blank'}
@@ -328,7 +360,9 @@ export function ExportActions({
         {layout
           ? !sheets.ready
             ? 'Checking for blank sheets…'
-            : `${tileCount} pattern sheet${tileCount === 1 ? '' : 's'} + ${mapCount} assembly map${mapCount === 1 ? '' : 's'}${includeCalibration && project.separateCalibration ? ' + calibration page' : ''}`
+            : layout.originalPages
+              ? `${tileCount} original PDF page${tileCount === 1 ? '' : 's'} · 100%`
+              : `${tileCount} pattern sheet${tileCount === 1 ? '' : 's'} + ${mapCount} assembly map${mapCount === 1 ? '' : 's'}${includeCalibration && project.separateCalibration ? ' + calibration page' : ''}`
           : 'Adjust settings to prepare your export'}
       </p>
     </div>
