@@ -50,6 +50,6 @@ When running Electron inside a tool sandbox, Windows AppContainer ACL restrictio
 
 ## Distribution limitations
 
-The build is unsigned and currently uses Electron's default application icon. Signing, installer polish, project persistence, updates, and additional platforms remain later work. No hosted release or GitHub remote has been created.
+The build is unsigned and currently uses Electron's default application icon. Signing, installer polish, project persistence, updates, and additional platforms remain later work. Source is published at [maryorappr/stitchscale](https://github.com/maryorappr/stitchscale); no hosted binary release has been created.
 
 The packaging toolchain currently reports moderate transitive dependency advisories in older glob/minimatch consumers. The high-severity tar dependency was updated using a tar 8 override. These are development/build dependencies; check `npm audit --omit=dev` separately for shipped production dependencies. Avoid `npm audit fix --force`, which currently proposes a builder downgrade. Revisit the override and transitive advisories when upgrading the packaging toolchain.

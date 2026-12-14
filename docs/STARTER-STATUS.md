@@ -21,4 +21,4 @@ Desktop version 0.2.1 fixes encrypted-document import failures using a selected-
 - Physical printer calibration and assembled-page measurements.
 - Representative pattern samples, embroidery machine/formats/hoop, and resize examples.
 
-The starter is not a completed pattern MVP. It has no embroidery support or project persistence yet. The Windows build is unsigned. No GitHub remote, hosted release, or redistribution license has been created.
+The starter is not a completed pattern MVP. It has no embroidery support or project persistence yet. The Windows build is unsigned. Source is published in the public [maryorappr/stitchscale](https://github.com/maryorappr/stitchscale) repository. No hosted binary release or redistribution license has been created.
