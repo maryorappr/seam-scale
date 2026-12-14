@@ -4,7 +4,7 @@ A Windows desktop workspace for resizing sewing patterns, planning home printing
 
 ## Status
 
-**0.6.0** adds optional page alignment and printing by source page. The workspace keeps the pattern visible while you edit in Pattern, Size and Print tabs. Set defaults and screen colors under **Edit → Preferences**. The first assembly map includes a 2-inch test square by default. [Read the Phase 1 walkthrough, limits and printer checks](docs/PHASE-1.md).
+**0.6.1** preserves the original sheet count and dimensions on fresh imports at 100%. The workspace keeps the pattern visible while you edit in Pattern, Size and Print tabs. Set defaults and screen colors under **Edit → Preferences**. The first assembly map includes a 2-inch test square by default. [Read the Phase 1 walkthrough, limits and printer checks](docs/PHASE-1.md).
 
 Pattern preparation desktop MVP. Source repository: [maryorappr/stitchscale](https://github.com/maryorappr/stitchscale). The application processes files locally; no hosted processing service is required.
 
@@ -16,9 +16,15 @@ Version 0.4.0 adds editable project files, undo/redo, automatic desktop recovery
 
 ## Open the Windows app
 
-Build output: `release/0.6.0/StitchScale-0.6.0-Windows-x64.exe`. The unpacked app is `release/0.6.0/win-unpacked/StitchScale.exe`. Double-click to open; no installer is required. These are unsigned development builds. Use **Save project** to keep the editable arrangement in a self-contained `.stitchscale` file. An exported PDF is a separate print output.
+Build output: `release/0.6.1/StitchScale-0.6.1-Windows-x64.exe`. The unpacked app is `release/0.6.1/win-unpacked/StitchScale.exe`. Double-click to open; no installer is required. These are unsigned development builds. Use **Save project** to keep the editable arrangement in a self-contained `.stitchscale` file. An exported PDF is a separate print output.
 
 Version 0.2.1 fixes the encrypted-document error encountered after selecting pages. Selected pages of these PDFs are rendered at up to 300 dpi while retaining exact physical dimensions, then assembled/scaled normally. Large enlargements can soften image-based lines. Documents requiring an opening password still need a copy that opens without one.
+
+## Print at the original size
+
+Select your template pages and leave the scale at 100%. Each selected page exports at its own size. The workspace grid is an arrangement aid. An empty grid cell takes no paper. The app adds no guides, sheet labels, assembly map or calibration page in this mode. The printable PDF may be a different size from the paper in your printer. Check the printer's edge clearance and print at Actual Size.
+
+Change either scale, trim or overlap the originals, move a page off grid, or choose **Print → Re-tile at 100%** to generate print sheets with margins, guides and a map. For future imports this switch also appears under **Preferences → Print defaults**. Returning both scales to 100% restores original pages when the other tiling conditions are off. Older saved projects retain their prior tiling to keep manual exclusions in the same positions. Turn off **Re-tile at 100%** to use original pages in those projects.
 
 ## Align a tiled pattern
 

@@ -1,6 +1,6 @@
 # Phase 1 · Scale a PDF sewing pattern for a home printer
 
-**Status for 0.6.0 — Software workflow implemented. Physical print acceptance pending.**
+**Status for 0.6.1 — Software workflow implemented. Physical print acceptance pending.**
 
 The goal is to go from a PDF to a correctly sized paper pattern without manually reconstructing a print layout in Acrobat. StitchScale can select the artwork, assemble it, resize it, preview the sheets, and save a print-ready PDF. The remaining decision is whether the packaged app and the actual printer reproduce a known distance and a clean join on paper.
 
@@ -9,7 +9,7 @@ The goal is to go from a PDF to a correctly sized paper pattern without manually
 Suppose a pattern has 15 pages of instructions followed by three template pages. The finished pattern should be 75% larger.
 
 1. In **Pattern**, open the PDF and choose **From here to end** on page 16. Check that only 16–18 are selected. If the PDF exposes size layers, keep the desired size and any shared markings.
-2. Use **One pattern joined in a grid**. For an L-shaped layout start with two columns and two rows. Check the publisher's alignment marks, trim and repeated edges. Drag to swap pages, or turn off **Snap to grid** to make small adjustments. The fourth cell can stay empty. **Check alignment & margins** can suggest placement, repeated edge depth and trim for 2–24 matching pages. Review the suggested grid before applying it.
+2. Use **One pattern joined in a grid**. For an L-shaped layout start with two columns and two rows. Check the publisher's alignment marks, trim and repeated edges. Drag to swap pages, or turn off **Snap to grid** to make small adjustments. The fourth cell can stay empty. At 100%, an untouched grid exports only the selected pages at their original dimensions. Use **Print → Re-tile at 100%** to add printer margins and a calibration map without changing size. **Check alignment & margins** can suggest placement, repeated edge depth and trim for 2–24 matching pages. Review the suggested grid before applying it.
 3. In **Size**, leave width and height linked and enter **175%**. A 100 mm reference line in the original artwork should now measure 175 mm. The project's target width includes blank space around pieces, so use a known scale factor when the measurement belongs to a specific piece.
 4. In **Print**, choose the paper in the printer, its orientation, margins and overlap. Turn on **Highlight pages** to see where new sheets cross the original pages. When each trimmed page fits the paper, **Keep source sheets when they fit** omits unused cells. At larger sizes, enable blank skipping to check each output sheet.
 5. Open **Preview PDF**. Check the illustrated map, skipped positions, faint lines and any joins. Restore any needed sheet. Save from this window to keep exactly the PDF shown.
@@ -43,11 +43,11 @@ Limits include a 25 MB input PDF, 1,000 source pages, 200 selected pages, 400 so
 
 ## Evidence and remaining checks
 
-The 0.6.0 local suite includes **91 core tests, 10 native and release-policy tests and six Electron workflows**. The Windows workflow runs the same groups before packaging. Native file-dialog choices are simulated in unattended tests.
+The 0.6.1 local suite includes **94 core tests, 10 native and release-policy tests and six Electron workflows**. The Windows workflow runs the same groups before packaging. Native file-dialog choices are simulated in unattended tests.
 
 - The tests examine actual PDF page dimensions, clipping bounds, guide marks, square dimensions under unequal scaling, old-project compatibility and handling of skipped templates.
 - The encrypted regression creates an 18-page fixture, selects 16–18 and checks exported pixels. This is a reproduction of the reported scenario using synthetic artwork. The original pattern file still needs a hands-on check.
-- The alignment workflow checks a three-page L-shaped pattern, undo, manual nudging, three printed sheets plus an illustrated map, project reopening and opt-in import defaults.
+- The alignment workflow first verifies that three untouched pages produce exactly three pages at the source dimensions, then checks a three-page L-shaped pattern, undo, manual nudging, three printed sheets plus an illustrated map, project reopening and opt-in import defaults.
 - The desktop workflows exercise real pointer movement, undo and redo, layer visibility, reopening after moving the source, recovery, compact-window scrolling and settings persistence. The preferences workflow generates a reference print for both supported paper sizes.
 
 ### Physical acceptance run
