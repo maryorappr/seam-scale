@@ -86,7 +86,7 @@ async function printPdf(parent, value) {
   try {
     const options = await printOptions(bytes)
     directory = await fs.mkdtemp(
-      path.join(app.getPath('temp'), 'stitchscale-print-'),
+      path.join(app.getPath('temp'), 'seam-and-scale-print-'),
     )
     file = path.join(directory, 'Seam and Scale pattern.pdf')
     await fs.writeFile(file, bytes, { flag: 'wx' })

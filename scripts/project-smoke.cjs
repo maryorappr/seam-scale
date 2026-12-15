@@ -1,7 +1,7 @@
 const { app, dialog, Menu } = require('electron')
-if (process.env.STITCHSCALE_TEST_DATA_DIR) {
-  app.setPath('userData', process.env.STITCHSCALE_TEST_DATA_DIR)
-  app.setPath('sessionData', process.env.STITCHSCALE_TEST_DATA_DIR)
+if (process.env.SEAM_AND_SCALE_TEST_DATA_DIR) {
+  app.setPath('userData', process.env.SEAM_AND_SCALE_TEST_DATA_DIR)
+  app.setPath('sessionData', process.env.SEAM_AND_SCALE_TEST_DATA_DIR)
 }
 const assert = require('node:assert/strict')
 const fs = require('node:fs/promises')
@@ -23,15 +23,17 @@ const timeout = setTimeout(() => {
   app.exit(1)
 }, 180_000)
 async function run() {
-  temp = await fs.mkdtemp(path.join(os.tmpdir(), 'stitchscale-project-'))
+  temp = await fs.mkdtemp(path.join(os.tmpdir(), 'seam-and-scale-project-'))
   await fs.mkdir(path.join(temp, 'user-data'))
   app.setPath(
     'userData',
-    process.env.STITCHSCALE_TEST_DATA_DIR ??
-      (await fs.mkdtemp(path.join(os.tmpdir(), 'stitchscale-test-session-'))),
+    process.env.SEAM_AND_SCALE_TEST_DATA_DIR ??
+      (await fs.mkdtemp(
+        path.join(os.tmpdir(), 'seam-and-scale-test-session-'),
+      )),
   )
   const input = path.join(temp, 'layered.pdf')
-  const project = path.join(temp, 'saved.stitchscale')
+  const project = path.join(temp, 'saved.seamproject')
   const output = path.join(temp, 'printed.pdf')
   const doc = await PDFDocument.create()
   // Exceed fflate's async ZIP/unzip thresholds so the real renderer exercises
@@ -187,10 +189,10 @@ async function run() {
   await click('.add-piece')
   await inputValue('piece-name', 'Eyes')
   await click('.apply-piece')
-  await click('.back-controls')
+  await click('.toggle-piece-editor')
   await click('.save-project-as')
   await until(
-    'document.querySelector(".status").textContent.includes("Saved project saved.stitchscale") && !document.querySelector(".save-project").disabled',
+    'document.querySelector(".status").textContent.includes("Saved project saved.seamproject") && !document.querySelector(".save-project").disabled',
   )
   assert.equal(saves, 1)
   const manifest = JSON.parse(
@@ -226,12 +228,12 @@ async function run() {
       'document.querySelector(".piece-editor").textContent.includes("Eyes")',
     ),
   )
-  await click('.back-controls')
+  await click('.toggle-piece-editor')
   await click('#tab-pattern')
   const dialogsBeforeSave = saves
   await click('.save-project')
   await until(
-    'document.querySelector(".status").textContent.includes("Saved project saved.stitchscale") && !document.querySelector(".save-project").disabled',
+    'document.querySelector(".status").textContent.includes("Saved project saved.seamproject") && !document.querySelector(".save-project").disabled',
   )
   assert.equal(
     saves,
@@ -269,7 +271,7 @@ async function run() {
       'document.querySelector(".project-toolbar").textContent.includes("Unsaved changes")',
     ),
   )
-  selectedProject = path.join(temp, 'corrupt.stitchscale')
+  selectedProject = path.join(temp, 'corrupt.seamproject')
   await fs.writeFile(selectedProject, Buffer.from('PK\x03\x04bad archive'))
   await click('.toggle-project-library')
   await click('.browse-projects')
@@ -353,7 +355,7 @@ async function run() {
     app.getPath('userData'),
     'Projects',
     'Final pattern',
-    'Project.stitchscale',
+    'Project.seamproject',
   )
   const finalManifest = JSON.parse(
     strFromU8(unzipSync(await fs.readFile(libraryFile))['project.json']),

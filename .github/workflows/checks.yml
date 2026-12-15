@@ -1,9 +1,20 @@
-name: Windows checks
+name: Desktop checks
 
 on:
   pull_request:
   workflow_dispatch:
   workflow_call:
+    secrets:
+      MAC_CSC_LINK:
+        required: false
+      MAC_CSC_KEY_PASSWORD:
+        required: false
+      APPLE_ID:
+        required: false
+      APPLE_APP_SPECIFIC_PASSWORD:
+        required: false
+      APPLE_TEAM_ID:
+        required: false
 
 permissions:
   contents: read
@@ -42,6 +53,8 @@ jobs:
         run: node scripts/electron.mjs scripts/reduction-smoke.cjs
       - name: Central project library and managed recovery
         run: node scripts/electron.mjs scripts/project-library-smoke.cjs
+      - name: Canvas tools and traced pieces saved in Projects
+        run: node scripts/electron.mjs scripts/canvas-tools-smoke.cjs
       - name: Build portable application
         run: npm run dist -- --publish never
       - name: Version and checksum
@@ -72,3 +85,80 @@ jobs:
           path: release/*preview.png
           if-no-files-found: ignore
           retention-days: 7
+
+  macos:
+    name: Test and package macOS app (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+          - arch: x64
+            runner: macos-15-intel
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Desktop UI, import, layout, sizing, and export regressions
+        run: node scripts/electron.mjs scripts/desktop-smoke.cjs
+      - name: Build and verify disk image
+        id: dmg
+        env:
+          MAC_ARCH: ${{ matrix.arch }}
+          CSC_LINK: ${{ github.ref == 'refs/heads/main' && secrets.MAC_CSC_LINK || '' }}
+          CSC_KEY_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.MAC_CSC_KEY_PASSWORD || '' }}
+          APPLE_ID: ${{ github.ref == 'refs/heads/main' && secrets.APPLE_ID || '' }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ github.ref == 'refs/heads/main' && secrets.APPLE_TEAM_ID || '' }}
+        shell: bash
+        run: |
+          if [[ -n "$CSC_LINK" ]]; then
+            : "${APPLE_ID:?Set APPLE_ID for notarization}"
+            : "${APPLE_APP_SPECIFIC_PASSWORD:?Set APPLE_APP_SPECIFIC_PASSWORD for notarization}"
+            : "${APPLE_TEAM_ID:?Set APPLE_TEAM_ID for notarization}"
+            signing=(--config.forceCodeSigning=true --config.mac.notarize=true)
+          else
+            # An empty CSC_LINK is treated as a certificate path by electron-builder.
+            unset CSC_LINK CSC_KEY_PASSWORD
+            # electron-builder skips signing on pull requests unless enabled, even for ad hoc signatures.
+            export CSC_FOR_PULL_REQUEST=true
+            signing=(--config.mac.identity=- --config.mac.hardenedRuntime=false --config.mac.notarize=false)
+          fi
+          npm exec -- electron-builder --mac "--$MAC_ARCH" --publish never "${signing[@]}"
+
+          version=$(node -p "require('./package.json').version")
+          cd "release/$version"
+          image="SeamAndScale-$version-macOS-$MAC_ARCH.dmg"
+          mount_dir=$(mktemp -d)
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount_dir" "$image"
+          trap 'hdiutil detach "$mount_dir"' EXIT
+          app="$mount_dir/Seam & Scale.app"
+          case "$MAC_ARCH" in
+            arm64) macho_arch=arm64 ;;
+            x64) macho_arch=x86_64 ;;
+          esac
+          lipo -verify_arch "$macho_arch" "$app/Contents/MacOS/Seam & Scale"
+          codesign --verify --deep --strict "$app"
+          if [[ -n "${CSC_LINK:-}" ]]; then
+            xcrun stapler validate "$app"
+          fi
+          shasum -a 256 "$image" > "SHA256SUMS-macOS-$MAC_ARCH.txt"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-dmg-${{ matrix.arch }}-${{ github.sha }}
+          path: |
+            release/${{ steps.dmg.outputs.version }}/SeamAndScale-${{ steps.dmg.outputs.version }}-macOS-${{ matrix.arch }}.dmg
+            release/${{ steps.dmg.outputs.version }}/SHA256SUMS-macOS-${{ matrix.arch }}.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

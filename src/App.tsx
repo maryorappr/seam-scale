@@ -5,6 +5,13 @@ import { WorkspaceSidebar } from './components/WorkspaceSidebar'
 import { PreferencesDialog } from './components/PreferencesDialog'
 import { sheetSummary } from './lib/layout'
 import { measurement } from './lib/units'
+import { useEffect, useState } from 'react'
+import { useCanvasPan } from './hooks/useCanvasPan'
+import type { Segment } from './lib/vector-lines'
+import { CanvasToolPanel, type CanvasTool } from './components/CanvasToolPanel'
+import { MAX_OUTLINE_POINTS } from './lib/piece-artwork'
+import type { Pattern } from './lib/pattern'
+import { documentPrintPlan } from './lib/project-file'
 import { PageSelector } from './components/PageSelector'
 import { PatternCanvas } from './components/PatternCanvas'
 import { PdfPreview } from './components/PdfPreview'
@@ -42,6 +49,133 @@ function App() {
     excludePreviewSheet,
     savePdfPreview,
   } = workspace
+  const [pan, setPan] = useState(false)
+  const panHandlers = useCanvasPan(pan)
+  const [selectionTool, setSelectionTool] = useState<
+    (CanvasTool & { pattern: Pattern }) | null
+  >(null)
+  const tool =
+    selectionTool?.pattern === pattern &&
+    selectionTool.unit === unit &&
+    (['join', 'calibrate', 'straighten'].includes(selectionTool.mode)
+      ? workspace.activeTab === 'Pattern'
+      : workspace.activeTab === 'Size') &&
+    (selectionTool.mode !== 'trace' || workspace.showPieces)
+      ? selectionTool
+      : null
+  const points = tool?.points ?? []
+  const tracingPattern =
+    tool?.mode === 'trace' && !pattern?.rasterized ? pattern : null
+  const [vectorLines, setVectorLines] = useState<{
+    pattern: Pattern
+    lines: Segment[]
+  }>()
+  useEffect(() => {
+    if (!tracingPattern) return
+    let active = true
+    void import('./lib/import')
+      .then(({ patternVectorLines }) => patternVectorLines(tracingPattern))
+      .then((lines) => {
+        if (active) setVectorLines({ pattern: tracingPattern, lines })
+      })
+      .catch(() => {
+        if (active) setVectorLines({ pattern: tracingPattern, lines: [] })
+      })
+    return () => {
+      active = false
+    }
+  }, [tracingPattern])
+  const traceLines =
+    tracingPattern && vectorLines?.pattern === tracingPattern
+      ? vectorLines.lines
+      : undefined
+  const selectedPiece =
+    workspace.activeTab === 'Size' && workspace.showPieces
+      ? workspace.project.pieces.find(
+          (piece) =>
+            piece.id === workspace.selectedPieceId &&
+            piece.patternIndex === activePattern,
+        )
+      : undefined
+  const scaleDraft = workspace.pieceScaleDraft
+  const canPlacePiece =
+    selectedPiece?.resizeInPattern &&
+    !tool &&
+    (scaleDraft?.piece !== selectedPiece ||
+      scaleDraft.scalePercent === (selectedPiece.scalePercent ?? 100))
+  let canvasLayout = layout
+  let canvasPattern = workspace.sheets.patterns[activePattern]
+  if (selectedPiece && scaleDraft?.piece === selectedPiece && !tool) {
+    try {
+      const draft = documentPrintPlan({
+        ...workspace.project.document,
+        pieces: workspace.project.pieces.map((piece) =>
+          piece === selectedPiece
+            ? {
+                ...piece,
+                scalePercent: scaleDraft.scalePercent,
+                resizeInPattern: true,
+              }
+            : piece,
+        ),
+      })
+      canvasLayout = draft.layouts[activePattern]
+      canvasPattern = draft.patterns[activePattern]
+    } catch {
+      // Keep the last valid layout visible while the scale field is edited.
+    }
+  }
+  function openTool(mode: CanvasTool['mode']) {
+    if (!pattern) return
+    setPan(false)
+    setError('')
+    setSelectionTool(
+      tool?.mode === mode
+        ? null
+        : { pattern, mode, points: [], target: '', unit },
+    )
+  }
+
+  const toolPanel = tool && layout && pattern && (
+    <CanvasToolPanel
+      tool={tool}
+      settings={layout.settings}
+      busy={busy}
+      sourcePageAt={(point) => workspace.sourcePageAt(point)?.page}
+      onChange={(fields) => setSelectionTool({ ...tool, ...fields })}
+      onClose={() => setSelectionTool(null)}
+      onMeasure={workspace.applyMeasuredDistance}
+      onTrace={workspace.addTracedPiece}
+      onJoin={workspace.matchPagePoints}
+      pattern={pattern}
+      onScan={workspace.applyScanTransform}
+      vectorStatus={
+        !tracingPattern
+          ? ''
+          : !traceLines
+            ? 'Finding vector lines…'
+            : traceLines.length
+              ? 'Hold Alt to place a point freely.'
+              : 'No vector lines found.'
+      }
+    />
+  )
+  function toolControl(mode: CanvasTool['mode'], label: string) {
+    return (
+      <>
+        <button
+          className="canvas-command"
+          aria-expanded={tool?.mode === mode}
+          disabled={!layout || busy}
+          onClick={() => openTool(mode)}
+        >
+          {label}
+        </button>
+        {tool?.mode === mode && toolPanel}
+      </>
+    )
+  }
+
   return (
     <div className="app" onBlurCapture={workspace.project.endGroup}>
       <header className="topbar">
@@ -51,7 +185,7 @@ function App() {
           </span>
           Seam &amp; Scale
         </div>
-        {window.stitchscale && (
+        {window.seamAndScale && (
           <nav className="workspace-navigation" aria-label="Main navigation">
             <button
               className="show-workspace"
@@ -85,7 +219,31 @@ function App() {
         <ProjectLibraryPage workspace={workspace} />
       )}
       <main className="workspace" hidden={workspace.projectFiles.libraryOpen}>
-        <WorkspaceSidebar workspace={workspace} />
+        <WorkspaceSidebar
+          workspace={workspace}
+          onTabChange={(tab) => {
+            if (tab !== workspace.activeTab) setSelectionTool(null)
+            workspace.setActiveTab(tab)
+          }}
+          alignmentControl={toolControl('join', 'Align pages by marks')}
+          scanControl={
+            <>
+              <p className="hint">
+                {pattern?.scan?.calibrated
+                  ? 'Scan calibrated'
+                  : 'Scan size is provisional until calibrated.'}
+              </p>
+              {toolControl('calibrate', 'Calibrate scan')}
+              {toolControl('straighten', 'Straighten scan')}
+            </>
+          }
+          distanceControl={toolControl('measure', 'Resize by distance')}
+          pieceControl={toolControl('trace', 'Trace piece')}
+          onClosePiece={() => {
+            if (tool?.mode === 'trace') setSelectionTool(null)
+            workspace.setPieceScaleDraft(null)
+          }}
+        />
         <section className="preview" aria-label="Pattern preview">
           {patterns.length > 1 && (
             <div className="template-navigation">
@@ -127,12 +285,14 @@ function App() {
           <div className="preview-toolbar">
             <div className="pattern-readout">
               <strong>
-                {source
-                  ? (pattern?.sourcePages?.length === 1
-                      ? 'PDF page '
-                      : 'PDF pages ') +
-                    formatPageRange(pattern?.sourcePages ?? [])
-                  : 'Sample pattern'}
+                {pattern?.scan
+                  ? 'Scan'
+                  : source
+                    ? (pattern?.sourcePages?.length === 1
+                        ? 'PDF page '
+                        : 'PDF pages ') +
+                      formatPageRange(pattern?.sourcePages ?? [])
+                    : 'Sample pattern'}
               </strong>
               {layout && (
                 <span>
@@ -149,19 +309,40 @@ function App() {
             >
               Highlight pages
             </button>
-            <label htmlFor="zoom">
-              View{' '}
-              <select
+            <button
+              className="canvas-command"
+              aria-pressed={pan}
+              disabled={!layout || busy}
+              onClick={() => {
+                setSelectionTool(null)
+                setPan(!pan)
+                if (!pan && zoom <= 100) setZoom(150)
+              }}
+            >
+              Pan
+            </button>
+            <div className="canvas-zoom">
+              <label htmlFor="zoom">Zoom</label>
+              <input
                 id="zoom"
+                type="range"
+                min="50"
+                max="300"
+                step="5"
                 value={zoom}
+                aria-valuetext={zoom === 100 ? 'Fit' : `${zoom}% of fit`}
+                disabled={!layout}
                 onChange={(e) => setZoom(Number(e.target.value))}
+              />
+              <output htmlFor="zoom">{zoom}%</output>
+              <button
+                className="fit-canvas"
+                disabled={!layout || zoom === 100}
+                onClick={() => setZoom(100)}
               >
-                <option value="75">75%</option>
-                <option value="100">Fit</option>
-                <option value="150">150%</option>
-                <option value="200">200%</option>
-              </select>
-            </label>
+                Fit
+              </button>
+            </div>
           </div>
           {layout?.sheetWarning ? (
             <p className="sheet-warning">{layout.sheetWarning}</p>
@@ -176,28 +357,76 @@ function App() {
               </p>
             )
           )}
-          <div className="preview-stage">
-            {layout && pattern ? (
+          <div
+            className={`preview-stage${pan ? ' panning' : ''}`}
+            tabIndex={0}
+            aria-label={pan ? 'Pan canvas with arrow keys' : 'Pattern canvas'}
+            {...panHandlers}
+          >
+            {canvasLayout && pattern ? (
               <PatternCanvas
                 pattern={pattern}
-                layout={layout}
+                layout={canvasLayout}
+                pieceEdits={
+                  tool?.mode === 'trace' ? undefined : canvasPattern?.pieceEdits
+                }
                 zoom={zoom}
                 highlightPages={highlightPages}
                 colors={workspace.preferences.value.colors}
-                selectedPiece={
-                  workspace.showPieces
-                    ? workspace.project.pieces.find(
-                        (piece) =>
-                          piece.id === workspace.selectedPieceId &&
-                          piece.patternIndex === activePattern,
-                      )
+                selectedPiece={selectedPiece}
+                onMovePiece={
+                  canPlacePiece && !pan
+                    ? (position) => workspace.movePiece(selectedPiece, position)
+                    : undefined
+                }
+                onRotatePiece={
+                  canPlacePiece && !pan
+                    ? (angle) => workspace.rotatePiece(selectedPiece, angle)
                     : undefined
                 }
                 editing={
                   editingPages &&
                   !!pattern.parts &&
                   pattern.parts.length > 1 &&
-                  !workspace.showPieces
+                  !(workspace.activeTab === 'Size' && workspace.showPieces) &&
+                  !tool &&
+                  !pan
+                }
+                picker={
+                  tool
+                    ? {
+                        points,
+                        lines:
+                          tool.mode === 'trace' &&
+                          tool.snapLines !== false &&
+                          traceLines?.length
+                            ? traceLines
+                            : undefined,
+                        onPick: (point) => {
+                          if (
+                            points.length >=
+                            (tool.mode === 'trace' ? MAX_OUTLINE_POINTS : 2)
+                          )
+                            return
+                          setSelectionTool({
+                            ...tool,
+                            points: [
+                              ...points,
+                              {
+                                x: Math.min(
+                                  pattern.width,
+                                  Math.max(0, point.x),
+                                ),
+                                y: Math.min(
+                                  pattern.height,
+                                  Math.max(0, point.y),
+                                ),
+                              },
+                            ],
+                          })
+                        },
+                      }
+                    : undefined
                 }
                 busy={busy}
                 snap={snapPages}
@@ -294,9 +523,9 @@ function App() {
           busy={busy}
           error={error}
           onExclude={(key, exclude) => void excludePreviewSheet(key, exclude)}
-          onSave={() => void savePdfPreview()}
+          onSave={savePdfPreview}
           onPrint={
-            window.stitchscale?.printPdf
+            window.seamAndScale?.printPdf
               ? () => void workspace.printPattern()
               : undefined
           }

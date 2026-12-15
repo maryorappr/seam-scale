@@ -22,12 +22,12 @@ export function SourceControls({
   return (
     <section>
       <button className="import" disabled={busy} onClick={() => void open()}>
-        ＋ Open a PDF <span>Choose template pages · up to 25 MB</span>
+        ＋ Open pattern <span>PDF, PNG, or JPEG · up to 25 MB</span>
       </button>
       <input
         ref={input}
         type="file"
-        accept="application/pdf,.pdf"
+        accept=".pdf,.png,.jpg,.jpeg"
         hidden
         onChange={(e) => {
           const file = e.currentTarget.files?.[0]
@@ -69,7 +69,7 @@ export function SourceControls({
           </p>
         </>
       )}
-      {!source && (
+      {!source && !pattern?.scan && (
         <p className="hint">
           Select just the templates and skip instructions. Join tiled patterns
           in a grid, or keep independent templates separate.

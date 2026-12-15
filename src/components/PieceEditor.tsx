@@ -1,8 +1,42 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { useWorkspace } from '../hooks/useWorkspace'
 import type { PatternPiece } from '../lib/document'
 import { fromMm, toMm } from '../lib/units'
 import { pieceFragments } from '../lib/pieces'
+
+function RotationField({
+  rotation,
+  onRotate,
+}: {
+  rotation: number
+  onRotate: (angle: number) => void
+}) {
+  const [angle, setAngle] = useState(String(rotation))
+  function commit() {
+    if (angle.trim()) onRotate(Number(angle))
+    setAngle(String(rotation))
+  }
+  return (
+    <label>
+      Rotation (°)
+      <input
+        aria-label="Piece rotation"
+        type="number"
+        step="0.1"
+        value={angle}
+        onChange={(event) => setAngle(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault()
+            commit()
+          }
+          if (event.key === 'Escape') setAngle(String(rotation))
+        }}
+      />
+    </label>
+  )
+}
 
 function PieceForm({
   piece,
@@ -14,9 +48,14 @@ function PieceForm({
   const [name, setName] = useState(piece.name)
   const [notes, setNotes] = useState(piece.notes)
   const [region, setRegion] = useState(piece.region)
-  const { pattern, unit, project, busy, setSelectedPieceId } = workspace
+  const [scale, setScale] = useState(String(piece.scalePercent ?? 100))
+  const { pattern, unit, busy, layout } = workspace
+  const scaleX = layout?.settings.scale ?? 1
+  const scaleY = layout?.settings.scaleY ?? scaleX
   const valid =
     name.trim().length > 0 &&
+    Number(scale) >= 5 &&
+    Number(scale) <= 500 &&
     Object.values(region).every(Number.isFinite) &&
     region.x >= 0 &&
     region.y >= 0 &&
@@ -52,6 +91,7 @@ function PieceForm({
               aria-label={`Piece ${key}`}
               type="number"
               step="any"
+              readOnly={!!piece.outline}
               value={Number(fromMm(region[key], unit).toFixed(4))}
               onChange={(e) =>
                 setRegion((current) => ({
@@ -64,6 +104,59 @@ function PieceForm({
         ))}
       </div>
       <label>
+        Piece scale (%)
+        <input
+          aria-label="Piece scale"
+          type="number"
+          min="5"
+          max="500"
+          step="any"
+          value={scale}
+          onChange={(event) => {
+            const value = event.target.value
+            const scalePercent = Number(value)
+            setScale(value)
+            workspace.setPieceScaleDraft(
+              scalePercent >= 5 && scalePercent <= 500
+                ? { piece, scalePercent }
+                : null,
+            )
+          }}
+        />
+      </label>
+      {valid && (
+        <p className="hint">
+          Size in full PDF{' '}
+          {Number(
+            fromMm((region.width * Number(scale) * scaleX) / 100, unit).toFixed(
+              3,
+            ),
+          )}{' '}
+          ×{' '}
+          {Number(
+            fromMm(
+              (region.height * Number(scale) * scaleY) / 100,
+              unit,
+            ).toFixed(3),
+          )}{' '}
+          {unit}
+        </p>
+      )}
+      {piece.resizeInPattern &&
+        Number(scale) === (piece.scalePercent ?? 100) && (
+          <>
+            <RotationField
+              key={piece.rotation ?? 0}
+              rotation={piece.rotation ?? 0}
+              onRotate={(angle) => workspace.rotatePiece(piece, angle)}
+            />
+            <p className="hint">
+              Drag the piece to move it, or drag the circular arrow to rotate
+              it.
+            </p>
+          </>
+        )}
+      <label>
         Notes
         <textarea
           maxLength={2000}
@@ -73,34 +166,44 @@ function PieceForm({
       </label>
       {!valid && (
         <p role="alert">
-          Give the piece a name and a positive region inside the original
-          pattern.
+          Use a name, a region inside the pattern, and a scale between 5% and
+          500%.
         </p>
       )}
       <button
         className="apply-piece"
         disabled={busy || !valid}
         onClick={() =>
-          project.update({
-            pieces: project.pieces.map((item) =>
-              item.id === piece.id
-                ? { ...piece, name: name.trim(), notes, region }
-                : item,
-            ),
+          workspace.updatePiece(piece, {
+            ...piece,
+            name: name.trim(),
+            notes,
+            region,
+            scalePercent: Number(scale),
+            resizeInPattern: true,
           })
         }
       >
-        Apply piece
+        Apply piece changes
+      </button>
+      <button
+        className="save-piece"
+        disabled={busy || !valid}
+        onClick={() =>
+          void workspace.savePiecePdf({
+            ...piece,
+            region,
+            name: name.trim(),
+            scalePercent: Number(scale),
+          })
+        }
+      >
+        Save piece PDF
       </button>
       <button
         className="delete-piece"
         disabled={busy}
-        onClick={() => {
-          project.setPieces(
-            project.pieces.filter((item) => item.id !== piece.id),
-          )
-          setSelectedPieceId(null)
-        }}
+        onClick={() => workspace.updatePiece(piece)}
       >
         Delete piece
       </button>
@@ -109,8 +212,10 @@ function PieceForm({
 }
 export function PieceEditor({
   workspace,
+  traceControl,
 }: {
   workspace: ReturnType<typeof useWorkspace>
+  traceControl: ReactNode
 }) {
   const {
     project,
@@ -126,14 +231,12 @@ export function PieceEditor({
   )
   const selected = pieces.find((piece) => piece.id === selectedPieceId)
   return (
-    <section className="piece-editor">
-      <h3>Named pattern pieces</h3>
+    <div className="piece-editor">
       <p className="hint">
-        Define a rectangular region and notes for a piece, including artwork
-        spanning several source pages. Regions use original pattern measurements
-        and stay at their coordinates when pages move. Contour tracing and
-        individual piece scaling are planned.
+        Trace a piece or add a rectangular region. Apply its scale to include it
+        in the full pattern PDF.
       </p>
+      {traceControl}
       <button
         className="add-piece"
         disabled={busy || project.pieces.length >= 1000}
@@ -157,11 +260,14 @@ export function PieceEditor({
         Add named piece
       </button>
       <select
-        aria-label="Named pattern piece"
+        aria-label="Pattern piece"
         value={selected?.id ?? ''}
-        onChange={(e) => setSelectedPieceId(e.target.value || null)}
+        onChange={(e) => {
+          workspace.setPieceScaleDraft(null)
+          setSelectedPieceId(e.target.value || null)
+        }}
       >
-        <option value="">Hide piece region</option>
+        <option value="">Select a piece</option>
         {pieces.map((piece) => (
           <option key={piece.id} value={piece.id}>
             {piece.name}
@@ -170,11 +276,11 @@ export function PieceEditor({
       </select>
       {selected && (
         <PieceForm
-          key={`${selected.id}:${selected.name}:${JSON.stringify(selected.region)}:${selected.notes}`}
+          key={`${selected.id}:${selected.name}:${JSON.stringify(selected.region)}:${selected.notes}:${selected.scalePercent}:${selected.resizeInPattern}`}
           piece={selected}
           workspace={workspace}
         />
       )}
-    </section>
+    </div>
   )
 }

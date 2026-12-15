@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { defaultPreferences, validatePreferences } from '../lib/preferences'
 import type { Preferences } from '../lib/preferences'
 
-const KEY = 'stitchscale.preferences.v1'
+const KEY = 'seam-and-scale.preferences.v1'
 export function usePreferences() {
   const [value, setValue] = useState(defaultPreferences)
   const [ready, setReady] = useState(false)
@@ -11,9 +11,13 @@ export function usePreferences() {
     let active = true
     void (async () => {
       try {
-        const stored = window.stitchscale
-          ? await window.stitchscale.loadPreferences()
-          : JSON.parse(localStorage.getItem(KEY) ?? 'null')
+        const stored = window.seamAndScale
+          ? await window.seamAndScale.loadPreferences()
+          : JSON.parse(
+              localStorage.getItem(KEY) ??
+                localStorage.getItem('stitchscale.preferences.v1') ??
+                'null',
+            )
         if (stored && active) setValue(validatePreferences(stored))
       } catch (error) {
         if (active)
@@ -30,7 +34,7 @@ export function usePreferences() {
   }, [])
   async function save(next: Preferences) {
     const checked = validatePreferences(next)
-    if (window.stitchscale) await window.stitchscale.savePreferences(checked)
+    if (window.seamAndScale) await window.seamAndScale.savePreferences(checked)
     else localStorage.setItem(KEY, JSON.stringify(checked))
     setValue(checked)
     setError('')

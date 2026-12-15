@@ -12,7 +12,7 @@ function projectBytes(bytes) {
     bytes[2] !== 3 ||
     bytes[3] !== 4
   )
-    throw new Error('Choose a valid StitchScale project smaller than 100 MB.')
+    throw new Error('Choose a valid Seam & Scale project smaller than 100 MB.')
   return bytes
 }
 async function readProject(filename) {

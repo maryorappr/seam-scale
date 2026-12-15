@@ -1,4 +1,11 @@
-import { PDFDocument } from 'pdf-lib'
+import {
+  PDFDocument,
+  clipEvenOdd,
+  endPath,
+  popGraphicsState,
+  pushGraphicsState,
+  rectangle,
+} from 'pdf-lib'
 import { MM_TO_PT as P } from './layout'
 
 export type Assembly = {
@@ -8,6 +15,7 @@ export type Assembly = {
   trim: number
   overlap: number
   joins?: { from: number; to: number; axis: 'right' | 'down' }[]
+  seams?: { first: number; second: number; axis: 'x' | 'y' }[]
   offsets?: Record<number, { x: number; y: number }>
 }
 export type GridCell = {
@@ -18,6 +26,51 @@ export type GridCell = {
   preview?: string
 }
 export type PlacedCell = GridCell & { x: number; y: number }
+type Rect = Pick<PlacedCell, 'x' | 'y' | 'width' | 'height'>
+
+export function overlappingPages(parts: PlacedCell[]) {
+  const pairs = []
+  for (let i = 0; i < parts.length; i++) {
+    for (const b of parts.slice(i + 1)) {
+      const a = parts[i]
+      const dx = Math.abs(b.x - a.x) / a.width
+      const dy = Math.abs(b.y - a.y) / a.height
+      if (dx >= 0.9999 || dy >= 0.9999 || Math.max(dx, dy) < 0.0001) continue
+      const axis = dx >= dy ? 'x' : 'y'
+      const [first, second] =
+        a[axis] < b[axis] ? [a.page, b.page] : [b.page, a.page]
+      pairs.push({ first, second, axis } as const)
+    }
+  }
+  return pairs
+}
+
+export function seamCuts(parts: PlacedCell[], seams: Assembly['seams']) {
+  const cuts = new Map<number, Rect[]>()
+  const byPage = new Map(parts.map((part) => [part.page, part]))
+  const add = (page: number, cut: Rect) =>
+    cuts.set(page, [...(cuts.get(page) ?? []), cut])
+  for (const { first, second, axis } of seams ?? []) {
+    const a = byPage.get(first)
+    const b = byPage.get(second)
+    if (!a || !b || a[axis] >= b[axis]) continue
+    const x = Math.max(a.x, b.x)
+    const y = Math.max(a.y, b.y)
+    const width = Math.min(a.x + a.width, b.x + b.width) - x
+    const height = Math.min(a.y + a.height, b.y + b.height) - y
+    if (width <= 0.01 || height <= 0.01) continue
+    const half = axis === 'x' ? { width: width / 2 } : { height: height / 2 }
+    add(second, { x, y, width, height, ...half })
+    add(first, {
+      x: x + (half.width ?? 0),
+      y: y + (half.height ?? 0),
+      width,
+      height,
+      ...half,
+    })
+  }
+  return cuts
+}
 
 export function gridSizeError(
   columns: number,
@@ -49,6 +102,20 @@ export function gridGeometry(cells: GridCell[], options: Assembly) {
       ))
   )
     throw Error('Invalid page joins.')
+  if (
+    options.seams !== undefined &&
+    (!Array.isArray(options.seams) ||
+      options.seams.length > 400 ||
+      options.seams.some(
+        (s) =>
+          !s ||
+          !Number.isInteger(s.first) ||
+          !Number.isInteger(s.second) ||
+          s.first === s.second ||
+          (s.axis !== 'x' && s.axis !== 'y'),
+      ))
+  )
+    throw Error('Invalid overlap seams.')
   const columns = options.columns
   const rows = options.rows ?? Math.ceil(cells.length / columns)
   const sizeError = gridSizeError(columns, rows, cells.length)
@@ -155,15 +222,33 @@ export async function composeGrid(cells: GridCell[], options: Assembly) {
   const geometry = gridGeometry(cells, options)
   const doc = await PDFDocument.create()
   const page = doc.addPage([geometry.width * P, geometry.height * P])
+  const cuts = seamCuts(geometry.parts, options.seams)
   for (const part of geometry.parts) {
     const input = await PDFDocument.load(part.bytes)
     const embedded = await doc.embedPage(input.getPage(0))
+    const hidden = cuts.get(part.page)
+    if (hidden) {
+      page.pushOperators(pushGraphicsState())
+      for (const cut of hidden)
+        page.pushOperators(
+          rectangle(0, 0, page.getWidth(), page.getHeight()),
+          rectangle(
+            cut.x * P,
+            (geometry.height - cut.y - cut.height) * P,
+            cut.width * P,
+            cut.height * P,
+          ),
+          clipEvenOdd(),
+          endPath(),
+        )
+    }
     page.drawPage(embedded, {
       x: part.x * P,
       y: (geometry.height - part.y - part.height) * P,
       width: part.width * P,
       height: part.height * P,
     })
+    if (hidden) page.pushOperators(popGraphicsState())
   }
   return {
     bytes: await doc.save(),

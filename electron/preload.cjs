@@ -1,12 +1,13 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
-contextBridge.exposeInMainWorld('stitchscale', {
+contextBridge.exposeInMainWorld('seamAndScale', {
   platform: process.platform,
   loadPreferences: () => ipcRenderer.invoke('preferences:load'),
   savePreferences: (value) => ipcRenderer.invoke('preferences:save', value),
   printPdf: (bytes) => ipcRenderer.invoke('pattern:print', bytes),
   openPdf: () => ipcRenderer.invoke('pattern:open'),
-  savePdf: (bytes) => ipcRenderer.invoke('pattern:save', bytes),
+  savePdf: (bytes, sheetKey) =>
+    ipcRenderer.invoke('pattern:save', bytes, sheetKey),
   chooseProjectsFolder: () => ipcRenderer.invoke('library:choose-folder'),
   renameLibraryProject: (key, created, name, id) =>
     ipcRenderer.invoke('library:rename', key, created, name, id),

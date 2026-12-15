@@ -373,6 +373,21 @@ export async function exportDocument(
   return { bytes: await combined.save(), pages: information }
 }
 
+export async function exportSingleSheet(
+  document: ExportDocument,
+  index: number,
+): Promise<Uint8Array> {
+  const entry = document.pages[index]
+  if (entry?.kind !== 'tile') throw new Error('Select a pattern sheet to save.')
+  const source = await PDFDocument.load(document.bytes)
+  const output = await PDFDocument.create()
+  const [page] = await output.copyPages(source, [index])
+  output.addPage(page)
+  output.setTitle(entry.title)
+  output.setCreator('Seam & Scale')
+  return output.save()
+}
+
 export async function exportPatterns(
   patterns: Pattern[],
   layouts: Layout[],

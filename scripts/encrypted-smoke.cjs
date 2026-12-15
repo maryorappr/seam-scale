@@ -1,7 +1,7 @@
 const { app, dialog } = require('electron')
-if (process.env.STITCHSCALE_TEST_DATA_DIR) {
-  app.setPath('userData', process.env.STITCHSCALE_TEST_DATA_DIR)
-  app.setPath('sessionData', process.env.STITCHSCALE_TEST_DATA_DIR)
+if (process.env.SEAM_AND_SCALE_TEST_DATA_DIR) {
+  app.setPath('userData', process.env.SEAM_AND_SCALE_TEST_DATA_DIR)
+  app.setPath('sessionData', process.env.SEAM_AND_SCALE_TEST_DATA_DIR)
 }
 const assert = require('node:assert/strict')
 const fs = require('node:fs/promises')
@@ -67,7 +67,7 @@ function encryptedFixture(password = '') {
 }
 
 async function run() {
-  temp = await fs.mkdtemp(path.join(os.tmpdir(), 'stitchscale-encrypted-'))
+  temp = await fs.mkdtemp(path.join(os.tmpdir(), 'seam-and-scale-encrypted-'))
   const input = path.join(temp, 'encrypted-pattern.pdf')
   const output = path.join(temp, 'encrypted-output.pdf')
   const fixture = await encryptedFixture()
@@ -83,8 +83,10 @@ async function run() {
   await fs.mkdir(path.join(temp, 'user-data'), { recursive: true })
   app.setPath(
     'userData',
-    process.env.STITCHSCALE_TEST_DATA_DIR ??
-      (await fs.mkdtemp(path.join(os.tmpdir(), 'stitchscale-test-session-'))),
+    process.env.SEAM_AND_SCALE_TEST_DATA_DIR ??
+      (await fs.mkdtemp(
+        path.join(os.tmpdir(), 'seam-and-scale-test-session-'),
+      )),
   )
   const window = await start({ show: false })
   const contents = window.webContents

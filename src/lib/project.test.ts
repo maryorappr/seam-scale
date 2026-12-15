@@ -9,6 +9,7 @@ import { gridGeometry } from './grid'
 import { change, undo, redo, HISTORY_LIMIT } from './history'
 import type { History } from './history'
 import type { PdfSource } from './import'
+import { scanProposal, transformScan } from './scan'
 
 async function fixture() {
   const pattern = await demoPattern()
@@ -51,6 +52,53 @@ async function fixture() {
   }
 }
 describe('portable versioned projects', () => {
+  it('reopens calibrated, straightened artwork with the same dimensions and original scan', async () => {
+    const { bytes: original, ...demo } = await demoPattern()
+    const provisional = {
+      ...demo,
+      bytes: original,
+      scan: {
+        original,
+        width: demo.width,
+        height: demo.height,
+        factor: 1,
+        angle: 0,
+        calibrated: false,
+      },
+    }
+    const reference = [
+      { x: 40, y: 40 },
+      { x: 200, y: 80 },
+    ]
+    const calibrated = await transformScan(
+      provisional,
+      scanProposal(provisional.scan, reference, 100),
+    )
+    const factor = 100 / Math.hypot(160, 40)
+    const straightened = await transformScan(
+      calibrated,
+      scanProposal(
+        calibrated.scan,
+        reference.map(({ x, y }) => ({ x: x * factor, y: y * factor })),
+        undefined,
+      ),
+    )
+    const originalDocument = { ...emptyDocument(), patterns: [straightened] }
+    const { document, source } = await decodeProject(
+      await encodeProject(originalDocument),
+    )
+    const reopened = document.patterns[0]
+    expect(source).toBeNull()
+    expect(reopened.scan).toEqual(straightened.scan)
+    expect(reopened.scan?.factor).toBeCloseTo(factor)
+    expect(reopened.scan?.angle).toBeCloseTo(-14.036243)
+    expect(reopened.scan?.calibrated).toBe(true)
+    expect(reopened.bytes).toEqual(straightened.bytes)
+    expect(documentLayouts(document)).toEqual(documentLayouts(originalDocument))
+    expect(reopened.width).toBeCloseTo(straightened.width)
+    expect(reopened.height).toBeCloseTo(straightened.height)
+  })
+
   it('round trips source bytes, placements, units/settings, layers, sheet overrides, and named pieces', async () => {
     const original = await fixture()
     const decoded = await decodeProject(await encodeProject(original))
@@ -200,4 +248,17 @@ describe('deferred PDF composition', () => {
     ).toBeCloseTo((300 * 72) / 25.4)
     expect(documentLayouts({ ...doc, patterns: [moved] })[0].width).toBe(375)
   })
+})
+
+it('reads an earlier archive and writes it with the current identifier', async () => {
+  const files = unzipSync(await encodeProject(await fixture()))
+  const old = JSON.parse(strFromU8(files['project.json']))
+  expect(old.format).toBe('seam-and-scale')
+  old.format = 'stitchscale'
+  files['project.json'] = strToU8(JSON.stringify(old))
+  const { document } = await decodeProject(zipSync(files))
+  const saved = unzipSync(await encodeProject(document))
+  expect(JSON.parse(strFromU8(saved['project.json'])).format).toBe(
+    'seam-and-scale',
+  )
 })

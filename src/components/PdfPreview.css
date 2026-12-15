@@ -114,6 +114,7 @@
 }
 .pdf-preview-footer {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 10px;
@@ -124,6 +125,7 @@
 }
 .pdf-preview-footer > div {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
 }
@@ -176,9 +178,6 @@
 @media (max-width: 800px) {
   .pdf-page-list {
     width: 180px;
-  }
-  .pdf-preview-footer {
-    flex-wrap: wrap;
   }
   .pdf-preview-footer select {
     max-width: 200px;

@@ -1,14 +1,14 @@
 const { app, dialog } = require('electron')
-if (process.env.STITCHSCALE_TEST_DATA_DIR) {
-  app.setPath('userData', process.env.STITCHSCALE_TEST_DATA_DIR)
-  app.setPath('sessionData', process.env.STITCHSCALE_TEST_DATA_DIR)
+if (process.env.SEAM_AND_SCALE_TEST_DATA_DIR) {
+  app.setPath('userData', process.env.SEAM_AND_SCALE_TEST_DATA_DIR)
+  app.setPath('sessionData', process.env.SEAM_AND_SCALE_TEST_DATA_DIR)
 }
 const assert = require('node:assert/strict')
 const fs = require('node:fs/promises')
 const os = require('node:os')
 const path = require('node:path')
 const { fileURLToPath } = require('node:url')
-const { PDFDocument, rgb } = require('pdf-lib')
+const { PDFDocument, PDFArray, PDFRawStream, rgb } = require('pdf-lib')
 const { start } = require('../electron/main.cjs')
 let temp
 const timeout = setTimeout(() => {
@@ -17,7 +17,9 @@ const timeout = setTimeout(() => {
 }, 90_000)
 
 async function run() {
-  temp = await fs.mkdtemp(path.join(os.tmpdir(), 'stitchscale-print-preview-'))
+  temp = await fs.mkdtemp(
+    path.join(os.tmpdir(), 'seam-and-scale-print-preview-'),
+  )
   const input = path.join(temp, 'blank-tiles.pdf')
   const output = path.join(temp, 'preview-output.pdf')
   const printJobs = []
@@ -36,6 +38,7 @@ async function run() {
         .catch((error) => callback(false, error.message))
     }
   })
+  const sheetOutput = path.join(temp, 'sheet-output.pdf')
   const P = 72 / 25.4
   const source = await PDFDocument.create()
   const artwork = source.addPage([400 * P, 400 * P])
@@ -55,16 +58,24 @@ async function run() {
   })
   await fs.writeFile(input, await source.save())
   let saves = 0
+  let sheetSaves = 0
   dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [input] })
-  dialog.showSaveDialog = async () => {
+  dialog.showSaveDialog = async (_window, options) => {
+    if (options.defaultPath.startsWith('seam-and-scale-sheet-')) {
+      sheetSaves++
+      if (sheetSaves === 1) return { canceled: true }
+      return { canceled: false, filePath: sheetOutput }
+    }
     saves++
     return { canceled: false, filePath: output }
   }
   await fs.mkdir(path.join(temp, 'user-data'), { recursive: true })
   app.setPath(
     'userData',
-    process.env.STITCHSCALE_TEST_DATA_DIR ??
-      (await fs.mkdtemp(path.join(os.tmpdir(), 'stitchscale-test-session-'))),
+    process.env.SEAM_AND_SCALE_TEST_DATA_DIR ??
+      (await fs.mkdtemp(
+        path.join(os.tmpdir(), 'seam-and-scale-test-session-'),
+      )),
   )
   const window = await start({ show: false })
   const contents = window.webContents
@@ -144,6 +155,7 @@ async function run() {
     '!!document.querySelector(".pdf-preview[open]") && !document.querySelector(".save-preview").disabled',
   )
   assert.equal(saves, 0)
+  assert.equal(await evaluate('!!document.querySelector(".save-sheet")'), false)
   assert.equal(
     await evaluate(
       'document.querySelectorAll(".pdf-page-list > button").length',
@@ -189,6 +201,33 @@ async function run() {
   await until(
     '!document.querySelector(".save-preview").disabled && document.querySelector("#pdf-page-number").value === "3" && document.querySelector(".pdf-sheet:nth-child(4) canvas").width > 0',
   )
+  await evaluate(
+    'document.querySelectorAll(".pdf-page-list > button")[2].click()',
+  )
+  await until(
+    'document.querySelector("#pdf-page-number").value === "2" && !document.querySelector(".save-sheet")?.disabled',
+  )
+  await evaluate('document.querySelector(".save-sheet").click()')
+  await until('!document.querySelector(".save-sheet").disabled')
+  assert.equal(sheetSaves, 1)
+  await assert.rejects(fs.access(sheetOutput), { code: 'ENOENT' })
+  await evaluate('document.querySelector(".save-sheet").click()')
+  await until(
+    'document.querySelector(".pdf-preview-footer [role=status]").textContent.startsWith("Saved ")',
+  )
+  assert.equal(sheetSaves, 2)
+  const sheet = await PDFDocument.load(await fs.readFile(sheetOutput))
+  assert.equal(sheet.getPageCount(), 1)
+  assert.equal(
+    await evaluate(
+      'document.querySelectorAll(".pdf-page-list > button").length',
+    ),
+    4,
+  )
+  await evaluate(
+    'document.querySelectorAll(".pdf-page-list > button")[3].click()',
+  )
+  await until('document.querySelector("#pdf-page-number").value === "3"')
   await evaluate('document.querySelector(".exclude-sheet").click()')
   await until(
     'document.querySelectorAll(".pdf-page-list > button").length === 3 && !document.querySelector(".save-preview").disabled',
@@ -218,7 +257,17 @@ async function run() {
   )
   const savedBytes = await fs.readFile(output)
   assert.deepEqual(savedBytes, printJobs[0].bytes)
-  assert.equal((await PDFDocument.load(savedBytes)).getPageCount(), 3)
+  const full = await PDFDocument.load(savedBytes)
+  assert.equal(full.getPageCount(), 3)
+  assert.deepEqual(sheet.getPage(0).getSize(), full.getPage(2).getSize())
+  const content = (page) => {
+    const streams = page.node.Contents()
+    assert.ok(streams instanceof PDFArray)
+    return streams
+      .asArray()
+      .map((_, i) => streams.lookup(i, PDFRawStream).getContents())
+  }
+  assert.deepEqual(content(sheet.getPage(0)), content(full.getPage(2)))
   await evaluate('document.querySelector(".preview-export").click()')
   await until(
     '!!document.querySelector(".pdf-preview[open]") && !document.querySelector(".save-preview").disabled',
@@ -260,7 +309,7 @@ async function run() {
   clearTimeout(timeout)
   await fs.rm(temp, { recursive: true, force: true })
   console.log(
-    'Print preview regression passed: artwork in map, four blank sheets removed despite guides, individual removal/restoration, and direct printing with cancellation, matching PDF bytes, and no save dialog before explicit Save.',
+    'Print preview regression passed: artwork in map, four blank sheets removed despite guides, individual removal/restoration, single-sheet and full-PDF export, direct printing and cancellation, and matching artwork and dimensions.',
   )
   app.exit(0)
 }

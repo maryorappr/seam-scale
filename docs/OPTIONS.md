@@ -1,6 +1,6 @@
 # Build options
 
-Decision date: 2026-12-12. Working title: StitchScale; brand/domain availability has not been checked.
+Decision date: 2026-12-12. App name: Seam & Scale.
 
 ## A. Browser pattern-printing app — original alternative
 

@@ -2,6 +2,8 @@ import * as pdfjs from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { PDFDocument, PDFName, PDFNumber } from 'pdf-lib'
 import type { Pattern } from './pattern'
+import { clipSegment, pathSegments, type Segment } from './vector-lines'
+import { seamCuts } from './grid'
 import { preparePages, validatePageSelection } from './pages'
 import type { Assembly } from './pages'
 import {
@@ -12,6 +14,103 @@ import {
 } from './alignment'
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
+
+const vectorPages = new WeakMap<Uint8Array, Promise<Segment[]>>()
+const vectorPaint = new Set<number>([
+  pdfjs.OPS.stroke,
+  pdfjs.OPS.closeStroke,
+  pdfjs.OPS.fillStroke,
+  pdfjs.OPS.eoFillStroke,
+  pdfjs.OPS.closeFillStroke,
+  pdfjs.OPS.closeEOFillStroke,
+  pdfjs.OPS.fill,
+  pdfjs.OPS.eoFill,
+])
+
+function vectorPage(bytes: Uint8Array) {
+  let promise = vectorPages.get(bytes)
+  if (promise) return promise
+  promise = (async () => {
+    const task = pdfjs.getDocument({ data: bytes.slice() })
+    try {
+      const page = await (await task.promise).getPage(1)
+      const viewport = page.getViewport({ scale: 1 })
+      const { fnArray, argsArray } = await page.getOperatorList()
+      let matrix = new DOMMatrix(viewport.transform)
+      const saved: DOMMatrix[] = []
+      const lines: Segment[] = []
+      const limit = 24_000
+      for (let i = 0; i < fnArray.length && lines.length < limit; i++) {
+        const op = fnArray[i]
+        const args = argsArray[i]
+        if (
+          op === pdfjs.OPS.save ||
+          op === pdfjs.OPS.paintFormXObjectBegin ||
+          op === pdfjs.OPS.beginGroup
+        ) {
+          saved.push(matrix)
+          const transform =
+            op === pdfjs.OPS.beginGroup
+              ? args?.[0]?.matrix
+              : op === pdfjs.OPS.paintFormXObjectBegin
+                ? args?.[0]
+                : undefined
+          if (transform) matrix = matrix.multiply(new DOMMatrix(transform))
+        } else if (
+          op === pdfjs.OPS.restore ||
+          op === pdfjs.OPS.paintFormXObjectEnd ||
+          op === pdfjs.OPS.endGroup
+        ) {
+          matrix = saved.pop() ?? matrix
+        } else if (op === pdfjs.OPS.transform) {
+          matrix = matrix.multiply(new DOMMatrix(args))
+        } else if (
+          op === pdfjs.OPS.constructPath &&
+          vectorPaint.has(args?.[0])
+        ) {
+          const data = args[1]?.[0]
+          if (data instanceof Float32Array)
+            pathSegments(
+              data,
+              (x, y) => {
+                const p = matrix.transformPoint(new DOMPoint(x, y))
+                return { x: p.x / viewport.width, y: p.y / viewport.height }
+              },
+              lines,
+              limit,
+            )
+        }
+      }
+      return lines
+    } finally {
+      await task.destroy()
+    }
+  })()
+  vectorPages.set(bytes, promise)
+  promise.catch(() => vectorPages.delete(bytes))
+  return promise
+}
+
+export async function patternVectorLines(pattern: Pattern) {
+  const result: Segment[] = []
+  if (pattern.rasterized) return result
+  const parts = pattern.parts ?? [{ ...pattern, x: 0, y: 0, page: 1 }]
+  const cuts = seamCuts(parts, pattern.assembly?.seams)
+  for (const part of parts) {
+    for (const [a, b] of await vectorPage(part.bytes)) {
+      if (result.length >= 48_000) return result
+      const map = (p: { x: number; y: number }) => ({
+        x: part.x + p.x * part.width,
+        y: part.y + p.y * part.height,
+      })
+      let visible = clipSegment([map(a), map(b)], part)
+      for (const cut of cuts.get(part.page) ?? [])
+        visible = visible.flatMap((line) => clipSegment(line, cut, true))
+      result.push(...visible)
+    }
+  }
+  return result
+}
 
 export type PdfSource = {
   name: string
@@ -90,7 +189,16 @@ export async function hydratePatternPreviews(
       for (const part of pattern.parts)
         parts.push({ ...part, preview: await preview(part.bytes) })
       result.push({ ...pattern, parts })
-    } else result.push({ ...pattern, preview: await preview(pattern.bytes) })
+    } else {
+      const image = await preview(pattern.bytes)
+      const scanPreview =
+        pattern.scan &&
+        (pattern.scanPreview ??
+          (pattern.scan.factor === 1 && pattern.scan.angle === 0
+            ? image
+            : await preview(pattern.scan.original)))
+      result.push({ ...pattern, preview: image, scanPreview })
+    }
   }
   return result
 }

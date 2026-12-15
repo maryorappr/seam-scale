@@ -6,7 +6,7 @@ const path = require('node:path')
 const { readPdf, pdfBytes, MAX_INPUT_BYTES } = require('./files.cjs')
 
 test('native file reading returns bytes and a basename, without exposing source paths', async () => {
-  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'stitchscale-files-'))
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'seam-and-scale-files-'))
   try {
     const filename = path.join(temp, 'pattern.pdf')
     await fs.writeFile(filename, '%PDF-1.7\nfixture')

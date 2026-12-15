@@ -3,6 +3,8 @@ import { MM_TO_PT } from './layout'
 import type { PlacedCell } from './grid'
 import type { Assembly } from './grid'
 import { composeGrid } from './grid'
+import { composeResizedPieces, type PiecePlacement } from './piece-composition'
+import type { Scan } from './scan'
 
 export type Pattern = {
   name: string
@@ -12,20 +14,29 @@ export type Pattern = {
   preview: string
   sourcePages?: number[]
   rasterized?: boolean
+  scan?: Scan
+  scanPreview?: string
   parts?: PlacedCell[]
   assembly?: Assembly
+  pieceEdits?: PiecePlacement[]
 }
 
 const composed = new WeakMap<Pattern, Promise<Pattern>>()
 // Page edits update cheap placement data. Rebuild PDF content only when needed.
 export function materializePattern(pattern: Pattern): Promise<Pattern> {
-  if (!pattern.parts || !pattern.assembly) return Promise.resolve(pattern)
+  const { parts, assembly, pieceEdits } = pattern
+  if ((!parts || !assembly) && !pieceEdits) return Promise.resolve(pattern)
   let result = composed.get(pattern)
   if (!result) {
-    result = composeGrid(pattern.parts, pattern.assembly).then((geometry) => ({
-      ...pattern,
-      ...geometry,
-    }))
+    result = (async () => {
+      const source =
+        parts && assembly ? await composeGrid(parts, assembly) : pattern
+      if (!pieceEdits) return { ...pattern, ...source }
+      return {
+        ...pattern,
+        bytes: await composeResizedPieces(source.bytes, pattern),
+      }
+    })()
     composed.set(pattern, result)
     result.catch(() => composed.delete(pattern))
   }

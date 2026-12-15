@@ -4,7 +4,7 @@ const fs = require('node:fs/promises')
 const path = require('node:path')
 const assert = require('node:assert/strict')
 const { PDFDocument, rgb } = require('pdf-lib')
-const profile = process.env.STITCHSCALE_TEST_DATA_DIR
+const profile = process.env.SEAM_AND_SCALE_TEST_DATA_DIR
 if (!profile) throw Error('Use scripts/electron.mjs to start the smoke test.')
 app.setPath('userData', profile)
 app.setPath('sessionData', profile)
@@ -43,7 +43,7 @@ async function testPattern() {
     color: ink,
     thickness: 0.5,
   })
-  page.drawText('StitchScale   /   125% print check', {
+  page.drawText('Seam & Scale   /   125% print check', {
     x: 28 * mm,
     y: 87 * mm,
     size: 13,

@@ -2,9 +2,9 @@
 // Only native dialog choices are stubbed; renderer, preload, IPC, PDF import,
 // PDF.js worker, export, and filesystem writes use the actual application.
 const { app, dialog } = require('electron')
-if (process.env.STITCHSCALE_TEST_DATA_DIR) {
-  app.setPath('userData', process.env.STITCHSCALE_TEST_DATA_DIR)
-  app.setPath('sessionData', process.env.STITCHSCALE_TEST_DATA_DIR)
+if (process.env.SEAM_AND_SCALE_TEST_DATA_DIR) {
+  app.setPath('userData', process.env.SEAM_AND_SCALE_TEST_DATA_DIR)
+  app.setPath('sessionData', process.env.SEAM_AND_SCALE_TEST_DATA_DIR)
 }
 const assert = require('node:assert/strict')
 const fs = require('node:fs/promises')
@@ -25,10 +25,10 @@ const timeout = setTimeout(() => {
 }, 90_000)
 
 async function run() {
-  temp = await fs.mkdtemp(path.join(os.tmpdir(), 'stitchscale-desktop-'))
+  temp = await fs.mkdtemp(path.join(os.tmpdir(), 'seam-and-scale-desktop-'))
   const fixture = await PDFDocument.create()
   const page = fixture.addPage([300, 400])
-  page.drawText('StitchScale desktop smoke fixture', {
+  page.drawText('Seam & Scale desktop smoke fixture', {
     x: 20,
     y: 200,
     size: 12,
@@ -50,8 +50,10 @@ async function run() {
   await fs.mkdir(path.join(temp, 'user-data'), { recursive: true })
   app.setPath(
     'userData',
-    process.env.STITCHSCALE_TEST_DATA_DIR ??
-      (await fs.mkdtemp(path.join(os.tmpdir(), 'stitchscale-test-session-'))),
+    process.env.SEAM_AND_SCALE_TEST_DATA_DIR ??
+      (await fs.mkdtemp(
+        path.join(os.tmpdir(), 'seam-and-scale-test-session-'),
+      )),
   )
   const window = await start({ show: false })
   const contents = window.webContents
@@ -87,7 +89,7 @@ async function run() {
   await until('!!document.querySelector(".pattern-canvas")')
   await evaluate('(()=>{window.confirm=()=>true})()')
   assert.equal(await evaluate('typeof window.require'), 'undefined')
-  assert.equal(await evaluate('typeof window.stitchscale.openPdf'), 'function')
+  assert.equal(await evaluate('typeof window.seamAndScale.openPdf'), 'function')
   const prefs = contents.getLastWebPreferences()
   assert.equal(prefs.contextIsolation, true)
   assert.equal(prefs.nodeIntegration, false)
@@ -127,7 +129,7 @@ async function run() {
     'document.querySelector(".status").textContent.includes("Save canceled")',
   )
   const rejected = await evaluate(
-    'window.stitchscale.savePdf(new Uint8Array([1,2,3,4,5])).then(() => false, () => true)',
+    'window.seamAndScale.savePdf(new Uint8Array([1,2,3,4,5])).then(() => false, () => true)',
   )
   assert.equal(rejected, true)
 

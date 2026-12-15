@@ -7,20 +7,27 @@ import type { Pattern } from './pattern'
 import type { Assembly, PlacedCell } from './grid'
 import { gridGeometry } from './grid'
 import { patternLayout } from './source-sheets'
+import { validOutline } from './piece-artwork'
+import { withResizedPieces } from './piece-composition'
 import { MM_TO_PT } from './layout'
+import { scanSize, type Scan } from './scan'
 
 export const PROJECT_VERSION = 1
 export const MAX_PROJECT_BYTES = 100 * 1024 * 1024
 const MAX_EXPANDED_BYTES = 300 * 1024 * 1024
-type AssetPattern = Omit<Pattern, 'bytes' | 'preview' | 'parts'> & {
+type AssetPattern = Omit<
+  Pattern,
+  'bytes' | 'preview' | 'parts' | 'pieceEdits' | 'scan' | 'scanPreview'
+> & {
   asset?: string
+  scan?: Omit<Scan, 'original'> & { asset: string }
   parts?: (Omit<PlacedCell, 'bytes' | 'preview'> & { asset: string })[]
 }
 const projectSettings = { ...DEFAULT_SETTINGS, ...DEFAULT_OUTPUT }
 type RecoveryProject = { key: string; created: number }
 type Manifest = {
   recoveryProject?: RecoveryProject
-  format: 'stitchscale'
+  format: 'seam-and-scale' | 'stitchscale'
   version: number
   settings: typeof projectSettings
   selectedPages: number[]
@@ -52,8 +59,18 @@ async function digest(bytes: Uint8Array): Promise<string> {
     .join('')
 }
 export function documentLayouts(document: WorkspaceDocument) {
+  return documentPrintPlan(document).layouts
+}
+
+export function documentPrintPlan(document: WorkspaceDocument) {
   const s = document
-  const layouts = s.patterns.map((pattern) =>
+  const patterns = s.patterns.map((pattern, index) =>
+    withResizedPieces(
+      pattern,
+      s.pieces.filter((piece) => piece.patternIndex === index),
+    ),
+  )
+  const layouts = patterns.map((pattern) =>
     patternLayout(
       pattern,
       {
@@ -82,7 +99,7 @@ export function documentLayouts(document: WorkspaceDocument) {
     layouts.reduce((n, layout) => n + layout.tiles.length, 0) <= 200,
     'The selected templates exceed 200 printed tiles in total. Reduce the scale or select fewer pages.',
   )
-  return layouts
+  return { patterns, layouts }
 }
 export async function encodeProject(
   document: WorkspaceDocument,
@@ -110,6 +127,10 @@ export async function encodeProject(
       sourcePages: pattern.sourcePages,
       rasterized: pattern.rasterized,
     }
+    if (pattern.scan) {
+      const { original, ...scan } = pattern.scan
+      record.scan = { ...scan, asset: await asset(original) }
+    }
     if (pattern.parts) {
       record.assembly = pattern.assembly ?? document.assembly
       record.parts = []
@@ -132,7 +153,7 @@ export async function encodeProject(
     ]),
   ) as typeof projectSettings
   const manifest: Manifest = {
-    format: 'stitchscale',
+    format: 'seam-and-scale',
     recoveryProject,
     version: PROJECT_VERSION,
     settings,
@@ -204,7 +225,10 @@ export async function decodeProject(
   )
   check(files['project.json'], 'This is not a Seam & Scale project.')
   const m: Manifest = JSON.parse(strFromU8(files['project.json']))
-  check(m?.format === 'stitchscale', 'This is not a Seam & Scale project.')
+  check(
+    m?.format === 'seam-and-scale' || m?.format === 'stitchscale',
+    'This is not a Seam & Scale project.',
+  )
   check(
     m.version === PROJECT_VERSION,
     `Project version ${m.version} is not supported. Open it with a compatible Seam & Scale version.`,
@@ -359,6 +383,29 @@ export async function decodeProject(
       pattern.assembly = record.assembly
       pattern.bytes = parts[0].bytes
     } else pattern.bytes = await readAsset(record.asset!, record)
+    if (record.scan !== undefined) {
+      const scan = record.scan
+      check(
+        scan &&
+          !record.parts &&
+          !record.sourcePages &&
+          positive(scan.width) &&
+          positive(scan.height) &&
+          Number.isFinite(scan.factor) &&
+          scan.factor > 0 &&
+          Number.isFinite(scan.angle) &&
+          scan.angle >= -180 &&
+          scan.angle <= 180 &&
+          typeof scan.calibrated === 'boolean',
+      )
+      const { asset, ...transform } = scan
+      pattern.scan = { ...transform, original: await readAsset(asset, scan) }
+      const size = scanSize(pattern.scan, pattern.scan)
+      check(
+        Math.abs(size.width - pattern.width) < 0.01 &&
+          Math.abs(size.height - pattern.height) < 0.01,
+      )
+    }
     patterns.push(pattern)
   }
   check(
@@ -411,6 +458,35 @@ export async function decodeProject(
         positive(r.height) &&
         r.x + r.width <= p.width + 0.01 &&
         r.y + r.height <= p.height + 0.01,
+    )
+    check(
+      piece.outline === undefined || validOutline(piece.outline, r),
+      'Invalid pattern piece outline.',
+    )
+    check(
+      piece.scalePercent === undefined ||
+        (finite(piece.scalePercent) &&
+          piece.scalePercent >= 5 &&
+          piece.scalePercent <= 500),
+      'Invalid pattern piece scale.',
+    )
+    check(
+      piece.resizeInPattern === undefined ||
+        typeof piece.resizeInPattern === 'boolean',
+    )
+    check(
+      piece.position === undefined ||
+        (piece.position &&
+          finite(piece.position.x) &&
+          finite(piece.position.y) &&
+          piece.position.x >= 0 &&
+          piece.position.y >= 0),
+      'Invalid pattern piece position.',
+    )
+    check(
+      piece.rotation === undefined ||
+        (finite(piece.rotation) && piece.rotation >= 0 && piece.rotation < 360),
+      'Invalid pattern piece rotation.',
     )
   }
   check(new Set(m.pieces.map((p) => p.id)).size === m.pieces.length)
