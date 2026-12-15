@@ -1,4 +1,4 @@
-const { app, dialog } = require('electron')
+const { app, dialog, Menu, shell } = require('electron')
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const assert = require('node:assert/strict')
@@ -15,6 +15,15 @@ const timeout = setTimeout(() => {
 
 async function run() {
   let nativeSaves = 0
+  const alternate = path.join(profile, 'Alternate library')
+  await fs.mkdir(alternate)
+  dialog.showOpenDialog = async () => ({
+    canceled: false,
+    filePaths: [alternate],
+  })
+  shell.trashItem = async (filename) => {
+    await fs.rename(filename, path.join(profile, 'trashed-project.stitchscale'))
+  }
   dialog.showSaveDialog = async () => {
     nativeSaves++
     return { canceled: true }
@@ -45,7 +54,7 @@ async function run() {
   await until(
     'document.querySelector(".project-library").innerText.includes("No saved projects yet")',
   )
-  await click('.toggle-project-library')
+  await click('.show-workspace')
   await click('.save-project')
   await until('!!document.querySelector(".project-name-form")')
   await input('library-project-name', 'CON')
@@ -73,7 +82,7 @@ async function run() {
       ),
     )
   assert.equal((await manifest('Weekend bear')).settings.scale, '100')
-  await click('.toggle-project-library')
+  await click('.show-workspace')
   await click('#tab-size')
   await input('scale', '130')
   await until('document.querySelector("#scale").value==="130"')
@@ -114,9 +123,65 @@ async function run() {
   await until(
     '!document.querySelector(".project-library") && document.querySelector("#scale").value==="100"',
   )
+  await click('.toggle-project-library')
+  await until(`!!document.querySelector('[aria-label="Rename Weekend bear"]')`)
+  await click('[aria-label="Rename Weekend bear"]')
+  const renameInput = '.library-list .project-name-form input'
+  await js(
+    'document.querySelector(' +
+      JSON.stringify(renameInput) +
+      ').id="rename-test"',
+  )
+  await input('rename-test', 'Weekend bear (2)')
+  await click('.library-list .project-name-form button')
+  await until(
+    'document.querySelector(".project-library .error")?.textContent.includes("already exists")',
+  )
+  await input('rename-test', 'Renamed bear')
+  await click('.library-list .project-name-form button')
+  await until(
+    `document.querySelector(".project-toolbar strong").textContent.includes("Renamed bear") && !!document.querySelector('[aria-label="Delete Renamed bear"]')`,
+  )
+  assert.equal((await manifest('Renamed bear')).settings.scale, '100')
+  await assert.rejects(manifest('Weekend bear'), { code: 'ENOENT' })
+  const notes = path.join(profile, 'Projects', 'Renamed bear', 'notes.txt')
+  await fs.writeFile(notes, 'keep')
+  await js('void (window.confirm=()=>false)')
+  await click('[aria-label="Delete Renamed bear"]')
+  assert.equal(await fs.readFile(notes, 'utf8'), 'keep')
+  assert.equal((await manifest('Renamed bear')).settings.scale, '100')
+  await js('void (window.confirm=()=>true)')
+  await click('[aria-label="Delete Renamed bear"]')
+  await until(
+    'document.querySelectorAll(".library-list li").length===1 && document.querySelector(".project-toolbar strong").textContent.includes("Untitled project")',
+  )
+  assert.equal(await fs.readFile(notes, 'utf8'), 'keep')
+  await fs.access(path.join(profile, 'trashed-project.stitchscale'))
+  Menu.getApplicationMenu().getMenuItemById('preferences').click()
+  await until('!!document.querySelector(".preferences[open]")')
+  await click('.preferences-body section button')
+  await until(
+    'document.querySelector(".preferences .project-folder").textContent.includes("Alternate library")',
+  )
+  await click('.save-preferences')
+  await until(
+    'document.querySelector(".project-library .project-folder").textContent.includes("Alternate library") && !document.querySelector(".preferences") && !document.querySelector(".library-list")',
+  )
+  await click('.save-library-project')
+  await input('library-project-name', 'Alternate pattern')
+  await click('.confirm-library-save')
+  await until(
+    `!!document.querySelector('[aria-label="Open Alternate pattern"]')`,
+  )
+  await fs.access(
+    path.join(alternate, 'Alternate pattern', 'Project.stitchscale'),
+  )
+  await fs.access(
+    path.join(profile, 'Projects', 'Weekend bear (2)', 'Project.stitchscale'),
+  )
   assert.equal(nativeSaves, 0)
   console.log(
-    'Project library passed. Default save, validation, duplicate names, managed overwrite and reopening.',
+    'Project library passed. Default save, validation, duplicate names, managed recovery, rename, reversible removal and custom folder.',
   )
 }
 run().then(

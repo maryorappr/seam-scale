@@ -56,8 +56,8 @@ export async function exportPattern(
   }
   pattern = await materializePattern(pattern)
   const doc = await PDFDocument.create()
-  doc.setTitle('StitchScale - tiled pattern')
-  doc.setCreator('StitchScale')
+  doc.setTitle('Seam & Scale - tiled pattern')
+  doc.setCreator('Seam & Scale')
   const font = await doc.embedFont(StandardFonts.Helvetica)
   const {
     paperWidth: pw,
@@ -113,7 +113,7 @@ export async function exportPattern(
     map,
     options.label
       ? `${options.label} / Assembly map`
-      : 'StitchScale / Assembly map',
+      : 'Seam & Scale / Assembly map',
     margin,
     ph - margin - 8,
     18,
@@ -315,8 +315,8 @@ export async function exportDocument(
   const combined = await PDFDocument.create()
   const information: ExportPage[] = []
   const excluded = new Set(excludedKeys)
-  combined.setTitle('StitchScale - selected templates')
-  combined.setCreator('StitchScale')
+  combined.setTitle('Seam & Scale - selected templates')
+  combined.setCreator('Seam & Scale')
   for (let i = 0; i < patterns.length; i++) {
     const printedTiles = layouts[i].tiles.filter(
       (t) => !excluded.has(`${i}:${t.label}`),

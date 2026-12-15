@@ -202,12 +202,12 @@ export async function decodeProject(
       (error, result) => (error ? reject(error) : resolve(result)),
     ),
   )
-  check(files['project.json'], 'This is not a StitchScale project.')
+  check(files['project.json'], 'This is not a Seam & Scale project.')
   const m: Manifest = JSON.parse(strFromU8(files['project.json']))
-  check(m?.format === 'stitchscale', 'This is not a StitchScale project.')
+  check(m?.format === 'stitchscale', 'This is not a Seam & Scale project.')
   check(
     m.version === PROJECT_VERSION,
-    `Project version ${m.version} is not supported. Open it with a compatible StitchScale version.`,
+    `Project version ${m.version} is not supported. Open it with a compatible Seam & Scale version.`,
   )
   check(m.settings && typeof m.settings === 'object')
   const legacySheets = !Object.hasOwn(m.settings, 'printCuts')

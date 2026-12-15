@@ -20,6 +20,7 @@ export function PreferencesDialog({
   const dialog = useRef<HTMLDialogElement>(null)
   const [draft, setDraft] = useState(workspace.preferences.value)
   const [apply, setApply] = useState(false)
+  const [choosing, setChoosing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const close = () => workspace.setPreferencesOpen(false)
@@ -51,7 +52,58 @@ export function PreferencesDialog({
         <h2 id="preferences-title">Preferences</h2>
         <span>Saved on this device</span>
       </div>
-      <div className="preferences-body" inert={saving}>
+      <div className="preferences-body" inert={saving || choosing}>
+        {window.stitchscale && (
+          <section>
+            <h3>Projects folder</h3>
+            <p className="project-folder">
+              {draft.projectsFolder || 'Default app folder'}
+            </p>
+            <button
+              type="button"
+              onClick={async () => {
+                setChoosing(true)
+                setError('')
+                try {
+                  const folder =
+                    await window.stitchscale!.chooseProjectsFolder()
+                  if (folder)
+                    setDraft((current) => ({
+                      ...current,
+                      projectsFolder: folder,
+                    }))
+                } catch (e) {
+                  setError(
+                    e instanceof Error
+                      ? e.message
+                      : 'Could not choose a folder.',
+                  )
+                } finally {
+                  setChoosing(false)
+                }
+              }}
+            >
+              Choose folder…
+            </button>
+            {draft.projectsFolder && (
+              <button
+                type="button"
+                onClick={() =>
+                  setDraft((current) => ({
+                    ...current,
+                    projectsFolder: undefined,
+                  }))
+                }
+              >
+                Use default folder
+              </button>
+            )}
+            <p className="hint">
+              Save preferences to switch libraries. Existing project files stay
+              where they are.
+            </p>
+          </section>
+        )}
         <div>
           <h3>New PDFs</h3>
           <div className="field">

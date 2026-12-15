@@ -337,7 +337,7 @@ export function useWorkspace() {
     )
     const link = document.createElement('a')
     link.href = url
-    link.download = 'stitchscale-pattern.pdf'
+    link.download = 'seam-and-scale-pattern.pdf'
     document.body.append(link)
     link.click()
     link.remove()

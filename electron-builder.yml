@@ -1,5 +1,5 @@
 appId: app.stitchscale.desktop
-productName: StitchScale
+productName: 'Seam & Scale'
 directories:
   output: release/${version}
 files:
@@ -19,4 +19,4 @@ win:
       arch:
         - x64
   signAndEditExecutable: false
-artifactName: StitchScale-${version}-Windows-${arch}.${ext}
+artifactName: SeamAndScale-${version}-Windows-${arch}.${ext}

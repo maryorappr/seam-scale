@@ -11,6 +11,7 @@ export type HighlightColors = {
 }
 export type Preferences = {
   version: 1
+  projectsFolder?: string
   defaults: DocumentSettings
   colors: HighlightColors
   highlightPages: boolean
@@ -53,6 +54,11 @@ export function validatePreferences(input: unknown): Preferences {
       ...p,
       defaults: { ...p.defaults, printCuts: p.defaults.guideStyle !== 'none' },
     }
+  if (
+    p.projectsFolder !== undefined &&
+    (typeof p.projectsFolder !== 'string' || p.projectsFolder.length > 4000)
+  )
+    invalid()
   const alignment = p.alignment === undefined ? alignmentOff : p.alignment
   if (
     !alignment ||
@@ -138,6 +144,7 @@ export function validatePreferences(input: unknown): Preferences {
     },
     highlightPages: p.highlightPages,
     snapPages: p.snapPages,
+    ...(p.projectsFolder ? { projectsFolder: p.projectsFolder } : {}),
     alignment: {
       trim: alignment.trim,
       arrange: alignment.arrange,

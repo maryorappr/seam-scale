@@ -136,6 +136,29 @@
   letter-spacing: -1.1px;
   text-decoration: none;
 }
+.workspace-navigation {
+  display: flex;
+  gap: 2px;
+}
+.workspace-navigation button {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  color: #365132;
+  padding: 6px 8px;
+  font-size: 12px;
+}
+.workspace-navigation button[aria-current='page'] {
+  background: #e6efdf;
+  border-color: #b9c8ac;
+  font-weight: 600;
+}
+@media (max-width: 800px) {
+  .topbar:has(.workspace-navigation) {
+    flex-wrap: wrap;
+    gap: 6px 12px;
+  }
+}
 .brand-mark {
   display: inline-grid;
   place-items: center;

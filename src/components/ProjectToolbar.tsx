@@ -17,23 +17,15 @@ export function ProjectToolbar({
         </strong>
         <small>{projectFiles.recoveryStatus}</small>
       </div>
-      <button
-        className={
-          window.stitchscale ? 'toggle-project-library' : 'open-project'
-        }
-        disabled={disabled}
-        onClick={() =>
-          window.stitchscale
-            ? projectFiles.showLibrary(!projectFiles.libraryOpen)
-            : void projectFiles.openProject()
-        }
-      >
-        {window.stitchscale
-          ? projectFiles.libraryOpen
-            ? 'Workspace'
-            : 'Projects'
-          : 'Open project'}
-      </button>
+      {!window.stitchscale && (
+        <button
+          className="open-project"
+          disabled={disabled}
+          onClick={() => void projectFiles.openProject()}
+        >
+          Open project
+        </button>
+      )}
       <button
         className="save-project"
         disabled={disabled || !project.patterns.length}

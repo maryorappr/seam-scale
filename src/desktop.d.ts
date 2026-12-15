@@ -5,10 +5,11 @@ export type ProjectFile = {
   name: string
   libraryKey?: string
   libraryCreated?: number
+  libraryRoot?: string
 }
 export type ProjectLibrary = {
   folder: string
-  projects: { key: string; name: string; modified: number }[]
+  projects: { key: string; name: string; modified: number; created: number }[]
 }
 
 declare global {
@@ -22,6 +23,14 @@ declare global {
       openPdf: () => Promise<{ name: string; bytes: Uint8Array } | null>
       printPdf: (bytes: Uint8Array) => Promise<'submitted' | 'canceled'>
       savePdf: (bytes: Uint8Array) => Promise<{ name: string } | null>
+      chooseProjectsFolder: () => Promise<string | null>
+      renameLibraryProject: (
+        key: string,
+        created: number,
+        name: string,
+        id?: string,
+      ) => Promise<ProjectFile | null>
+      trashLibraryProject: (key: string, created: number) => Promise<void>
       listProjects: () => Promise<ProjectLibrary>
       showProjectsFolder: () => Promise<void>
       openLibraryProject: (

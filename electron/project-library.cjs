@@ -43,6 +43,8 @@ function projectLibrary(root) {
       throw Error('Choose a regular project from the library.')
     return {
       file,
+      folder,
+      root: base,
       modified: archiveInfo.mtimeMs,
       created: folderInfo.birthtimeMs,
     }
@@ -54,8 +56,8 @@ function projectLibrary(root) {
     for (const entry of entries) {
       if (!entry.isDirectory()) continue
       try {
-        const { modified } = await locate(entry.name)
-        projects.push({ key: entry.name, name: entry.name, modified })
+        const { modified, created } = await locate(entry.name)
+        projects.push({ key: entry.name, name: entry.name, modified, created })
       } catch {
         // Ignore folders that are not managed projects or have been moved.
       }
@@ -88,13 +90,40 @@ function projectLibrary(root) {
         await fs.rmdir(folder).catch(() => {})
         throw error
       }
-      return { key, file, created: (await fs.stat(folder)).birthtimeMs }
+      return {
+        key,
+        file,
+        root: base,
+        created: (await fs.stat(folder)).birthtimeMs,
+      }
     }
     throw Error(
       'There are too many projects with this name. Choose a different name.',
     )
   }
-  return { directory, list, locate, create }
+  async function checked(key, created) {
+    const entry = await locate(key)
+    if (entry.created !== created)
+      throw Error(
+        'This project changed on disk. Refresh the list and try again.',
+      )
+    return entry
+  }
+  async function rename(key, created, input) {
+    const name = safeName(input)
+    const entry = await checked(key, created)
+    if (name === key) return { ...entry, key }
+    const target = path.join(entry.root, name)
+    try {
+      if ((await fs.realpath(target)) !== entry.folder)
+        throw Error('A folder with that name already exists.')
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error
+    }
+    await fs.rename(entry.folder, target)
+    return { ...(await locate(name)), key: name }
+  }
+  return { directory, list, locate, create, checked, rename }
 }
 
 module.exports = { projectLibrary }

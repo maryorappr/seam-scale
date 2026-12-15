@@ -56,9 +56,9 @@ jobs:
           args=()
           if [[ "$PRERELEASE" == "true" ]]; then args+=(--prerelease); fi
           gh release create "$RELEASE_TAG" \
-            "artifacts/StitchScale-${RELEASE_VERSION}-Windows-x64.exe" \
+            "artifacts/SeamAndScale-${RELEASE_VERSION}-Windows-x64.exe" \
             artifacts/SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
-            --title "StitchScale ${RELEASE_VERSION}" \
+            --title "Seam & Scale ${RELEASE_VERSION}" \
             --generate-notes "${args[@]}"

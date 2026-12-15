@@ -275,8 +275,52 @@ export function useProjectFiles({
       setBusy(false)
     }
   }
+  async function changeLibraryProject(
+    entry: { key: string; created: number },
+    root: string,
+    name?: string,
+  ) {
+    const api = window.stitchscale
+    if (!api || busy || blocked) return false
+    setBusy(true)
+    setError('')
+    try {
+      if (name !== undefined) {
+        const active = await api.renameLibraryProject(
+          entry.key,
+          entry.created,
+          name,
+          file?.id,
+        )
+        if (active) setFile(active)
+        setMessage('Project renamed.')
+      } else {
+        await api.trashLibraryProject(entry.key, entry.created)
+        if (
+          file?.libraryRoot === root &&
+          file.libraryKey === entry.key &&
+          file.libraryCreated === entry.created
+        ) {
+          setFile(null)
+          project.markSaved(null)
+        }
+        setMessage('Saved project moved to the Recycle Bin or Trash.')
+      }
+      return true
+    } catch (error) {
+      setError(
+        error instanceof Error
+          ? error.message
+          : 'Could not update the saved project.',
+      )
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
   return {
     file,
+    changeLibraryProject,
     libraryOpen,
     showLibrary,
     naming,

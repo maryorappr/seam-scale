@@ -88,7 +88,7 @@ async function printPdf(parent, value) {
     directory = await fs.mkdtemp(
       path.join(app.getPath('temp'), 'stitchscale-print-'),
     )
-    file = path.join(directory, 'StitchScale pattern.pdf')
+    file = path.join(directory, 'Seam and Scale pattern.pdf')
     await fs.writeFile(file, bytes, { flag: 'wx' })
     window = new BrowserWindow({
       parent,

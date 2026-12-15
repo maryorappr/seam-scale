@@ -277,7 +277,7 @@ async function run() {
     'document.querySelector(".error")?.textContent.length > 0 && !document.querySelector(".save-project").disabled',
   )
   assert.equal(await evaluate('document.querySelector("#scale").value'), '160')
-  await click('.toggle-project-library')
+  await click('.show-workspace')
   await until(
     'document.querySelector(".project-toolbar").textContent.includes("Recovery copy saved")',
   )
@@ -342,7 +342,7 @@ async function run() {
     false,
     'Canceling Save during close must retain the document',
   )
-  await click('.toggle-project-library')
+  await click('.show-workspace')
   const closed = new Promise((resolve) => window.once('closed', resolve))
   window.close()
   await until('!!document.querySelector(".project-name-form")')

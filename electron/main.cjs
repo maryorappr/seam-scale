@@ -17,7 +17,11 @@ const { projectLibrary } = require('./project-library.cjs')
 const { printPdf } = require('./printing.cjs')
 const { randomUUID } = require('node:crypto')
 
+// Preserve the original data location, including saved projects and recovery.
 app.setName('StitchScale')
+const profilePath = app.getPath('userData')
+app.setName('Seam & Scale')
+app.setPath('userData', profilePath)
 let mainWindow = null
 let documentDirty = false
 let documentBusy = false
@@ -62,59 +66,132 @@ function requireMainFrame(event) {
 
 function registerFiles() {
   const preferences = path.join(app.getPath('userData'), 'preferences.json')
-  const library = projectLibrary(path.join(app.getPath('userData'), 'Projects'))
-  function rememberProject(filename, key, created) {
+  const defaultFolder = path.join(app.getPath('userData'), 'Projects')
+  async function currentLibrary() {
+    const settings = await loadPreferences(preferences).catch(() => null)
+    return projectLibrary(settings?.projectsFolder || defaultFolder)
+  }
+  function rememberProject(filename, key, created, root) {
     const id = randomUUID()
-    projectPaths.set(id, { filename, key, created })
+    projectPaths.set(id, { filename, key, created, root })
     return {
       id,
       name: key ?? path.basename(filename),
       libraryKey: key,
       libraryCreated: created,
+      libraryRoot: root,
     }
   }
-  ipcMain.handle('library:list', (event) => {
+  ipcMain.handle('library:list', async (event) => {
     requireMainFrame(event)
-    return library.list()
+    return (await currentLibrary()).list()
   })
   ipcMain.handle('library:folder', async (event) => {
     requireMainFrame(event)
-    const error = await shell.openPath(await library.directory())
+    const error = await shell.openPath(
+      await (await currentLibrary()).directory(),
+    )
     if (error) throw Error(error)
   })
   ipcMain.handle('library:open', async (event, key) => {
     requireMainFrame(event)
-    const { file, created } = await library.locate(key)
+    const { file, created, root } = await (await currentLibrary()).locate(key)
     const bytes = await readProject(file)
-    return { ...rememberProject(file, key, created), bytes }
+    return { ...rememberProject(file, key, created, root), bytes }
   })
   ipcMain.handle('library:resume', async (event, key, expectedCreated) => {
     requireMainFrame(event)
-    const entry = await library.locate(key).catch(() => null)
+    const entry = await (await currentLibrary()).locate(key).catch(() => null)
     return entry && entry.created === expectedCreated
-      ? rememberProject(entry.file, key, entry.created)
+      ? rememberProject(entry.file, key, entry.created, entry.root)
       : null
   })
   ipcMain.handle('library:create', async (event, name, bytes) => {
     requireMainFrame(event)
-    const { file, key, created } = await library.create(name, bytes)
+    const { file, key, created, root } = await (
+      await currentLibrary()
+    ).create(name, bytes)
     savedForClose = true
-    return rememberProject(file, key, created)
+    return rememberProject(file, key, created, root)
+  })
+  ipcMain.handle(
+    'library:rename',
+    async (event, key, created, name, activeId) => {
+      requireMainFrame(event)
+      const entry = await (await currentLibrary()).rename(key, created, name)
+      let active = null
+      for (const [id, ref] of projectPaths) {
+        if (
+          ref.key !== key ||
+          ref.created !== created ||
+          ref.root !== entry.root
+        )
+          continue
+        projectPaths.set(id, {
+          ...ref,
+          key: entry.key,
+          filename: entry.file,
+          created: entry.created,
+        })
+        if (id === activeId)
+          active = {
+            id,
+            name: entry.key,
+            libraryKey: entry.key,
+            libraryCreated: entry.created,
+            libraryRoot: entry.root,
+          }
+      }
+      return active
+    },
+  )
+  ipcMain.handle('library:trash', async (event, key, created) => {
+    requireMainFrame(event)
+    const entry = await (await currentLibrary()).checked(key, created)
+    await shell.trashItem(entry.file)
+    for (const [id, ref] of projectPaths)
+      if (ref.filename === entry.file) projectPaths.delete(id)
+  })
+  ipcMain.handle('library:choose-folder', async (event) => {
+    requireMainFrame(event)
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Choose the Projects folder',
+      defaultPath: await (
+        await currentLibrary()
+      )
+        .directory()
+        .catch(() => defaultFolder),
+      properties: ['openDirectory', 'createDirectory'],
+    })
+    return result.canceled ? null : (result.filePaths[0] ?? null)
   })
   ipcMain.handle('preferences:load', (event) => {
     requireMainFrame(event)
     return loadPreferences(preferences)
   })
-  ipcMain.handle('preferences:save', (event, value) => {
+  ipcMain.handle('preferences:save', async (event, value) => {
     requireMainFrame(event)
+    if (value?.projectsFolder) {
+      if (
+        typeof value.projectsFolder !== 'string' ||
+        !path.isAbsolute(value.projectsFolder)
+      )
+        throw Error('Choose an absolute Projects folder.')
+      if (!(await fs.stat(value.projectsFolder)).isDirectory())
+        throw Error('Choose a folder for Projects.')
+      value = {
+        ...value,
+        projectsFolder: await fs.realpath(value.projectsFolder),
+      }
+    }
     return savePreferences(preferences, value)
   })
   ipcMain.handle('project:open', async (event) => {
     requireMainFrame(event)
     const result = await dialog.showOpenDialog(mainWindow, {
-      title: 'Open StitchScale project',
+      title: 'Open Seam & Scale project',
       properties: ['openFile'],
-      filters: [{ name: 'StitchScale projects', extensions: ['stitchscale'] }],
+      filters: [{ name: 'Seam & Scale projects', extensions: ['stitchscale'] }],
     })
     if (result.canceled || !result.filePaths.length) return null
     const filename = result.filePaths[0]
@@ -126,7 +203,7 @@ function registerFiles() {
     const existing = typeof id === 'string' ? projectPaths.get(id) : undefined
     let filename = existing?.filename
     if (existing?.key) {
-      const entry = await library.locate(existing.key)
+      const entry = await projectLibrary(existing.root).locate(existing.key)
       if (entry.created !== existing.created)
         throw Error(
           'The library folder has changed. Open the project again or save a new copy.',
@@ -138,7 +215,7 @@ function registerFiles() {
         title: 'Save editable project',
         defaultPath: 'my-pattern.stitchscale',
         filters: [
-          { name: 'StitchScale projects', extensions: ['stitchscale'] },
+          { name: 'Seam & Scale projects', extensions: ['stitchscale'] },
         ],
         properties: ['showOverwriteConfirmation'],
       })
@@ -155,6 +232,7 @@ function registerFiles() {
           name: existing.key ?? path.basename(filename),
           libraryKey: existing.key,
           libraryCreated: existing.created,
+          libraryRoot: existing.root,
         }
       : rememberProject(filename)
   })
@@ -219,7 +297,7 @@ function registerFiles() {
     const bytes = pdfBytes(value, MAX_OUTPUT_BYTES)
     const result = await dialog.showSaveDialog(mainWindow, {
       title: 'Save printable pattern',
-      defaultPath: 'stitchscale-pattern.pdf',
+      defaultPath: 'seam-and-scale-pattern.pdf',
       filters: [{ name: 'Printable PDF', extensions: ['pdf'] }],
       properties: ['showOverwriteConfirmation'],
     })
@@ -343,12 +421,12 @@ function createMenu() {
         label: 'Help',
         submenu: [
           {
-            label: 'About StitchScale',
+            label: 'About Seam & Scale',
             click: () =>
               dialog.showMessageBox(mainWindow, {
                 type: 'info',
-                title: 'StitchScale',
-                message: `StitchScale ${app.getVersion()}`,
+                title: 'Seam & Scale',
+                message: `Seam & Scale ${app.getVersion()}`,
                 detail:
                   'Scale sewing patterns and prepare home-printable PDFs. Files are processed locally. Print at 100% / Actual Size and check the calibration square first.',
               }),
@@ -361,7 +439,7 @@ function createMenu() {
 
 async function createWindow({ show = true } = {}) {
   const window = new BrowserWindow({
-    title: 'StitchScale',
+    title: 'Seam & Scale',
     width: 1320,
     height: 960,
     minWidth: 720,
@@ -472,7 +550,7 @@ if (require.main === module) {
       }
     })
     start().catch((error) => {
-      dialog.showErrorBox('StitchScale could not start', error.message)
+      dialog.showErrorBox('Seam & Scale could not start', error.message)
       app.exit(1)
     })
   }

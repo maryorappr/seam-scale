@@ -13,6 +13,11 @@ export function ProjectLibraryPage({
   const [name, setName] = useState(
     project.source?.name.replace(/\.pdf$/i, '').slice(0, 80) ?? '',
   )
+  const [renaming, setRenaming] = useState<{
+    key: string
+    created: number
+  } | null>(null)
+  const [newName, setNewName] = useState('')
   const [refresh, setRefresh] = useState(0)
   const api = window.stitchscale
   useEffect(() => {
@@ -35,7 +40,7 @@ export function ProjectLibraryPage({
     return () => {
       active = false
     }
-  }, [api, files.file, refresh])
+  }, [api, files.file, refresh, w.preferences.value.projectsFolder])
 
   function requestSave() {
     setName(
@@ -45,7 +50,8 @@ export function ProjectLibraryPage({
         ''
       ).slice(0, 80),
     )
-    if (files.file?.libraryKey) void files.saveProject()
+    if (files.file?.libraryKey && files.file.libraryRoot === library?.folder)
+      void files.saveProject()
     else files.requestLibrarySave()
   }
 
@@ -80,7 +86,8 @@ export function ProjectLibraryPage({
             disabled={busy || !project.patterns.length}
             onClick={requestSave}
           >
-            {files.file?.libraryKey
+            {files.file?.libraryKey &&
+            files.file.libraryRoot === library?.folder
               ? 'Save current project'
               : 'Save current project here…'}
           </button>
@@ -146,20 +153,95 @@ export function ProjectLibraryPage({
               <div>
                 <strong>{item.name}</strong>
                 <small>
-                  {files.file?.libraryKey === item.key
+                  {files.file?.libraryRoot === library.folder &&
+                  files.file.libraryKey === item.key &&
+                  files.file.libraryCreated === item.created
                     ? 'Current project · '
                     : ''}
                   {new Date(item.modified).toLocaleString()}
                 </small>
               </div>
-              <button
-                className="open-library-project"
-                aria-label={'Open ' + item.name}
-                disabled={busy}
-                onClick={() => void files.openProject(item.key)}
-              >
-                Open
-              </button>
+              <div className="library-actions">
+                <button
+                  className="open-library-project"
+                  aria-label={'Open ' + item.name}
+                  disabled={busy}
+                  onClick={() => void files.openProject(item.key)}
+                >
+                  Open
+                </button>
+                <button
+                  aria-label={'Rename ' + item.name}
+                  disabled={busy}
+                  onClick={() => {
+                    setRenaming(item)
+                    setNewName(item.name)
+                  }}
+                >
+                  Rename…
+                </button>
+                <button
+                  aria-label={'Delete ' + item.name}
+                  disabled={busy}
+                  onClick={async () => {
+                    if (
+                      !window.confirm(
+                        'Move the saved copy of “' +
+                          item.name +
+                          '” to the Recycle Bin or Trash? Other files in its folder will stay there.',
+                      )
+                    )
+                      return
+                    if (
+                      await files.changeLibraryProject(item, library.folder)
+                    ) {
+                      setRenaming(null)
+                      setRefresh((value) => value + 1)
+                    }
+                  }}
+                >
+                  Delete…
+                </button>
+              </div>
+              {renaming?.key === item.key &&
+                renaming.created === item.created && (
+                  <form
+                    className="project-name-form"
+                    onSubmit={async (event) => {
+                      event.preventDefault()
+                      if (
+                        await files.changeLibraryProject(
+                          item,
+                          library.folder,
+                          newName,
+                        )
+                      ) {
+                        setRenaming(null)
+                        setRefresh((value) => value + 1)
+                      }
+                    }}
+                  >
+                    <label>
+                      New name{' '}
+                      <input
+                        autoFocus
+                        maxLength={80}
+                        value={newName}
+                        onChange={(event) => setNewName(event.target.value)}
+                      />
+                    </label>
+                    <button disabled={busy || !newName.trim()}>
+                      Save name
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setRenaming(null)}
+                    >
+                      Cancel
+                    </button>
+                  </form>
+                )}
             </li>
           ))}
         </ul>

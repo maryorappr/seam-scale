@@ -7,6 +7,11 @@ contextBridge.exposeInMainWorld('stitchscale', {
   printPdf: (bytes) => ipcRenderer.invoke('pattern:print', bytes),
   openPdf: () => ipcRenderer.invoke('pattern:open'),
   savePdf: (bytes) => ipcRenderer.invoke('pattern:save', bytes),
+  chooseProjectsFolder: () => ipcRenderer.invoke('library:choose-folder'),
+  renameLibraryProject: (key, created, name, id) =>
+    ipcRenderer.invoke('library:rename', key, created, name, id),
+  trashLibraryProject: (key, created) =>
+    ipcRenderer.invoke('library:trash', key, created),
   listProjects: () => ipcRenderer.invoke('library:list'),
   showProjectsFolder: () => ipcRenderer.invoke('library:folder'),
   openLibraryProject: (key) => ipcRenderer.invoke('library:open', key),

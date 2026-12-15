@@ -45,12 +45,40 @@ function App() {
   return (
     <div className="app" onBlurCapture={workspace.project.endGroup}>
       <header className="topbar">
-        <div className="brand" aria-label="StitchScale">
+        <div className="brand" aria-label="Seam & Scale">
           <span className="brand-mark" aria-hidden="true">
             s
           </span>
-          stitchscale
+          Seam &amp; Scale
         </div>
+        {window.stitchscale && (
+          <nav className="workspace-navigation" aria-label="Main navigation">
+            <button
+              className="show-workspace"
+              aria-current={
+                !workspace.projectFiles.libraryOpen ? 'page' : undefined
+              }
+              disabled={
+                busy || !!selection || !!pdfPreview || workspace.preferencesOpen
+              }
+              onClick={() => workspace.projectFiles.showLibrary(false)}
+            >
+              Workspace
+            </button>
+            <button
+              className="toggle-project-library"
+              aria-current={
+                workspace.projectFiles.libraryOpen ? 'page' : undefined
+              }
+              disabled={
+                busy || !!selection || !!pdfPreview || workspace.preferencesOpen
+              }
+              onClick={() => workspace.projectFiles.showLibrary(true)}
+            >
+              Projects
+            </button>
+          </nav>
+        )}
         <ProjectToolbar workspace={workspace} />
       </header>
       {workspace.projectFiles.libraryOpen && (
