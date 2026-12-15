@@ -64,15 +64,28 @@ export function CanvasToolPanel({
   const scan = pattern.scan
   let scanTransform: ScanTransform | undefined
   const scanMode = mode === 'calibrate' || mode === 'straighten'
-  if (scan && scanMode && points.length === 2 && (mode === 'straighten' || target !== '')) {
+  if (
+    scan &&
+    scanMode &&
+    points.length === 2 &&
+    (mode === 'straighten' || target !== '')
+  ) {
     try {
-      scanTransform = scanProposal(scan, points, mode === 'calibrate' ? targetMm : undefined)
+      scanTransform = scanProposal(
+        scan,
+        points,
+        mode === 'calibrate' ? targetMm : undefined,
+      )
     } catch (error) {
-      invalid = error instanceof Error ? error.message : 'Choose a valid reference.'
+      invalid =
+        error instanceof Error ? error.message : 'Choose a valid reference.'
     }
   }
   const size = scan && scanTransform && scanSize(scan, scanTransform)
-  const correction = scanTransform && scan ? ((scanTransform.angle - scan.angle + 540) % 360) - 180 : 0
+  const correction =
+    scanTransform && scan
+      ? ((scanTransform.angle - scan.angle + 540) % 360) - 180
+      : 0
   if (distance !== null && target !== '') {
     try {
       const result = scaleToDistance(points[0], points[1], settings, targetMm)
@@ -102,10 +115,17 @@ export function CanvasToolPanel({
           </span>
           {vectorStatus && (
             <label>
-              <input type="checkbox" checked={tool.snapLines !== false}
-                onChange={(event) => onChange({ snapLines: event.target.checked })} />
+              <input
+                type="checkbox"
+                checked={tool.snapLines !== false}
+                onChange={(event) =>
+                  onChange({ snapLines: event.target.checked })
+                }
+              />
               Snap to vector lines
-              <span className="hint" role="status">{vectorStatus}</span>
+              <span className="hint" role="status">
+                {vectorStatus}
+              </span>
             </label>
           )}
           <button
@@ -119,11 +139,19 @@ export function CanvasToolPanel({
         </>
       )}
       {scanMode && (
-        <form onSubmit={async (event) => {
-          event.preventDefault()
-          if (scanTransform && await onScan(points, mode === 'calibrate' ? targetMm : undefined))
-            onClose()
-        }}>
+        <form
+          onSubmit={async (event) => {
+            event.preventDefault()
+            if (
+              scanTransform &&
+              (await onScan(
+                points,
+                mode === 'calibrate' ? targetMm : undefined,
+              ))
+            )
+              onClose()
+          }}
+        >
           <span>
             {mode === 'calibrate'
               ? 'Pick the two ends of a known distance on the scan.'
@@ -132,20 +160,35 @@ export function CanvasToolPanel({
           {mode === 'calibrate' && (
             <label>
               Reference distance ({unit})
-              <input aria-label="Reference distance" type="number" step="any"
-                value={target} onChange={(event) => onChange({ target: event.target.value })} />
+              <input
+                aria-label="Reference distance"
+                type="number"
+                step="any"
+                value={target}
+                onChange={(event) => onChange({ target: event.target.value })}
+              />
             </label>
           )}
           {size && scan && scanTransform && mode === 'straighten' && (
-            <svg role="img" aria-label="Straightened scan preview" width="100%" height="140"
-              viewBox={`0 0 ${size.width} ${size.height}`}>
-              <image href={pattern.scanPreview} width={scan.width * scan.factor} height={scan.height * scan.factor}
-                transform={`translate(${-size.x} ${-size.y}) rotate(${scanTransform.angle})`} />
+            <svg
+              role="img"
+              aria-label="Straightened scan preview"
+              width="100%"
+              height="140"
+              viewBox={`0 0 ${size.width} ${size.height}`}
+            >
+              <image
+                href={pattern.scanPreview}
+                width={scan.width * scan.factor}
+                height={scan.height * scan.factor}
+                transform={`translate(${-size.x} ${-size.y}) rotate(${scanTransform.angle})`}
+              />
             </svg>
           )}
           <span role="status">
-            {invalid || (size &&
-              `${mode === 'straighten' ? `Rotate by ${correction.toFixed(2)}° · ` : ''}${measurement(size.width, unit)} × ${measurement(size.height, unit)}`)}
+            {invalid ||
+              (size &&
+                `${mode === 'straighten' ? `Rotate by ${correction.toFixed(2)}° · ` : ''}${measurement(size.width, unit)} × ${measurement(size.height, unit)}`)}
           </span>
           <button disabled={busy || !scanTransform}>
             {mode === 'calibrate' ? 'Apply calibration' : 'Apply straightening'}

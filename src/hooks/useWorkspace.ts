@@ -217,7 +217,9 @@ export function useWorkspace() {
         setActiveTab('Pattern')
         setHighlightPages(undefined)
         setSnapPages(undefined)
-        setMessage('Scan opened. Calibrate it to a known distance before printing.')
+        setMessage(
+          'Scan opened. Calibrate it to a known distance before printing.',
+        )
         return
       }
       opened = await openPdfSource(file)
@@ -425,9 +427,14 @@ export function useWorkspace() {
     try {
       const transform = scanProposal(pattern.scan, points, target)
       const next = await transformScan(pattern, transform)
-      if (project.pieces.length &&
-        (transform.factor !== pattern.scan.factor || transform.angle !== pattern.scan.angle))
-        throw new Error('Remove traced pieces before changing the scan geometry.')
+      if (
+        project.pieces.length &&
+        (transform.factor !== pattern.scan.factor ||
+          transform.angle !== pattern.scan.angle)
+      )
+        throw new Error(
+          'Remove traced pieces before changing the scan geometry.',
+        )
       const { hydratePatternPreviews } = await import('../lib/import')
       const patch = {
         patterns: await hydratePatternPreviews([next]),
@@ -436,9 +443,11 @@ export function useWorkspace() {
       }
       documentLayouts({ ...project.document, ...patch })
       project.update(patch)
-      setMessage(target === undefined
-        ? 'Scan straightened. Its physical scale is unchanged.'
-        : 'Scan calibrated. Save the project to keep its physical dimensions.')
+      setMessage(
+        target === undefined
+          ? 'Scan straightened. Its physical scale is unchanged.'
+          : 'Scan calibrated. Save the project to keep its physical dimensions.',
+      )
       return true
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not update this scan.')
@@ -757,9 +766,7 @@ export function useWorkspace() {
     try {
       const selected = await window.stitchscale.openPdf()
       if (selected) {
-        await load(
-          new File([new Uint8Array(selected.bytes)], selected.name),
-        )
+        await load(new File([new Uint8Array(selected.bytes)], selected.name))
       } else {
         setMessage('Open canceled. Your pattern is still open.')
       }

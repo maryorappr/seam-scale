@@ -90,7 +90,9 @@ export function WorkspaceSidebar({
             {label === 'Pattern' && (
               <>
                 <SourceControls workspace={w} />
-                {pattern?.scan && <section aria-label="Scan tools">{scanControl}</section>}
+                {pattern?.scan && (
+                  <section aria-label="Scan tools">{scanControl}</section>
+                )}
                 {pattern?.parts &&
                   assembly.mode === 'grid' &&
                   pattern.parts.length > 1 && (
@@ -99,8 +101,11 @@ export function WorkspaceSidebar({
                       <section aria-label="Manual page alignment">
                         {alignmentControl}
                       </section>
-                      <OverlapJoins parts={pattern.parts} assembly={assembly}
-                        onChange={(options) => void w.reflow(options)} />
+                      <OverlapJoins
+                        parts={pattern.parts}
+                        assembly={assembly}
+                        onChange={(options) => void w.reflow(options)}
+                      />
                       <GridEditor
                         key={[
                           pattern.name,

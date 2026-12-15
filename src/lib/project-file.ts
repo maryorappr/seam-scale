@@ -383,17 +383,25 @@ export async function decodeProject(
     if (record.scan !== undefined) {
       const scan = record.scan
       check(
-        scan && !record.parts && !record.sourcePages &&
-        positive(scan.width) && positive(scan.height) &&
-        Number.isFinite(scan.factor) && scan.factor > 0 &&
-        Number.isFinite(scan.angle) && scan.angle >= -180 && scan.angle <= 180 &&
-        typeof scan.calibrated === 'boolean',
+        scan &&
+          !record.parts &&
+          !record.sourcePages &&
+          positive(scan.width) &&
+          positive(scan.height) &&
+          Number.isFinite(scan.factor) &&
+          scan.factor > 0 &&
+          Number.isFinite(scan.angle) &&
+          scan.angle >= -180 &&
+          scan.angle <= 180 &&
+          typeof scan.calibrated === 'boolean',
       )
       const { asset, ...transform } = scan
       pattern.scan = { ...transform, original: await readAsset(asset, scan) }
       const size = scanSize(pattern.scan, pattern.scan)
-      check(Math.abs(size.width - pattern.width) < 0.01 &&
-        Math.abs(size.height - pattern.height) < 0.01)
+      check(
+        Math.abs(size.width - pattern.width) < 0.01 &&
+          Math.abs(size.height - pattern.height) < 0.01,
+      )
     }
     patterns.push(pattern)
   }

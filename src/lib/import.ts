@@ -17,9 +17,14 @@ pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
 const vectorPages = new WeakMap<Uint8Array, Promise<Segment[]>>()
 const vectorPaint = new Set<number>([
-  pdfjs.OPS.stroke, pdfjs.OPS.closeStroke, pdfjs.OPS.fillStroke,
-  pdfjs.OPS.eoFillStroke, pdfjs.OPS.closeFillStroke, pdfjs.OPS.closeEOFillStroke,
-  pdfjs.OPS.fill, pdfjs.OPS.eoFill,
+  pdfjs.OPS.stroke,
+  pdfjs.OPS.closeStroke,
+  pdfjs.OPS.fillStroke,
+  pdfjs.OPS.eoFillStroke,
+  pdfjs.OPS.closeFillStroke,
+  pdfjs.OPS.closeEOFillStroke,
+  pdfjs.OPS.fill,
+  pdfjs.OPS.eoFill,
 ])
 
 function vectorPage(bytes: Uint8Array) {
@@ -38,22 +43,42 @@ function vectorPage(bytes: Uint8Array) {
       for (let i = 0; i < fnArray.length && lines.length < limit; i++) {
         const op = fnArray[i]
         const args = argsArray[i]
-        if (op === pdfjs.OPS.save || op === pdfjs.OPS.paintFormXObjectBegin || op === pdfjs.OPS.beginGroup) {
+        if (
+          op === pdfjs.OPS.save ||
+          op === pdfjs.OPS.paintFormXObjectBegin ||
+          op === pdfjs.OPS.beginGroup
+        ) {
           saved.push(matrix)
-          const transform = op === pdfjs.OPS.beginGroup ? args?.[0]?.matrix
-            : op === pdfjs.OPS.paintFormXObjectBegin ? args?.[0] : undefined
+          const transform =
+            op === pdfjs.OPS.beginGroup
+              ? args?.[0]?.matrix
+              : op === pdfjs.OPS.paintFormXObjectBegin
+                ? args?.[0]
+                : undefined
           if (transform) matrix = matrix.multiply(new DOMMatrix(transform))
-        } else if (op === pdfjs.OPS.restore || op === pdfjs.OPS.paintFormXObjectEnd || op === pdfjs.OPS.endGroup) {
+        } else if (
+          op === pdfjs.OPS.restore ||
+          op === pdfjs.OPS.paintFormXObjectEnd ||
+          op === pdfjs.OPS.endGroup
+        ) {
           matrix = saved.pop() ?? matrix
         } else if (op === pdfjs.OPS.transform) {
           matrix = matrix.multiply(new DOMMatrix(args))
-        } else if (op === pdfjs.OPS.constructPath && vectorPaint.has(args?.[0])) {
+        } else if (
+          op === pdfjs.OPS.constructPath &&
+          vectorPaint.has(args?.[0])
+        ) {
           const data = args[1]?.[0]
           if (data instanceof Float32Array)
-            pathSegments(data, (x, y) => {
-              const p = matrix.transformPoint(new DOMPoint(x, y))
-              return { x: p.x / viewport.width, y: p.y / viewport.height }
-            }, lines, limit)
+            pathSegments(
+              data,
+              (x, y) => {
+                const p = matrix.transformPoint(new DOMPoint(x, y))
+                return { x: p.x / viewport.width, y: p.y / viewport.height }
+              },
+              lines,
+              limit,
+            )
         }
       }
       return lines
@@ -166,12 +191,12 @@ export async function hydratePatternPreviews(
       result.push({ ...pattern, parts })
     } else {
       const image = await preview(pattern.bytes)
-      const scanPreview = pattern.scan && (
-        pattern.scanPreview ??
-        (pattern.scan.factor === 1 && pattern.scan.angle === 0
-          ? image
-          : await preview(pattern.scan.original))
-      )
+      const scanPreview =
+        pattern.scan &&
+        (pattern.scanPreview ??
+          (pattern.scan.factor === 1 && pattern.scan.angle === 0
+            ? image
+            : await preview(pattern.scan.original)))
       result.push({ ...pattern, preview: image, scanPreview })
     }
   }

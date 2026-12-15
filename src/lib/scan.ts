@@ -3,14 +3,22 @@ import { MM_TO_PT as P } from './layout'
 import type { CanvasPoint } from './measurement'
 import type { Pattern } from './pattern'
 
-export type ScanTransform = { factor: number; angle: number; calibrated: boolean }
+export type ScanTransform = {
+  factor: number
+  angle: number
+  calibrated: boolean
+}
 export type Scan = ScanTransform & {
   original: Uint8Array
   width: number
   height: number
 }
 
-export function rotatedScanBounds(width: number, height: number, angle: number) {
+export function rotatedScanBounds(
+  width: number,
+  height: number,
+  angle: number,
+) {
   const radians = (angle * Math.PI) / 180
   const cos = Math.cos(radians)
   const sin = Math.sin(radians)
@@ -30,11 +38,16 @@ export function scanProposal(
   const dx = b.x - a.x
   const dy = b.y - a.y
   const distance = Math.hypot(dx, dy)
-  if (distance < 0.01) throw new Error('Choose two different points on the scan.')
+  if (distance < 0.01)
+    throw new Error('Choose two different points on the scan.')
   if (target !== undefined) {
     if (!Number.isFinite(target) || target <= 0)
       throw new Error('Enter a positive reference distance.')
-    return { angle: scan.angle, factor: (scan.factor * target) / distance, calibrated: true }
+    return {
+      angle: scan.angle,
+      factor: (scan.factor * target) / distance,
+      calibrated: true,
+    }
   }
   const tilt = (Math.atan2(dy, dx) * 180) / Math.PI
   const correction = tilt - 90 * Math.round(tilt / 90)
@@ -53,7 +66,10 @@ export function scanSize(scan: Scan, transform: ScanTransform) {
   )
 }
 
-export async function transformScan(pattern: Pattern, transform: ScanTransform) {
+export async function transformScan(
+  pattern: Pattern,
+  transform: ScanTransform,
+) {
   const scan = pattern.scan!
   const { width, height, x, y } = scanSize(scan, transform)
   if (Math.min(width, height) < 0.01 || Math.max(width, height) > 100_000)
@@ -70,7 +86,13 @@ export async function transformScan(pattern: Pattern, transform: ScanTransform) 
     yScale: transform.factor,
     rotate: degrees(-transform.angle),
   })
-  return { ...pattern, width, height, bytes: await doc.save(), scan: { ...scan, ...transform } }
+  return {
+    ...pattern,
+    width,
+    height,
+    bytes: await doc.save(),
+    scan: { ...scan, ...transform },
+  }
 }
 
 export async function importScan(file: File): Promise<Pattern> {
@@ -78,13 +100,17 @@ export async function importScan(file: File): Promise<Pattern> {
     throw new Error('Choose a PNG or JPEG smaller than 25 MB.')
   const bytes = new Uint8Array(await file.arrayBuffer())
   const png = /\.png$/i.test(file.name)
-  if (png
-    ? ![137, 80, 78, 71, 13, 10, 26, 10].every((byte, i) => bytes[i] === byte)
-    : ![255, 216, 255].every((byte, i) => bytes[i] === byte))
+  if (
+    png
+      ? ![137, 80, 78, 71, 13, 10, 26, 10].every((byte, i) => bytes[i] === byte)
+      : ![255, 216, 255].every((byte, i) => bytes[i] === byte)
+  )
     throw new Error('Choose a valid PNG or JPEG scan.')
-  const bitmap = await createImageBitmap(new Blob([bytes], {
-    type: png ? 'image/png' : 'image/jpeg',
-  }))
+  const bitmap = await createImageBitmap(
+    new Blob([bytes], {
+      type: png ? 'image/png' : 'image/jpeg',
+    }),
+  )
   try {
     if (bitmap.width * bitmap.height > 40_000_000)
       throw new Error('Choose a scan with at most 40 megapixels.')
@@ -92,20 +118,20 @@ export async function importScan(file: File): Promise<Pattern> {
     let image: PDFImage
     // Browser decoding honors EXIF rotation and mirroring.
     if (!png && hasExif(bytes)) {
-        const canvas = document.createElement('canvas')
-        canvas.width = bitmap.width
-        canvas.height = bitmap.height
-        const context = canvas.getContext('2d')!
-        context.drawImage(bitmap, 0, 0)
-        try {
-          const oriented = await new Promise<Blob | null>((resolve) =>
-            canvas.toBlob(resolve, 'image/png'),
-          )
-          if (!oriented) throw new Error('Could not orient this JPEG scan.')
-          image = await doc.embedPng(await oriented.arrayBuffer())
-        } finally {
-          canvas.width = 0
-        }
+      const canvas = document.createElement('canvas')
+      canvas.width = bitmap.width
+      canvas.height = bitmap.height
+      const context = canvas.getContext('2d')!
+      context.drawImage(bitmap, 0, 0)
+      try {
+        const oriented = await new Promise<Blob | null>((resolve) =>
+          canvas.toBlob(resolve, 'image/png'),
+        )
+        if (!oriented) throw new Error('Could not orient this JPEG scan.')
+        image = await doc.embedPng(await oriented.arrayBuffer())
+      } finally {
+        canvas.width = 0
+      }
     } else image = png ? await doc.embedPng(bytes) : await doc.embedJpg(bytes)
     // Provisional dimensions use 96 pixels per inch until calibrated.
     const width = (image.width * 25.4) / 96
@@ -128,7 +154,7 @@ export async function importScan(file: File): Promise<Pattern> {
 }
 
 function hasExif(bytes: Uint8Array) {
-  for (let i = 2; i + 9 < bytes.length && bytes[i] === 255; ) {
+  for (let i = 2; i + 9 < bytes.length && bytes[i] === 255;) {
     const marker = bytes[i + 1]
     if (marker === 0xda || marker === 0xd9) break
     if (marker === 255) {
@@ -137,8 +163,11 @@ function hasExif(bytes: Uint8Array) {
     }
     const length = bytes[i + 2] * 256 + bytes[i + 3]
     if (length < 2) break
-    if (marker === 0xe1 && length >= 8 &&
-      [69, 120, 105, 102, 0, 0].every((byte, n) => bytes[i + 4 + n] === byte))
+    if (
+      marker === 0xe1 &&
+      length >= 8 &&
+      [69, 120, 105, 102, 0, 0].every((byte, n) => bytes[i + 4 + n] === byte)
+    )
       return true
     i += 2 + length
   }

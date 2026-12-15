@@ -22,8 +22,13 @@ function pdfBytes(value, maxBytes) {
 
 async function readPattern(filePath, allowImages = true) {
   const ext = path.extname(filePath).toLowerCase()
-  if (ext !== '.pdf' && !(allowImages && ['.png', '.jpg', '.jpeg'].includes(ext)))
-    throw new Error(allowImages ? 'Choose a PDF, PNG, or JPEG file.' : 'Choose a PDF file.')
+  if (
+    ext !== '.pdf' &&
+    !(allowImages && ['.png', '.jpg', '.jpeg'].includes(ext))
+  )
+    throw new Error(
+      allowImages ? 'Choose a PDF, PNG, or JPEG file.' : 'Choose a PDF file.',
+    )
   const handle = await fs.open(filePath, 'r')
   try {
     const info = await handle.stat()
@@ -31,10 +36,14 @@ async function readPattern(filePath, allowImages = true) {
       throw new Error('Choose a pattern file smaller than 25 MB.')
     const bytes = await handle.readFile()
     if (ext === '.pdf') pdfBytes(bytes, MAX_INPUT_BYTES)
-    else if (bytes.length > MAX_INPUT_BYTES ||
+    else if (
+      bytes.length > MAX_INPUT_BYTES ||
       (ext === '.png'
-        ? !bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
-        : !bytes.subarray(0, 3).equals(Buffer.from([255, 216, 255]))))
+        ? !bytes
+            .subarray(0, 8)
+            .equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+        : !bytes.subarray(0, 3).equals(Buffer.from([255, 216, 255])))
+    )
       throw new Error('Choose a valid PNG or JPEG smaller than 25 MB.')
     return { name: path.basename(filePath), bytes: new Uint8Array(bytes) }
   } finally {
@@ -43,4 +52,10 @@ async function readPattern(filePath, allowImages = true) {
 }
 
 const readPdf = (filePath) => readPattern(filePath, false)
-module.exports = { MAX_INPUT_BYTES, MAX_OUTPUT_BYTES, pdfBytes, readPdf, readPattern }
+module.exports = {
+  MAX_INPUT_BYTES,
+  MAX_OUTPUT_BYTES,
+  pdfBytes,
+  readPdf,
+  readPattern,
+}

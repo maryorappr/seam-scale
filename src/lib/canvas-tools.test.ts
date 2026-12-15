@@ -12,6 +12,9 @@ import { emptyDocument } from './document'
 import { encodeProject, decodeProject } from './project-file'
 import { preparePages } from './pages'
 import { MM_TO_PT as P } from './layout'
+import { gridGeometry, seamCuts } from './grid'
+import { materializePattern } from './pattern'
+import { nearestVectorPoint, pathSegments, type Segment } from './vector-lines'
 
 it('meets the measured distance and preserves independent axis proportions', () => {
   const a = { x: 2, y: 5 }
@@ -23,6 +26,67 @@ it('meets the measured distance and preserves independent axis proportions', () 
   expect(sy / sx).toBeCloseTo(2, 9)
   expect(() => scaleToDistance(a, a, { scale: 1 }, 10)).toThrow('distinct')
   expect(() => scaleToDistance(a, b, { scale: 1 }, 501)).toThrow('500%')
+})
+
+it('snaps to transformed vector paths within the screen tolerance', () => {
+  const lines: Segment[] = []
+  pathSegments(
+    new Float32Array([0, 0, 0, 1, 10, 0, 2, 10, 10, 20, 10, 20, 0]),
+    (x, y) => ({ x: x + 3, y: y + 7 }),
+    lines,
+    100,
+  )
+  expect(nearestVectorPoint({ x: 8, y: 9 }, lines, 2, 3)).toEqual({
+    x: 8,
+    y: 7,
+  })
+  expect(nearestVectorPoint({ x: 18, y: 15 }, lines, 5, 5)?.y).toBeCloseTo(
+    14.5,
+    0,
+  )
+  expect(nearestVectorPoint({ x: 8, y: 10 }, lines, 2, 3)).toBeUndefined()
+})
+
+it('splits overlap across the seam, preserves it through reopen, and tiles the joined artwork', async () => {
+  const doc = await PDFDocument.create()
+  for (let i = 0; i < 2; i++) {
+    doc.addPage([120 * P, 110 * P]).drawText('Pattern')
+  }
+  const assembly = {
+    mode: 'grid' as const,
+    columns: 2,
+    trim: 0,
+    overlap: 20,
+    seams: [{ first: 1, second: 2, axis: 'x' as const }],
+  }
+  const [prepared] = await preparePages(await doc.save(), [1, 2], assembly)
+  const { document } = await decodeProject(
+    await encodeProject({
+      ...emptyDocument(),
+      scale: '50',
+      selectedPages: [1, 2],
+      assembly,
+      patterns: [{ ...prepared, assembly, name: 'Joined', preview: '' }],
+    }),
+  )
+  const pattern = document.patterns[0]
+  expect(pattern.width).toBeCloseTo(220)
+  expect(pattern.assembly?.seams).toEqual(assembly.seams)
+  const { parts } = gridGeometry(pattern.parts!, assembly)
+  const cuts = seamCuts(parts, assembly.seams)
+  expect(cuts.get(1)?.[0].x).toBeCloseTo(110)
+  expect(cuts.get(2)?.[0].x).toBeCloseTo(100)
+  expect(cuts.get(1)?.[0].width).toBeCloseTo(10)
+  expect(cuts.get(2)?.[0].width).toBeCloseTo(10)
+  const output = await PDFDocument.load(
+    (await materializePattern(pattern)).bytes,
+  )
+  expect(output.getPage(0).getWidth() / P).toBeCloseTo(220)
+  const content = output.getPage(0).node.Contents() as PDFArray
+  const operators = new TextDecoder().decode(
+    decodePDFRawStream(content.lookup(0, PDFRawStream)).decode(),
+  )
+  expect(operators.match(/W\*\s+n/g)).toHaveLength(2)
 })
 
 it('clips and saves a polygon spanning two source pages with independent size metadata', async () => {

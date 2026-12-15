@@ -283,7 +283,12 @@ function registerFiles() {
     const result = await dialog.showOpenDialog(mainWindow, {
       title: 'Open sewing pattern',
       properties: ['openFile'],
-      filters: [{ name: 'Patterns and scans', extensions: ['pdf', 'png', 'jpg', 'jpeg'] }],
+      filters: [
+        {
+          name: 'Patterns and scans',
+          extensions: ['pdf', 'png', 'jpg', 'jpeg'],
+        },
+      ],
     })
     if (result.canceled || !result.filePaths.length) return null
     return readPattern(result.filePaths[0])

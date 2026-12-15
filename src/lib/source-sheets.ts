@@ -7,7 +7,8 @@ export function hasOriginalPages(
   assembly = pattern.assembly,
 ) {
   return (
-    !pattern.pieceEdits && !assembly?.seams?.length &&
+    !pattern.pieceEdits &&
+    !assembly?.seams?.length &&
     !!pattern.sourcePages?.length &&
     (!pattern.parts?.length || (assembly?.trim === 0 && assembly.overlap === 0))
   )

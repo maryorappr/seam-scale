@@ -3,7 +3,11 @@ import type { CanvasPoint } from './measurement'
 export type Segment = readonly [CanvasPoint, CanvasPoint]
 type Rect = CanvasPoint & { width: number; height: number }
 
-export function clipSegment([a, b]: Segment, rect: Rect, subtract = false): Segment[] {
+export function clipSegment(
+  [a, b]: Segment,
+  rect: Rect,
+  subtract = false,
+): Segment[] {
   let start = 0
   let end = 1
   const dx = b.x - a.x
@@ -56,8 +60,12 @@ export function nearestVectorPoint(
   return best
 }
 
-export function pathSegments(data: Float32Array, map: (x: number, y: number) => CanvasPoint,
-  lines: Segment[], limit: number) {
+export function pathSegments(
+  data: Float32Array,
+  map: (x: number, y: number) => CanvasPoint,
+  lines: Segment[],
+  limit: number,
+) {
   // Packed DrawOPS used by pdfjs-dist's constructPath operator.
   let start: CanvasPoint | undefined
   let current: CanvasPoint | undefined
@@ -65,7 +73,7 @@ export function pathSegments(data: Float32Array, map: (x: number, y: number) => 
     if (current && lines.length < limit) lines.push([current, point])
     current = point
   }
-  for (let i = 0; i < data.length && lines.length < limit; ) {
+  for (let i = 0; i < data.length && lines.length < limit;) {
     const op = data[i++]
     if (op === 4) {
       if (start) lineTo(start)
@@ -81,8 +89,10 @@ export function pathSegments(data: Float32Array, map: (x: number, y: number) => 
       const curve = (t: number, axis: 'x' | 'y') => {
         const u = 1 - t
         return op === 2
-          ? u ** 3 * from[axis] + 3 * u ** 2 * t * point[axis] +
-            3 * u * t ** 2 * second[axis] + t ** 3 * end[axis]
+          ? u ** 3 * from[axis] +
+              3 * u ** 2 * t * point[axis] +
+              3 * u * t ** 2 * second[axis] +
+              t ** 3 * end[axis]
           : u ** 2 * from[axis] + 2 * u * t * point[axis] + t ** 2 * end[axis]
       }
       // Sample the actual Bezier outline, including curved cutting lines.

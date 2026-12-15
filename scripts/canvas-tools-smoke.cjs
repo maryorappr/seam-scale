@@ -39,9 +39,10 @@ async function run() {
     'Project.stitchscale',
   )
   await fs.writeFile(input, await pdf.save())
+  let inputFile = input
   dialog.showOpenDialog = async () => ({
     canceled: false,
-    filePaths: [input],
+    filePaths: [inputFile],
   })
   dialog.showSaveDialog = async () => ({
     canceled: false,
@@ -110,6 +111,12 @@ async function run() {
   await until(
     'document.querySelector(".sheet-warning")?.textContent.includes("off grid")',
   )
+  await button('Join at overlap midpoint')
+  await until(
+    'document.querySelectorAll(".source-page image[mask]").length === 2',
+  )
+  await click('.undo-project')
+  await until('!document.querySelector(".source-page image[mask]")')
   await click('.undo-project')
   await until('!document.querySelector(".sheet-warning")')
   await click('#tab-size')
@@ -129,6 +136,15 @@ async function run() {
   await click('.toggle-piece-editor')
   await until('!!document.querySelector(".piece-editor")')
   await button('Trace piece')
+  await until(
+    'document.querySelector(".canvas-tool .hint")?.textContent.includes("Hold Alt")',
+  )
+  await pick(89, 43)
+  const snapped = await js(
+    'document.querySelector(".point-picker polyline").getAttribute("points").split(",").map(Number)',
+  )
+  assert.ok(Math.abs(snapped[1] - 42.5) < 0.01)
+  await button('Undo point')
   await pick(78, 20)
   await pick(162, 20)
   await pick(155, 70)
@@ -362,8 +378,75 @@ async function run() {
     'document.querySelector(\'[aria-label="Piece scale"]\')?.value === "150" && !!document.querySelector(".piece-highlight polygon") && !!document.querySelector(".resized-pattern-piece use")',
   )
   assert.equal(await placementTransform(), rotated)
+  for (const format of ['png', 'jpeg']) {
+    inputFile = path.join(profile, 'scan.' + format)
+    const image = await js(`(() => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 400
+      canvas.height = 300
+      const context = canvas.getContext('2d')
+      context.fillStyle = 'white'
+      context.fillRect(0, 0, 400, 300)
+      context.beginPath()
+      context.moveTo(40, 40)
+      context.lineTo(360, 120)
+      context.stroke()
+      return canvas.toDataURL('image/${format}').split(',')[1]
+    })()`)
+    await fs.writeFile(inputFile, Buffer.from(image, 'base64'))
+    await click('#tab-pattern')
+    await click('.import')
+    await until(
+      'document.querySelector(".pattern-readout strong")?.textContent === "Scan"',
+    )
+    await button('Calibrate scan')
+    await pick((40 * 25.4) / 96, (40 * 25.4) / 96)
+    await pick((360 * 25.4) / 96, (120 * 25.4) / 96)
+    await inputValue('[aria-label="Reference distance"]', 100)
+    await button('Apply calibration')
+    await until(
+      'document.querySelector(".status").textContent.includes("Scan calibrated")',
+    )
+    const mmPerPixel = 100 / Math.hypot(320, 80)
+    await button('Straighten scan')
+    await pick(40 * mmPerPixel, 40 * mmPerPixel)
+    await pick(360 * mmPerPixel, 120 * mmPerPixel)
+    await until(
+      '!!document.querySelector(\'[aria-label="Straightened scan preview"]\')',
+    )
+    await button('Apply straightening')
+    await until(
+      'document.querySelector(".status").textContent.includes("Scan straightened")',
+    )
+    const dimensions = await js(
+      'document.querySelector(".pattern-readout span").textContent',
+    )
+    const name = 'Calibrated ' + format
+    await click('.save-project')
+    await until('!!document.querySelector("#library-project-name")')
+    await inputValue('#library-project-name', name)
+    await click('.confirm-library-save')
+    const openScan = `[aria-label="Open ${name}"]`
+    await until(`!!document.querySelector(${JSON.stringify(openScan)})`)
+    const archive = await fs.readFile(
+      path.join(profile, 'Projects', name, 'Project.stitchscale'),
+    )
+    const scan = JSON.parse(strFromU8(unzipSync(archive)['project.json']))
+      .patterns[0].scan
+    assert.equal(scan.calibrated, true)
+    assert.ok(Math.abs(scan.angle + 14.036) < 0.01)
+    await fs.unlink(inputFile)
+    await click(openScan)
+    await until(
+      '!document.querySelector(".project-library") && document.querySelector(".status").textContent.includes("Project loaded")',
+    )
+    assert.equal(
+      await js('document.querySelector(".pattern-readout span").textContent'),
+      dimensions,
+    )
+  }
   console.log(
-    'Canvas tools passed. Resizing, drag placement and rotation, undo and redo, measured artwork at the new angle in the full PDF, and rotation restored from Projects.',
+    'Canvas tools passed, including vector snapping, overlap joins, and reopening calibrated, straightened PNG and JPEG scans.',
   )
 }
 

@@ -29,7 +29,11 @@ type Props = {
   busy: boolean
   snap: boolean
   sourceOverlap: number
-  picker?: { points: CanvasPoint[]; onPick: (p: CanvasPoint) => void; lines?: Segment[] }
+  picker?: {
+    points: CanvasPoint[]
+    onPick: (p: CanvasPoint) => void
+    lines?: Segment[]
+  }
   onMove: (page: number, dx: number, dy: number) => void
   onMovePiece?: (position: CanvasPoint) => void
   onRotatePiece?: (rotation: number) => void
@@ -95,7 +99,10 @@ export function PatternCanvas({
   const polygonPoints = (outline: CanvasPoint[]) =>
     outline.map(({ x, y }) => [x * sx, y * sy].join(',')).join(' ')
   const gray = Math.round(guideGray(layout.settings.guideDarkness) * 255)
-  const cuts = seamCuts(pattern.parts ?? [], drag ? undefined : pattern.assembly?.seams)
+  const cuts = seamCuts(
+    pattern.parts ?? [],
+    drag ? undefined : pattern.assembly?.seams,
+  )
   const viewWidth =
     Math.max(
       layout.width,
@@ -121,8 +128,12 @@ export function PatternCanvas({
   function snapAt(p: CanvasPoint) {
     const matrix = svg.current?.getScreenCTM()
     if (!picker?.lines || !matrix) return undefined
-    return nearestVectorPoint(p, picker.lines,
-      sx * Math.hypot(matrix.a, matrix.b), sy * Math.hypot(matrix.c, matrix.d))
+    return nearestVectorPoint(
+      p,
+      picker.lines,
+      sx * Math.hypot(matrix.a, matrix.b),
+      sy * Math.hypot(matrix.c, matrix.d),
+    )
   }
   function move(event: ReactPointerEvent<SVGGElement>) {
     if (!dragRef.current) return
@@ -279,18 +290,38 @@ export function PatternCanvas({
                   >
                     <image
                       href={part.preview}
-                      mask={cuts.has(part.page) ? `url(#${artworkId}-seam-${part.page})` : undefined}
+                      mask={
+                        cuts.has(part.page)
+                          ? `url(#${artworkId}-seam-${part.page})`
+                          : undefined
+                      }
                       width={part.width * sx}
                       height={part.height * sy}
                       preserveAspectRatio="none"
                     />
                     {cuts.has(part.page) && (
-                      <mask id={`${artworkId}-seam-${part.page}`} maskUnits="userSpaceOnUse"
-                        x={0} y={0} width={part.width * sx} height={part.height * sy}>
-                        <rect width={part.width * sx} height={part.height * sy} fill="white" />
+                      <mask
+                        id={`${artworkId}-seam-${part.page}`}
+                        maskUnits="userSpaceOnUse"
+                        x={0}
+                        y={0}
+                        width={part.width * sx}
+                        height={part.height * sy}
+                      >
+                        <rect
+                          width={part.width * sx}
+                          height={part.height * sy}
+                          fill="white"
+                        />
                         {cuts.get(part.page)!.map((cut, index) => (
-                          <rect key={index} x={(cut.x - part.x) * sx} y={(cut.y - part.y) * sy}
-                            width={cut.width * sx} height={cut.height * sy} fill="black" />
+                          <rect
+                            key={index}
+                            x={(cut.x - part.x) * sx}
+                            y={(cut.y - part.y) * sy}
+                            width={cut.width * sx}
+                            height={cut.height * sy}
+                            fill="black"
+                          />
                         ))}
                       </mask>
                     )}
@@ -611,16 +642,25 @@ export function PatternCanvas({
               </g>
             ))}
             {picker.lines && lineSnap && (
-              <circle cx={lineSnap.x * sx} cy={lineSnap.y * sy} r="1.5"
-                vectorEffect="non-scaling-stroke" stroke={colors.namedPieces} fill="white"
-                pointerEvents="none" />
+              <circle
+                cx={lineSnap.x * sx}
+                cy={lineSnap.y * sy}
+                r="1.5"
+                vectorEffect="non-scaling-stroke"
+                stroke={colors.namedPieces}
+                fill="white"
+                pointerEvents="none"
+              />
             )}
             <rect
               width={layout.width}
               height={layout.height}
               fill="transparent"
               onPointerMove={(event) => {
-                if (picker.lines) setLineSnap(event.altKey ? undefined : snapAt(point(event, 10)))
+                if (picker.lines)
+                  setLineSnap(
+                    event.altKey ? undefined : snapAt(point(event, 10)),
+                  )
               }}
               onPointerLeave={() => setLineSnap(undefined)}
               onClick={(event) => {
