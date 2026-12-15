@@ -519,6 +519,13 @@ output span {
   background-size: 15px 15px;
   scrollbar-width: thin;
 }
+.preview-stage.panning {
+  cursor: grab;
+  touch-action: none;
+}
+.preview-stage.panning:active {
+  cursor: grabbing;
+}
 .pattern-canvas {
   display: block;
   flex: none;
