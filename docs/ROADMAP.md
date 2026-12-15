@@ -36,7 +36,7 @@ See the [Phase 2 walkthrough and acceptance checks](PHASE-2.md).
 1. Implemented: multipage thumbnail/range/tail selection, independent template navigation, main-screen rows/columns, snapped swaps/free positions, uniform edge trim, and source overlap. Nonuniform edge trims remain future work.
 2. Implemented: reconstruct one continuous grid pattern before scaling; never independently resize old tiles when grid mode is selected. Separate mode is explicitly for independent templates.
 3. Implemented in 0.4.0: normalize rotated/cropped/custom-unit PDF pages with physical-dimension regressions; vector normalization remains future work.
-4. Add scans/images with two-point calibration and deskew. Photo perspective correction is an additional enhancement.
+4. Implemented: PNG and JPEG import with two-point calibration, reference-line straightening, and portable project persistence. Photo perspective correction is an additional enhancement.
 5. Implemented: mm/cm/in/ft display, independent width/height scaling, a preview zoom slider, sizing from a two-point measurement, and export of selected source pages or one printed sheet.
 6. Implemented in 0.4.0: size-layer selection with shared thumbnail/normalized-export visibility and layer-persistence/pixel regressions.
 7. Implemented: self-contained versioned projects, atomic saves, desktop recovery, bounded undo/redo, lazy composition, manual page registration, and named piece regions with cross-page outlines and separate scaling. Editable curves and stable sewing-edge IDs remain Phase 3 work.

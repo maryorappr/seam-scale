@@ -53,7 +53,7 @@ export function PreferencesDialog({
         <span>Saved on this device</span>
       </div>
       <div className="preferences-body" inert={saving || choosing}>
-        {window.stitchscale && (
+        {window.seamAndScale && (
           <section>
             <h3>Projects folder</h3>
             <p className="project-folder">
@@ -66,7 +66,7 @@ export function PreferencesDialog({
                 setError('')
                 try {
                   const folder =
-                    await window.stitchscale!.chooseProjectsFolder()
+                    await window.seamAndScale!.chooseProjectsFolder()
                   if (folder)
                     setDraft((current) => ({
                       ...current,

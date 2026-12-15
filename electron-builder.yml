@@ -1,4 +1,4 @@
-appId: app.stitchscale.desktop
+appId: app.seamandscale.desktop
 productName: 'Seam & Scale'
 directories:
   output: release/${version}
@@ -10,6 +10,7 @@ files:
   - electron/printing.cjs
   - electron/projects.cjs
   - electron/project-library.cjs
+  - electron/project-migration.cjs
   - electron/preferences.cjs
   - package.json
 asar: true

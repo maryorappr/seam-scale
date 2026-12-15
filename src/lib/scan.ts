@@ -40,30 +40,44 @@ export function scanProposal(
   const distance = Math.hypot(dx, dy)
   if (distance < 0.01)
     throw new Error('Choose two different points on the scan.')
+  let transform: ScanTransform
   if (target !== undefined) {
     if (!Number.isFinite(target) || target <= 0)
       throw new Error('Enter a positive reference distance.')
-    return {
+    transform = {
       angle: scan.angle,
       factor: (scan.factor * target) / distance,
       calibrated: true,
     }
+  } else {
+    // Normalize the line direction so picking the same ends in reverse gives
+    // the same result, including a line exactly between the two axes.
+    const tilt = (((Math.atan2(dy, dx) * 180) / Math.PI + 270) % 180) - 90
+    const correction = tilt - 90 * Math.round(tilt / 90)
+    transform = {
+      factor: scan.factor,
+      calibrated: scan.calibrated,
+      angle: ((scan.angle - correction + 540) % 360) - 180,
+    }
   }
-  const tilt = (Math.atan2(dy, dx) * 180) / Math.PI
-  const correction = tilt - 90 * Math.round(tilt / 90)
-  return {
-    factor: scan.factor,
-    calibrated: scan.calibrated,
-    angle: ((scan.angle - correction + 540) % 360) - 180,
-  }
+  scanSize(scan, transform)
+  return transform
 }
 
 export function scanSize(scan: Scan, transform: ScanTransform) {
-  return rotatedScanBounds(
+  const bounds = rotatedScanBounds(
     scan.width * transform.factor,
     scan.height * transform.factor,
     transform.angle,
   )
+  if (
+    !Number.isFinite(bounds.width) ||
+    !Number.isFinite(bounds.height) ||
+    Math.min(bounds.width, bounds.height) < 0.01 ||
+    Math.max(bounds.width, bounds.height) > 100_000
+  )
+    throw new Error('The scan dimensions are outside the supported range.')
+  return bounds
 }
 
 export async function transformScan(
@@ -72,8 +86,6 @@ export async function transformScan(
 ) {
   const scan = pattern.scan!
   const { width, height, x, y } = scanSize(scan, transform)
-  if (Math.min(width, height) < 0.01 || Math.max(width, height) > 100_000)
-    throw new Error('The scan dimensions are outside the supported range.')
   const doc = await PDFDocument.create()
   const [image] = await doc.embedPdf(scan.original, [0])
   const page = doc.addPage([width * P, height * P])

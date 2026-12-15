@@ -17,7 +17,7 @@ export function ProjectToolbar({
         </strong>
         <small>{projectFiles.recoveryStatus}</small>
       </div>
-      {!window.stitchscale && (
+      {!window.seamAndScale && (
         <button
           className="open-project"
           disabled={disabled}
@@ -54,7 +54,7 @@ export function ProjectToolbar({
       >
         Redo
       </button>
-      {!window.stitchscale && (
+      {!window.seamAndScale && (
         <button
           className="open-preferences"
           disabled={disabled}
@@ -66,7 +66,7 @@ export function ProjectToolbar({
       <input
         ref={projectFiles.picker}
         type="file"
-        accept=".stitchscale"
+        accept=".seamproject"
         hidden
         onChange={(event) => {
           const file = event.currentTarget.files?.[0]

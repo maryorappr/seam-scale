@@ -249,3 +249,16 @@ describe('deferred PDF composition', () => {
     expect(documentLayouts({ ...doc, patterns: [moved] })[0].width).toBe(375)
   })
 })
+
+it('reads an earlier archive and writes it with the current identifier', async () => {
+  const files = unzipSync(await encodeProject(await fixture()))
+  const old = JSON.parse(strFromU8(files['project.json']))
+  expect(old.format).toBe('seam-and-scale')
+  old.format = 'stitchscale'
+  files['project.json'] = strToU8(JSON.stringify(old))
+  const { document } = await decodeProject(zipSync(files))
+  const saved = unzipSync(await encodeProject(document))
+  expect(JSON.parse(strFromU8(saved['project.json'])).format).toBe(
+    'seam-and-scale',
+  )
+})

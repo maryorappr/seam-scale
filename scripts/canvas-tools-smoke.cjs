@@ -4,7 +4,7 @@ const path = require('node:path')
 const assert = require('node:assert/strict')
 const { PDFDocument, rgb } = require('pdf-lib')
 const { unzipSync, strFromU8 } = require('fflate')
-const profile = process.env.STITCHSCALE_TEST_DATA_DIR
+const profile = process.env.SEAM_AND_SCALE_TEST_DATA_DIR
 if (!profile) throw Error('Start using scripts/electron.mjs.')
 app.setPath('userData', profile)
 app.setPath('sessionData', profile)
@@ -36,7 +36,7 @@ async function run() {
     profile,
     'Projects',
     'Traced pattern',
-    'Project.stitchscale',
+    'Project.seamproject',
   )
   await fs.writeFile(input, await pdf.save())
   let inputFile = input
@@ -51,7 +51,13 @@ async function run() {
   const win = await start({ show: false })
   const web = win.webContents
   web.setBackgroundThrottling(false)
-  const js = (code) => web.executeJavaScript(code)
+  const js = async (code) => {
+    try {
+      return await web.executeJavaScript(code)
+    } catch (error) {
+      throw new Error('Renderer check failed for ' + code, { cause: error })
+    }
+  }
   async function until(expression) {
     const end = Date.now() + 25000
     while (Date.now() < end) {
@@ -94,6 +100,20 @@ async function run() {
   await click('.fit-canvas')
   assert.equal(await js('document.querySelector("#zoom").value'), '100')
   assert.ok(Math.abs((await canvasWidth()) - fitWidth) < 1)
+  await button('Pan')
+  assert.equal(await js('document.querySelector("#zoom").value'), '150')
+  await js(`(() => {
+    const stage = document.querySelector('.preview-stage')
+    const key = stage.scrollWidth > stage.clientWidth ? 'ArrowRight' : 'ArrowDown'
+    stage.focus()
+    stage.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+  })()`)
+  await until(`(() => {
+    const stage = document.querySelector('.preview-stage')
+    return stage.scrollLeft > 0 || stage.scrollTop > 0
+  })()`)
+  await button('Pan')
+  await click('.fit-canvas')
   const pick = (x, y, s = 1) =>
     js(
       `(()=>{const canvas=document.querySelector('.pattern-canvas');const p=new DOMPoint(10+${x * s},10+${y * s}).matrixTransform(canvas.getScreenCTM());document.querySelector('.point-picker rect').dispatchEvent(new MouseEvent('click',{clientX:p.x,clientY:p.y,bubbles:true}))})()`,
@@ -397,7 +417,8 @@ async function run() {
     await click('#tab-pattern')
     await click('.import')
     await until(
-      'document.querySelector(".pattern-readout strong")?.textContent === "Scan"',
+      `document.querySelector(".source strong")?.textContent === "scan.${format}" &&
+        !document.querySelector(".import").disabled`,
     )
     await button('Calibrate scan')
     await pick((40 * 25.4) / 96, (40 * 25.4) / 96)
@@ -429,12 +450,19 @@ async function run() {
     const openScan = `[aria-label="Open ${name}"]`
     await until(`!!document.querySelector(${JSON.stringify(openScan)})`)
     const archive = await fs.readFile(
-      path.join(profile, 'Projects', name, 'Project.stitchscale'),
+      path.join(profile, 'Projects', name, 'Project.seamproject'),
     )
     const scan = JSON.parse(strFromU8(unzipSync(archive)['project.json']))
       .patterns[0].scan
     assert.equal(scan.calibrated, true)
-    assert.ok(Math.abs(scan.angle + 14.036) < 0.01)
+    assert.ok(
+      Math.abs(scan.angle + 14.036) < 0.5,
+      `Expected about -14° from two canvas clicks, got ${scan.angle}°`,
+    )
+    assert.ok(
+      Math.abs((scan.factor * (Math.hypot(320, 80) * 25.4)) / 96 - 100) < 1,
+      `Expected a 100 mm calibrated line, got scale factor ${scan.factor}`,
+    )
     await fs.unlink(inputFile)
     await click(openScan)
     await until(

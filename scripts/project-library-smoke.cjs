@@ -3,7 +3,7 @@ const fs = require('node:fs/promises')
 const path = require('node:path')
 const assert = require('node:assert/strict')
 const { unzipSync, strFromU8 } = require('fflate')
-const profile = process.env.STITCHSCALE_TEST_DATA_DIR
+const profile = process.env.SEAM_AND_SCALE_TEST_DATA_DIR
 if (!profile) throw Error('Start using scripts/electron.mjs.')
 app.setPath('userData', profile)
 app.setPath('sessionData', profile)
@@ -22,7 +22,7 @@ async function run() {
     filePaths: [alternate],
   })
   shell.trashItem = async (filename) => {
-    await fs.rename(filename, path.join(profile, 'trashed-project.stitchscale'))
+    await fs.rename(filename, path.join(profile, 'trashed-project.seamproject'))
   }
   dialog.showSaveDialog = async () => {
     nativeSaves++
@@ -76,7 +76,7 @@ async function run() {
       strFromU8(
         unzipSync(
           await fs.readFile(
-            path.join(profile, 'Projects', name, 'Project.stitchscale'),
+            path.join(profile, 'Projects', name, 'Project.seamproject'),
           ),
         )['project.json'],
       ),
@@ -96,7 +96,7 @@ async function run() {
   const deadline = Date.now() + 8000
   for (;;) {
     const recovery = await fs
-      .readFile(path.join(profile, 'recovery.stitchscale'))
+      .readFile(path.join(profile, 'recovery.seamproject'))
       .then((bytes) => JSON.parse(strFromU8(unzipSync(bytes)['project.json'])))
       .catch(() => null)
     if (
@@ -156,7 +156,7 @@ async function run() {
     'document.querySelectorAll(".library-list li").length===1 && document.querySelector(".project-toolbar strong").textContent.includes("Untitled project")',
   )
   assert.equal(await fs.readFile(notes, 'utf8'), 'keep')
-  await fs.access(path.join(profile, 'trashed-project.stitchscale'))
+  await fs.access(path.join(profile, 'trashed-project.seamproject'))
   Menu.getApplicationMenu().getMenuItemById('preferences').click()
   await until('!!document.querySelector(".preferences[open]")')
   await click('.preferences-body section button')
@@ -174,10 +174,10 @@ async function run() {
     `!!document.querySelector('[aria-label="Open Alternate pattern"]')`,
   )
   await fs.access(
-    path.join(alternate, 'Alternate pattern', 'Project.stitchscale'),
+    path.join(alternate, 'Alternate pattern', 'Project.seamproject'),
   )
   await fs.access(
-    path.join(profile, 'Projects', 'Weekend bear (2)', 'Project.stitchscale'),
+    path.join(profile, 'Projects', 'Weekend bear (2)', 'Project.seamproject'),
   )
   assert.equal(nativeSaves, 0)
   console.log(

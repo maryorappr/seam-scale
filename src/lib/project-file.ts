@@ -27,7 +27,7 @@ const projectSettings = { ...DEFAULT_SETTINGS, ...DEFAULT_OUTPUT }
 type RecoveryProject = { key: string; created: number }
 type Manifest = {
   recoveryProject?: RecoveryProject
-  format: 'stitchscale'
+  format: 'seam-and-scale' | 'stitchscale'
   version: number
   settings: typeof projectSettings
   selectedPages: number[]
@@ -153,7 +153,7 @@ export async function encodeProject(
     ]),
   ) as typeof projectSettings
   const manifest: Manifest = {
-    format: 'stitchscale',
+    format: 'seam-and-scale',
     recoveryProject,
     version: PROJECT_VERSION,
     settings,
@@ -225,7 +225,10 @@ export async function decodeProject(
   )
   check(files['project.json'], 'This is not a Seam & Scale project.')
   const m: Manifest = JSON.parse(strFromU8(files['project.json']))
-  check(m?.format === 'stitchscale', 'This is not a Seam & Scale project.')
+  check(
+    m?.format === 'seam-and-scale' || m?.format === 'stitchscale',
+    'This is not a Seam & Scale project.',
+  )
   check(
     m.version === PROJECT_VERSION,
     `Project version ${m.version} is not supported. Open it with a compatible Seam & Scale version.`,

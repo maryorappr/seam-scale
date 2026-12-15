@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
-contextBridge.exposeInMainWorld('stitchscale', {
+contextBridge.exposeInMainWorld('seamAndScale', {
   platform: process.platform,
   loadPreferences: () => ipcRenderer.invoke('preferences:load'),
   savePreferences: (value) => ipcRenderer.invoke('preferences:save', value),

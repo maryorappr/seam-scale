@@ -605,8 +605,8 @@ export function useWorkspace() {
     bytes: Uint8Array,
     sheetKey?: string,
   ): Promise<boolean> {
-    if (window.stitchscale) {
-      const saved = await window.stitchscale.savePdf(bytes, sheetKey)
+    if (window.seamAndScale) {
+      const saved = await window.seamAndScale.savePdf(bytes, sheetKey)
       setMessage(
         saved
           ? `Saved ${saved.name}. Print at 100% / Actual Size.`
@@ -632,7 +632,7 @@ export function useWorkspace() {
 
   async function printPattern() {
     if (
-      !window.stitchscale?.printPdf ||
+      !window.seamAndScale?.printPdf ||
       busy ||
       !layout ||
       selection ||
@@ -650,7 +650,7 @@ export function useWorkspace() {
             layouts,
             (await sheets.plan()).excluded,
           )
-      const result = await window.stitchscale.printPdf(bytes)
+      const result = await window.seamAndScale.printPdf(bytes)
       if (result === 'submitted') {
         setPdfPreview(null)
         setMessage('Sent to the printer.')
@@ -756,7 +756,7 @@ export function useWorkspace() {
       )
     )
       return
-    if (!window.stitchscale) {
+    if (!window.seamAndScale) {
       input.current?.click()
       return
     }
@@ -764,7 +764,7 @@ export function useWorkspace() {
     setError('')
     setMessage('Choose a PDF, PNG, or JPEG…')
     try {
-      const selected = await window.stitchscale.openPdf()
+      const selected = await window.seamAndScale.openPdf()
       if (selected) {
         await load(new File([new Uint8Array(selected.bytes)], selected.name))
       } else {
@@ -779,7 +779,7 @@ export function useWorkspace() {
   }
 
   useEffect(() =>
-    window.stitchscale?.onCommand((command) => {
+    window.seamAndScale?.onCommand((command) => {
       if (busy || selection || preferencesOpen) return
       if (
         projectFiles.libraryOpen &&

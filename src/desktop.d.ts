@@ -14,7 +14,7 @@ export type ProjectLibrary = {
 
 declare global {
   interface Window {
-    stitchscale?: {
+    seamAndScale?: {
       platform: string
       loadPreferences: () => Promise<unknown>
       savePreferences: (

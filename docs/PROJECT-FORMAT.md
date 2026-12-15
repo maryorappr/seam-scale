@@ -1,10 +1,10 @@
 # Editable projects — format version 1
 
-StitchScale 0.4.0 introduces `.stitchscale` files. They are ZIP archives containing `project.json` and content-addressed PDF assets under `assets/<sha256>.pdf`. The original source is embedded, so moving or deleting the original PDF does not break a saved project. Keep project files private when the source pattern is private.
+Seam & Scale saves `.seamproject` files. They are ZIP archives containing `project.json` and content-addressed PDF assets under `assets/<sha256>.pdf`. The original source is embedded, so moving or deleting the original PDF does not break a saved project. Keep project files private when the source pattern is private.
 
 ## Document boundary
 
-The manifest identifies `format: "stitchscale"` and `version: 1`. The package version and document format version are independent. A reader rejects unknown format versions with a compatible-version message; future changes must add explicit migrations before accepting older schemas. There were no editable project formats before version 1.
+The manifest identifies `format: "seam-and-scale"` and `version: 1`. The package version and document format version are independent. A reader rejects unknown format versions with a compatible-version message; future changes must add explicit migrations before accepting older schemas. Earlier project archives remain readable, and new saves use the current format identifier and extension.
 
 Saved data includes source name/content, original page selection, assembly recipe (columns/rows/trim/source overlap/free offsets), retained prepared pages, scaling/unit/print/guide/calibration settings, layer visibility, manual sheet exclusions/restorations, and named piece regions/notes. Prepared pages preserve the exact selected layer result and expensive raster normalization. Joined PDF content, preview images, PDF workers, modal state, file paths/capability tokens, and undo history are excluded. Previews are regenerated on load. The active preview tab, view zoom, highlight toggle, and page-editing toggles are view state and are not saved.
 

@@ -153,7 +153,7 @@ export function WorkspaceSidebar({
             {label === 'Print' && (
               <section>
                 <h2>Paper and guides</h2>
-                {window.stitchscale?.printPdf && (
+                {window.seamAndScale?.printPdf && (
                   <button
                     className="print-pattern"
                     disabled={busy || !w.layout}

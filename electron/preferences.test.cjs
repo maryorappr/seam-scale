@@ -6,7 +6,7 @@ const path = require('node:path')
 const { loadPreferences, savePreferences } = require('./preferences.cjs')
 
 test('preferences survive reopen, reject invalid writes and report corrupt files', async (t) => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'stitchscale-prefs-'))
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'seam-and-scale-prefs-'))
   t.after(() => fs.rm(dir, { recursive: true, force: true }))
   const file = path.join(dir, 'preferences.json')
   const settings = {
