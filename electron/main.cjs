@@ -17,11 +17,15 @@ const { projectLibrary } = require('./project-library.cjs')
 const { printPdf } = require('./printing.cjs')
 const { randomUUID } = require('node:crypto')
 
-// Preserve the original data location, including saved projects and recovery.
-app.setName('StitchScale')
-const profilePath = app.getPath('userData')
+const {
+  LEGACY_EXTENSION,
+  LEGACY_PROFILE,
+  PROJECT_EXTENSION,
+  RECOVERY_ARCHIVE,
+  migrateProfile,
+} = require('./project-migration.cjs')
+
 app.setName('Seam & Scale')
-app.setPath('userData', profilePath)
 let mainWindow = null
 let documentDirty = false
 let documentBusy = false
@@ -32,7 +36,7 @@ const projectPaths = new Map()
 let recoveryQueue = Promise.resolve()
 
 function entryUrl() {
-  const devUrl = !app.isPackaged && process.env.STITCHSCALE_DEV_URL
+  const devUrl = !app.isPackaged && process.env.SEAM_AND_SCALE_DEV_URL
   if (devUrl) {
     const url = new URL(devUrl)
     if (
@@ -76,7 +80,11 @@ function registerFiles() {
     projectPaths.set(id, { filename, key, created, root })
     return {
       id,
-      name: key ?? path.basename(filename),
+      name:
+        key ??
+        (path.extname(filename).toLowerCase() === '.' + LEGACY_EXTENSION
+          ? path.parse(filename).name
+          : path.basename(filename)),
       libraryKey: key,
       libraryCreated: created,
       libraryRoot: root,
@@ -191,7 +199,10 @@ function registerFiles() {
     const result = await dialog.showOpenDialog(mainWindow, {
       title: 'Open Seam & Scale project',
       properties: ['openFile'],
-      filters: [{ name: 'Seam & Scale projects', extensions: ['stitchscale'] }],
+      filters: [
+        { name: 'Editable projects', extensions: [PROJECT_EXTENSION] },
+        { name: 'All files', extensions: ['*'] },
+      ],
     })
     if (result.canceled || !result.filePaths.length) return null
     const filename = result.filePaths[0]
@@ -200,7 +211,12 @@ function registerFiles() {
   })
   ipcMain.handle('project:save', async (event, bytes, id) => {
     requireMainFrame(event)
-    const existing = typeof id === 'string' ? projectPaths.get(id) : undefined
+    const saved = typeof id === 'string' ? projectPaths.get(id) : undefined
+    const existing =
+      saved?.filename.toLowerCase().endsWith('.' + LEGACY_EXTENSION) &&
+      !saved.key
+        ? undefined
+        : saved
     let filename = existing?.filename
     if (existing?.key) {
       const entry = await projectLibrary(existing.root).locate(existing.key)
@@ -213,16 +229,16 @@ function registerFiles() {
     if (!filename) {
       const result = await dialog.showSaveDialog(mainWindow, {
         title: 'Save editable project',
-        defaultPath: 'my-pattern.stitchscale',
+        defaultPath: 'my-pattern.seamproject',
         filters: [
-          { name: 'Seam & Scale projects', extensions: ['stitchscale'] },
+          { name: 'Seam & Scale projects', extensions: ['seamproject'] },
         ],
         properties: ['showOverwriteConfirmation'],
       })
       if (result.canceled || !result.filePath) return null
-      filename = result.filePath.toLowerCase().endsWith('.stitchscale')
+      filename = result.filePath.toLowerCase().endsWith('.seamproject')
         ? result.filePath
-        : `${result.filePath}.stitchscale`
+        : `${result.filePath}.seamproject`
     }
     await atomicWrite(filename, bytes)
     savedForClose = true
@@ -260,8 +276,7 @@ function registerFiles() {
     allowClose = true
     mainWindow.close()
   })
-  const recovery = () =>
-    path.join(app.getPath('userData'), 'recovery.stitchscale')
+  const recovery = () => path.join(app.getPath('userData'), RECOVERY_ARCHIVE)
   ipcMain.handle('project:recover', async (event) => {
     requireMainFrame(event)
     try {
@@ -488,12 +503,9 @@ async function createWindow({ show = true } = {}) {
           allowClose = true
           void recoveryQueue
             .then(() =>
-              fs.rm(
-                path.join(app.getPath('userData'), 'recovery.stitchscale'),
-                {
-                  force: true,
-                },
-              ),
+              fs.rm(path.join(app.getPath('userData'), RECOVERY_ARCHIVE), {
+                force: true,
+              }),
             )
             .then(() => {
               window.close()
@@ -523,6 +535,15 @@ async function createWindow({ show = true } = {}) {
 
 async function start(options) {
   await app.whenReady()
+  const appData = app.getPath('appData')
+  const current = app.getPath('userData')
+  if (path.resolve(current) === path.resolve(appData, app.name)) {
+    await migrateProfile(path.join(appData, LEGACY_PROFILE), current).catch(
+      (error) => {
+        dialog.showErrorBox('Could not import previous app data', error.message)
+      },
+    )
+  }
   session.defaultSession.setPermissionRequestHandler(
     (_webContents, _permission, callback) => callback(false),
   )

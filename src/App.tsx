@@ -51,7 +51,7 @@ function App() {
           </span>
           Seam &amp; Scale
         </div>
-        {window.stitchscale && (
+        {window.seamAndScale && (
           <nav className="workspace-navigation" aria-label="Main navigation">
             <button
               className="show-workspace"
@@ -296,7 +296,7 @@ function App() {
           onExclude={(key, exclude) => void excludePreviewSheet(key, exclude)}
           onSave={() => void savePdfPreview()}
           onPrint={
-            window.stitchscale?.printPdf
+            window.seamAndScale?.printPdf
               ? () => void workspace.printPattern()
               : undefined
           }

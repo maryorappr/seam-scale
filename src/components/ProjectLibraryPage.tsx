@@ -19,7 +19,7 @@ export function ProjectLibraryPage({
   } | null>(null)
   const [newName, setNewName] = useState('')
   const [refresh, setRefresh] = useState(0)
-  const api = window.stitchscale
+  const api = window.seamAndScale
   useEffect(() => {
     if (!api) return
     let active = true
@@ -45,7 +45,7 @@ export function ProjectLibraryPage({
   function requestSave() {
     setName(
       (
-        files.file?.name.replace(/\.stitchscale$/i, '') ??
+        files.file?.name.replace(/\.seamproject$/i, '') ??
         project.source?.name.replace(/\.pdf$/i, '') ??
         ''
       ).slice(0, 80),

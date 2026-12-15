@@ -73,11 +73,11 @@ export function useProjectFiles({
     setBusy(true)
     void (async () => {
       try {
-        const recovery = await window.stitchscale?.recoverProject()
+        const recovery = await window.seamAndScale?.recoverProject()
         const restored = recovery ? await restore(recovery) : null
         const reference = restored?.recoveryProject
         const recoveredFile = reference
-          ? await window.stitchscale
+          ? await window.seamAndScale
               ?.resumeLibraryProject(reference.key, reference.created)
               .catch(() => null)
           : null
@@ -123,7 +123,7 @@ export function useProjectFiles({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [defaultsReady])
   useEffect(() => {
-    void window.stitchscale?.documentStatus({
+    void window.seamAndScale?.documentStatus({
       dirty: project.dirty,
       canUndo: project.canUndo,
       canRedo: project.canRedo,
@@ -131,7 +131,7 @@ export function useProjectFiles({
     })
   }, [project.dirty, project.canUndo, project.canRedo, busy, blocked])
   useEffect(() => {
-    if (!ready || !project.document.patterns.length || !window.stitchscale)
+    if (!ready || !project.document.patterns.length || !window.seamAndScale)
       return
     const snapshot = latest.current
     const timer = setTimeout(() => {
@@ -146,7 +146,7 @@ export function useProjectFiles({
               : undefined
           const bytes = await encodeProject(snapshot.document, identity)
           if (latest.current !== snapshot) return
-          await window.stitchscale!.autosaveProject(bytes)
+          await window.seamAndScale!.autosaveProject(bytes)
           setRecoveryStatus('Recovery copy saved')
         })
         .catch((error) =>
@@ -175,7 +175,7 @@ export function useProjectFiles({
     libraryName?: string,
   ) {
     if (busy || blocked) return false
-    if (window.stitchscale && !file && !saveAs && libraryName === undefined) {
+    if (window.seamAndScale && !file && !saveAs && libraryName === undefined) {
       requestLibrarySave(close)
       return false
     }
@@ -184,14 +184,14 @@ export function useProjectFiles({
     const snapshot = project.document
     try {
       const bytes = await encodeProject(snapshot)
-      if (window.stitchscale) {
+      if (window.seamAndScale) {
         const saved =
           libraryName === undefined
-            ? await window.stitchscale.saveProject(
+            ? await window.seamAndScale.saveProject(
                 bytes,
                 saveAs ? undefined : file?.id,
               )
-            : await window.stitchscale.createLibraryProject(libraryName, bytes)
+            : await window.seamAndScale.createLibraryProject(libraryName, bytes)
         if (!saved) {
           setMessage('Project save canceled. Your arrangement is still open.')
           return false
@@ -200,14 +200,14 @@ export function useProjectFiles({
         setNaming(null)
         project.markSaved(snapshot)
         setMessage(`Saved project ${saved.name}.`)
-        if (close) await window.stitchscale.finishClose()
+        if (close) await window.seamAndScale.finishClose()
       } else {
         const url = URL.createObjectURL(
           new Blob([new Uint8Array(bytes)], { type: 'application/zip' }),
         )
         const a = document.createElement('a')
         a.href = url
-        a.download = 'my-pattern.stitchscale'
+        a.download = 'my-pattern.seamproject'
         a.click()
         setTimeout(() => URL.revokeObjectURL(url), 1000)
         project.markSaved(snapshot)
@@ -253,7 +253,7 @@ export function useProjectFiles({
       )
     )
       return
-    if (!window.stitchscale) {
+    if (!window.seamAndScale) {
       picker.current?.click()
       return
     }
@@ -263,8 +263,8 @@ export function useProjectFiles({
     try {
       const selected =
         key === undefined
-          ? await window.stitchscale.openProject()
-          : await window.stitchscale.openLibraryProject(key)
+          ? await window.seamAndScale.openProject()
+          : await window.seamAndScale.openLibraryProject(key)
       if (selected) await loadProject(selected.bytes, selected)
     } catch (error) {
       setError(
@@ -280,7 +280,7 @@ export function useProjectFiles({
     root: string,
     name?: string,
   ) {
-    const api = window.stitchscale
+    const api = window.seamAndScale
     if (!api || busy || blocked) return false
     setBusy(true)
     setError('')

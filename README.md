@@ -4,9 +4,9 @@ A Windows desktop workspace for resizing sewing patterns, planning home printing
 
 ## Status
 
-**0.6.9** renames the app from StitchScale to Seam & Scale and adds Rename and Delete in Projects and a configurable library folder under **Edit → Preferences**. **0.6.6** placed **Print…** in the **Print** tab alongside the paper settings. You can also print from PDF Preview or press **Ctrl+P**. Choose **Original PDF**, **Letter** or **A4** in the Paper menu. The workspace keeps the pattern visible while you edit in Pattern, Size and Print tabs. Use **Edit → Preferences** or **Ctrl+,** to set defaults and screen colors on Windows. The first assembly map includes a 2-inch test square by default. [Read the Phase 1 walkthrough, limits and printer checks](docs/PHASE-1.md).
+**0.6.10** uses the Seam & Scale project extension and retains Rename and Delete in Projects and a configurable library folder under **Edit → Preferences**. **0.6.6** placed **Print…** in the **Print** tab alongside the paper settings. You can also print from PDF Preview or press **Ctrl+P**. Choose **Original PDF**, **Letter** or **A4** in the Paper menu. The workspace keeps the pattern visible while you edit in Pattern, Size and Print tabs. Use **Edit → Preferences** or **Ctrl+,** to set defaults and screen colors on Windows. The first assembly map includes a 2-inch test square by default. [Read the Phase 1 walkthrough, limits and printer checks](docs/PHASE-1.md).
 
-Pattern preparation desktop MVP. Source repository: [maryorappr/stitchscale](https://github.com/maryorappr/stitchscale). The application processes files locally; no hosted processing service is required.
+Pattern preparation desktop MVP. The application processes files locally; no hosted processing service is required.
 
 Desktop features: standalone application window, native PDF Open/Save dialogs, File/Edit/View/Help menus, Ctrl+O to open, and Ctrl+Shift+S to export. Packaged builds run offline without Node, npm, a browser, or a development server.
 
@@ -16,7 +16,7 @@ Version 0.4.0 adds editable project files, undo/redo, automatic desktop recovery
 
 ## Open the Windows app
 
-Build output: `release/0.6.9/SeamAndScale-0.6.9-Windows-x64.exe`. The unpacked app is `release/0.6.9/win-unpacked/Seam & Scale.exe`. Double-click to open; no installer is required. These are unsigned development builds. Use **Save project** to keep the editable arrangement in a self-contained `.stitchscale` file. The project file keeps the source PDF, selected pages, layout, scale and print settings together. Use **Save PDF** for a printable copy. Existing projects and preferences carry over under the old project extension and data folder.
+Build output: `release/0.6.10/SeamAndScale-0.6.10-Windows-x64.exe`. The unpacked app is `release/0.6.10/win-unpacked/Seam & Scale.exe`. Double-click to open; no installer is required. These are unsigned development builds. Use **Save project** to keep the editable arrangement in a self-contained `.seamproject` file. The project file keeps the source PDF, selected pages, layout, scale and print settings together. Use **Save PDF** for a printable copy. Existing saved projects and preferences are imported on upgrade. Open an older portable project and save it to create a new-format copy.
 
 Version 0.2.1 fixes the encrypted-document error encountered after selecting pages. Selected pages of these PDFs are rendered at up to 300 dpi while retaining exact physical dimensions, then assembled/scaled normally. Large enlargements can soften image-based lines. Documents requiring an opening password still need a copy that opens without one.
 

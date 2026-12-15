@@ -9,7 +9,7 @@ await server.listen()
 const address = server.httpServer.address()
 const env = {
   ...process.env,
-  STITCHSCALE_DEV_URL: `http://127.0.0.1:${address.port}/`,
+  SEAM_AND_SCALE_DEV_URL: `http://127.0.0.1:${address.port}/`,
 }
 delete env.ELECTRON_RUN_AS_NODE
 const child = spawn(
@@ -42,4 +42,4 @@ process.on('SIGINT', () => {
 process.on('SIGTERM', () => {
   void close()
 })
-console.log(`StitchScale desktop is using ${env.STITCHSCALE_DEV_URL}`)
+console.log(`Seam & Scale desktop is using ${env.SEAM_AND_SCALE_DEV_URL}`)

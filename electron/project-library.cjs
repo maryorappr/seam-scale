@@ -2,7 +2,10 @@ const fs = require('node:fs/promises')
 const path = require('node:path')
 const { atomicWrite, projectBytes } = require('./projects.cjs')
 
-const ARCHIVE = 'Project.stitchscale'
+const {
+  PROJECT_ARCHIVE: ARCHIVE,
+  migrateManagedArchive,
+} = require('./project-migration.cjs')
 
 function safeName(input) {
   const name = typeof input === 'string' ? input.trim() : ''
@@ -31,15 +34,14 @@ function projectLibrary(root) {
     const base = await directory()
     const folder = path.join(base, key)
     const file = path.join(folder, ARCHIVE)
-    const [folderInfo, archiveInfo] = await Promise.all([
-      fs.lstat(folder),
-      fs.lstat(file),
-    ])
-    if (
-      !folderInfo.isDirectory() ||
-      !archiveInfo.isFile() ||
-      (await fs.realpath(file)) !== file
-    )
+    const folderInfo = await fs.lstat(folder)
+    if (!folderInfo.isDirectory() || (await fs.realpath(folder)) !== folder)
+      throw Error('Choose a regular project from the library.')
+    const archiveInfo = await fs.lstat(file).catch(async (error) => {
+      if (error.code !== 'ENOENT') throw error
+      return fs.lstat(await migrateManagedArchive(folder))
+    })
+    if (!archiveInfo.isFile() || (await fs.realpath(file)) !== file)
       throw Error('Choose a regular project from the library.')
     return {
       file,

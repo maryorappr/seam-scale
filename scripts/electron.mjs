@@ -6,11 +6,11 @@ import path from 'node:path'
 
 const env = { ...process.env }
 delete env.ELECTRON_RUN_AS_NODE
-delete env.STITCHSCALE_DEV_URL
+delete env.SEAM_AND_SCALE_DEV_URL
 const testData = process.argv[2]?.endsWith('-smoke.cjs')
-  ? await fs.mkdtemp(path.join(os.tmpdir(), 'stitchscale-test-session-'))
+  ? await fs.mkdtemp(path.join(os.tmpdir(), 'seam-and-scale-test-session-'))
   : null
-if (testData) env.STITCHSCALE_TEST_DATA_DIR = testData
+if (testData) env.SEAM_AND_SCALE_TEST_DATA_DIR = testData
 const child = spawn(
   electron,
   process.argv.slice(2).length ? process.argv.slice(2) : ['.'],

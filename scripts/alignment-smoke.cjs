@@ -3,7 +3,7 @@ const fs = require('node:fs/promises')
 const path = require('node:path')
 const assert = require('node:assert/strict')
 const { PDFDocument, rgb } = require('pdf-lib')
-const profile = process.env.STITCHSCALE_TEST_DATA_DIR
+const profile = process.env.SEAM_AND_SCALE_TEST_DATA_DIR
 if (!profile) throw Error('Start using scripts/electron.mjs.')
 app.setPath('userData', profile)
 app.setPath('sessionData', profile)
@@ -57,11 +57,11 @@ async function run() {
   const out = path.join(target, 'alignment-' + Date.now())
   dialog.showOpenDialog = async (_w, opts) => ({
     canceled: false,
-    filePaths: [opts.title.includes('project') ? out + '.stitchscale' : file],
+    filePaths: [opts.title.includes('project') ? out + '.seamproject' : file],
   })
   dialog.showSaveDialog = async (_w, o) => ({
     canceled: false,
-    filePath: out + (o.title.includes('project') ? '.stitchscale' : '.pdf'),
+    filePath: out + (o.title.includes('project') ? '.seamproject' : '.pdf'),
   })
   const win = await start({ show: false })
   const web = win.webContents
