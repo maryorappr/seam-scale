@@ -187,7 +187,7 @@ async function run() {
   await click('.add-piece')
   await inputValue('piece-name', 'Eyes')
   await click('.apply-piece')
-  await click('.back-controls')
+  await click('.toggle-piece-editor')
   await click('.save-project-as')
   await until(
     'document.querySelector(".status").textContent.includes("Saved project saved.stitchscale") && !document.querySelector(".save-project").disabled',
@@ -226,7 +226,7 @@ async function run() {
       'document.querySelector(".piece-editor").textContent.includes("Eyes")',
     ),
   )
-  await click('.back-controls')
+  await click('.toggle-piece-editor')
   await click('#tab-pattern')
   const dialogsBeforeSave = saves
   await click('.save-project')

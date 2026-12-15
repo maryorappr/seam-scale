@@ -19,4 +19,8 @@ win:
       arch:
         - x64
   signAndEditExecutable: false
-artifactName: SeamAndScale-${version}-Windows-${arch}.${ext}
+  artifactName: SeamAndScale-${version}-Windows-${arch}.${ext}
+mac:
+  target: dmg
+  artifactName: SeamAndScale-${version}-macOS-${arch}.${ext}
+  minimumSystemVersion: '13.0'

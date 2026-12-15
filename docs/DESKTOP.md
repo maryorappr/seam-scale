@@ -1,6 +1,6 @@
 # Desktop development and packaging
 
-Windows x64 is the initial supported packaging target. Electron reuses the existing pattern workspace with native file dialogs and application menus. macOS/Linux source portability does not imply tested distribution support.
+Seam & Scale packages a portable executable for Windows x64 and disk images for Apple silicon and Intel Macs running macOS 13 Ventura or later. Electron reuses the pattern workspace with native file dialogs and application menus.
 
 ## Commands
 
@@ -29,6 +29,8 @@ npm run dist
 
 `dist` builds a portable Windows x64 executable in `release/<version>/`. `pack` builds `release/<version>/win-unpacked/` for inspection. Versioned directories avoid overwriting an older app that is still running. Package downloads require network access on the build machine; the packaged app runs offline. The launcher clears inherited `ELECTRON_RUN_AS_NODE`, which otherwise makes Electron run as a Node process under some developer tools.
 
+On macOS, `npm run dist:mac` builds `SeamAndScale-<version>-macOS-arm64.dmg` and `SeamAndScale-<version>-macOS-x64.dmg` in the same versioned release directory. These local builds use ad hoc signatures. See [the release workflow](RELEASING.md) for Developer ID signing and Apple notarization.
+
 ## File behavior
 
 - Open accepts a PDF selected in the native dialog. Multipage files open a thumbnail/range selector; single-page files open directly. Only selected pages are imported. Physical-geometry restrictions apply to selected pages, so unsupported unselected instruction pages do not block the templates.
@@ -50,6 +52,6 @@ When running Electron inside a tool sandbox, Windows AppContainer ACL restrictio
 
 ## Distribution limitations
 
-The build is unsigned and currently uses Electron's default application icon. Signing, installer polish, project persistence, updates, and additional platforms remain later work. Source is published at [maryorappr/stitchscale](https://github.com/maryorappr/stitchscale); no hosted binary release has been created.
+The Windows executable is unsigned. Both platforms use Electron's default application icon. Get hosted binary downloads from [GitHub Releases](https://github.com/maryorappr/stitchscale/releases).
 
 The packaging toolchain currently reports moderate transitive dependency advisories in older glob/minimatch consumers. The high-severity tar dependency was updated using a tar 8 override. These are development/build dependencies; check `npm audit --omit=dev` separately for shipped production dependencies. Avoid `npm audit fix --force`, which currently proposes a builder downgrade. Revisit the override and transitive advisories when upgrading the packaging toolchain.

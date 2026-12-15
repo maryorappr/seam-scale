@@ -7,6 +7,7 @@ export function hasOriginalPages(
   assembly = pattern.assembly,
 ) {
   return (
+    !pattern.pieceEdits && !assembly?.seams?.length &&
     !!pattern.sourcePages?.length &&
     (!pattern.parts?.length || (assembly?.trim === 0 && assembly.overlap === 0))
   )
@@ -23,6 +24,7 @@ export function patternLayout(
 ): Layout {
   const { parts } = pattern
   const regular = () => makeLayout(pattern.width, pattern.height, settings)
+  if (pattern.pieceEdits || assembly?.seams?.length) return regular()
   const sx = settings.scale,
     sy = settings.scaleY ?? sx
   // A new PDF starts in original-page mode. Scale, cropping, source

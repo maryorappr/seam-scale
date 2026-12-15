@@ -22,7 +22,10 @@ declare global {
       ) => Promise<void>
       openPdf: () => Promise<{ name: string; bytes: Uint8Array } | null>
       printPdf: (bytes: Uint8Array) => Promise<'submitted' | 'canceled'>
-      savePdf: (bytes: Uint8Array) => Promise<{ name: string } | null>
+      savePdf: (
+        bytes: Uint8Array,
+        sheetKey?: string,
+      ) => Promise<{ name: string } | null>
       chooseProjectsFolder: () => Promise<string | null>
       renameLibraryProject: (
         key: string,

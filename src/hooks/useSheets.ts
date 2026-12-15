@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { Pattern } from '../lib/pattern'
 import type { Layout } from '../lib/layout'
 import type { WorkspaceDocument } from '../lib/document'
-import { documentLayouts } from '../lib/project-file'
+import { documentPrintPlan } from '../lib/project-file'
 
 // Preview, export and the canvas share the same exclusions. Debounce the
 // background check, but let an explicit Preview or Save start it immediately.
@@ -24,13 +24,14 @@ function makeBlankCheck(
   }
 }
 export function useSheets(document: WorkspaceDocument) {
-  const { patterns, skipBlank, excludedTiles, includedTiles } = document
-  const { layouts, layoutError } = useMemo(() => {
+  const { skipBlank, excludedTiles, includedTiles } = document
+  const { patterns, layouts, layoutError } = useMemo(() => {
     try {
-      return { layouts: documentLayouts(document), layoutError: '' }
+      return { ...documentPrintPlan(document), layoutError: '' }
     } catch (e) {
       return {
         layouts: [],
+        patterns: [],
         layoutError:
           e instanceof Error ? e.message : 'Check your layout settings.',
       }
@@ -88,6 +89,7 @@ export function useSheets(document: WorkspaceDocument) {
     return { blankKeys, excluded: omitted(blankKeys) }
   }
   return {
+    patterns,
     layouts,
     layoutError,
     visible,

@@ -197,8 +197,7 @@
   padding: 10px 14px;
   border-bottom: 1px solid #dde3d6;
 }
-.workspace-tabs button,
-.back-controls {
+.workspace-tabs button {
   transition: none;
   flex: 1;
   border: 0;
@@ -209,18 +208,13 @@
   font-weight: 600;
   font-size: 13px;
 }
-.workspace-tabs button:hover,
-.back-controls:hover {
+.workspace-tabs button:hover {
   background: #edf1e7;
 }
 .workspace-tabs [aria-selected='true'],
 .workspace-tabs [aria-selected='true']:hover {
   background: #285c47;
   color: white;
-}
-.back-controls {
-  margin: 10px;
-  background: #edf1e7;
 }
 .settings-panel {
   overflow: auto;
@@ -427,7 +421,10 @@ output span {
   border-bottom: 1px solid #dce0d2;
   background: #f8f9f2;
 }
-.highlight-pages {
+.highlight-pages,
+.canvas-command,
+.fit-canvas,
+.toggle-piece-editor {
   border: 1px solid #b9c8ac;
   border-radius: 5px;
   padding: 8px 11px;
@@ -435,7 +432,9 @@ output span {
   color: #46643b;
   font-size: 12px;
 }
-.highlight-pages[aria-pressed='true'] {
+.highlight-pages[aria-pressed='true'],
+.canvas-command[aria-expanded='true'],
+.toggle-piece-editor[aria-expanded='true'] {
   background: #285c47;
   color: white;
   border-color: #285c47;
@@ -492,19 +491,21 @@ output span {
   overflow: hidden;
   font-size: 13px;
 }
-.preview-toolbar label {
+.canvas-zoom {
   display: flex;
   align-items: center;
   gap: 8px;
   font-size: 12px;
   color: #526a50;
 }
-.preview-toolbar select {
-  min-height: 28px;
-  font-size: 12px;
-  color: #5b7050;
-  padding: 5px 8px;
-  background: transparent;
+.canvas-zoom input {
+  width: clamp(80px, 13vw, 155px);
+  accent-color: #285c47;
+}
+.canvas-zoom output {
+  min-width: 4ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 .preview-stage {
   overflow: auto;
@@ -599,11 +600,6 @@ output span {
   background: #f1f5e9;
   color: #46643b;
   font-size: 12px;
-}
-.piece-editor h3 {
-  font-family: Georgia, serif;
-  font-weight: normal;
-  font-size: 21px;
 }
 .piece-editor button {
   border: 1px solid #b9c8ac;
@@ -905,4 +901,45 @@ output span {
 .project-library .confirm-library-save {
   background: #285c47;
   color: white;
+}
+
+.point-picker {
+  cursor: crosshair;
+}
+.movable-piece {
+  cursor: grab;
+  touch-action: none;
+}
+.dragging-piece,
+.movable-piece:active {
+  cursor: grabbing;
+}
+.piece-rotation-handle {
+  cursor: grab;
+  touch-action: none;
+}
+.piece-rotation-handle:active {
+  cursor: grabbing;
+}
+.canvas-tool,
+.canvas-tool form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.canvas-tool {
+  padding-top: 8px;
+  font-size: 12px;
+}
+.canvas-tool p,
+.canvas-tool form,
+.canvas-tool form > span {
+  flex-basis: 100%;
+}
+.canvas-tool p {
+  margin: 0;
+}
+.canvas-tool input {
+  width: 6em;
 }

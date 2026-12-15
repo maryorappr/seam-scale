@@ -9,20 +9,36 @@ import { useAlignment } from './useAlignment'
 import { useSheets } from './useSheets'
 import type { Layout } from '../lib/layout'
 import type { Pattern } from '../lib/pattern'
-import { exportPatterns, exportDocument } from '../lib/export'
+import {
+  exportPatterns,
+  exportDocument,
+  exportSingleSheet,
+} from '../lib/export'
 import type { ExportDocument } from '../lib/export'
 import { DEFAULT_ASSEMBLY } from '../lib/pages'
 import type { Assembly } from '../lib/pages'
 import type { PdfSource } from '../lib/import'
 import { gridGeometry, moveGridCell } from '../lib/grid'
 
+import { scaleToDistance, type CanvasPoint } from '../lib/measurement'
+import { extractPiece, outlineBounds, validOutline } from '../lib/piece-artwork'
+import {
+  pieceChangesArtwork,
+  piecePlacement,
+  rotatePiecePlacement,
+} from '../lib/piece-composition'
+import type { PatternPiece } from '../lib/document'
 import { fromMm } from '../lib/units'
+import { importScan, scanProposal, transformScan } from '../lib/scan'
 
 export function useWorkspace() {
   const project = useProjectDocument()
   const preferences = usePreferences()
   const [preferencesOpen, setPreferencesOpen] = useState(false)
   const [showPieces, setShowPieces] = useState(false)
+  const [activeTab, setActiveTab] = useState<'Pattern' | 'Size' | 'Print'>(
+    'Pattern',
+  )
   const {
     patterns,
     source,
@@ -58,6 +74,10 @@ export function useWorkspace() {
   const [snapOverride, setSnapPages] = useState<boolean>()
   const snapPages = snapOverride ?? preferences.value.snapPages
   const [selectedPieceId, setSelectedPieceId] = useState<string | null>(null)
+  const [pieceScaleDraft, setPieceScaleDraft] = useState<{
+    piece: PatternPiece
+    scalePercent: number
+  } | null>(null)
   const [pdfPreview, setPdfPreview] = useState<{
     document: ExportDocument
     patterns: Pattern[]
@@ -170,11 +190,36 @@ export function useWorkspace() {
   async function load(file: File) {
     setBusy(true)
     setError('')
-    setMessage('Opening PDF…')
+    setMessage('Opening pattern…')
     let opened: PdfSource | undefined
     try {
-      const { openPdfSource, importSelectedPages } =
+      const { openPdfSource, importSelectedPages, hydratePatternPreviews } =
         await import('../lib/import')
+      if (/\.(png|jpe?g)$/i.test(file.name)) {
+        const [scan] = await hydratePatternPreviews([await importScan(file)])
+        const patch = {
+          ...preferences.value.defaults,
+          patterns: [scan],
+          source: null,
+          selectedPages: [],
+          assembly: { ...DEFAULT_ASSEMBLY, columns: 1, rows: 1 },
+          pieces: [],
+          excludedTiles: [],
+          includedTiles: [],
+          layerVisibility: {},
+          keepSheets: false,
+          retileAt100: true,
+        }
+        project.update(patch)
+        projectFiles.startNewProject()
+        setShowPieces(false)
+        setActivePattern(0)
+        setActiveTab('Pattern')
+        setHighlightPages(undefined)
+        setSnapPages(undefined)
+        setMessage('Scan opened. Calibrate it to a known distance before printing.')
+        return
+      }
       opened = await openPdfSource(file)
       sources.current.add(opened)
       if (opened.pageCount === 1 && !opened.hasLayers) {
@@ -187,7 +232,7 @@ export function useWorkspace() {
       }
     } catch (e) {
       if (opened) closeSource(opened)
-      setError(e instanceof Error ? e.message : 'Could not open this PDF.')
+      setError(e instanceof Error ? e.message : 'Could not open this pattern.')
       setMessage('')
     } finally {
       setBusy(false)
@@ -249,7 +294,7 @@ export function useWorkspace() {
   }
 
   async function reflow(options: Assembly) {
-    if (!pattern?.parts || busy) return
+    if (!pattern?.parts || busy) return false
     setBusy(true)
     setError('')
     try {
@@ -274,7 +319,7 @@ export function useWorkspace() {
         )
       )
         throw new Error(
-          'That arrangement would put a named piece outside the canvas. Open Edit > Named pattern pieces to adjust or remove that region.',
+          'That arrangement would put a piece outside the canvas. Open Size > Resize individual piece to adjust or remove it.',
         )
       const patch = {
         patterns: patterns.map((item, i) =>
@@ -287,8 +332,10 @@ export function useWorkspace() {
       setMessage(
         'Pattern arrangement updated. The printable PDF uses these page positions.',
       )
+      return true
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not update the grid.')
+      return false
     } finally {
       setBusy(false)
     }
@@ -306,6 +353,227 @@ export function useWorkspace() {
   const displayNumber = (mm: number) =>
     Number(fromMm(mm, unit).toFixed(unit === 'in' || unit === 'ft' ? 4 : 2))
 
+  function sourcePageAt({ x, y }: CanvasPoint) {
+    return pattern?.parts?.findLast(
+      (part) =>
+        x >= part.x &&
+        y >= part.y &&
+        x < part.x + part.width &&
+        y < part.y + part.height,
+    )
+  }
+
+  async function matchPagePoints(a: CanvasPoint, b: CanvasPoint) {
+    if (!pattern?.parts || busy) return false
+    const fixed = sourcePageAt(a)
+    const moving = sourcePageAt(b)
+    if (!fixed || !moving || fixed.page === moving.page) {
+      setError('Pick the same registration mark on two different source pages.')
+      return false
+    }
+    try {
+      const moved = await reflow(
+        moveGridCell(
+          pattern.parts,
+          assembly,
+          moving.page,
+          a.x - b.x,
+          a.y - b.y,
+          false,
+        ),
+      )
+      if (moved)
+        setMessage(
+          `Moved PDF page ${moving.page} to align its mark with PDF page ${fixed.page}. Check the join on the canvas.`,
+        )
+      return moved
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not align those pages.')
+      return false
+    }
+  }
+
+  function applyMeasuredDistance(
+    a: CanvasPoint,
+    b: CanvasPoint,
+    targetMm: number,
+  ) {
+    if (!layout || busy) return false
+    setError('')
+    try {
+      const patch = scaleToDistance(a, b, layout.settings, targetMm)
+      const next = { ...project.document, ...patch }
+      documentLayouts({
+        ...next,
+        keepSheets: shouldKeepTrimmedSheets(next, assembly),
+      })
+      project.update(patch)
+      setMessage('Pattern resized using the measured distance.')
+      return true
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : 'Could not resize from these points.',
+      )
+      return false
+    }
+  }
+
+  async function applyScanTransform(points: CanvasPoint[], target?: number) {
+    if (!pattern?.scan || busy) return false
+    setBusy(true)
+    setError('')
+    try {
+      const transform = scanProposal(pattern.scan, points, target)
+      const next = await transformScan(pattern, transform)
+      if (project.pieces.length &&
+        (transform.factor !== pattern.scan.factor || transform.angle !== pattern.scan.angle))
+        throw new Error('Remove traced pieces before changing the scan geometry.')
+      const { hydratePatternPreviews } = await import('../lib/import')
+      const patch = {
+        patterns: await hydratePatternPreviews([next]),
+        excludedTiles: [],
+        includedTiles: [],
+      }
+      documentLayouts({ ...project.document, ...patch })
+      project.update(patch)
+      setMessage(target === undefined
+        ? 'Scan straightened. Its physical scale is unchanged.'
+        : 'Scan calibrated. Save the project to keep its physical dimensions.')
+      return true
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not update this scan.')
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function addTracedPiece(points: CanvasPoint[]) {
+    if (!pattern || busy || project.pieces.length >= 1000) return false
+    const region = outlineBounds(points)
+    if (!validOutline(points, region)) {
+      setError(
+        'Draw a closed outline with at least three points and no crossing edges.',
+      )
+      return false
+    }
+    const id = crypto.randomUUID()
+    project.update({
+      pieces: [
+        ...project.pieces,
+        {
+          id,
+          name: 'Piece ' + (project.pieces.length + 1),
+          patternIndex: activePattern,
+          notes: '',
+          region,
+          outline: points,
+        },
+      ],
+    })
+    setError('')
+    setSelectedPieceId(id)
+    setShowPieces(true)
+    return true
+  }
+
+  async function savePiecePdf(piece: PatternPiece) {
+    if (!pattern || !layout || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const extracted = await extractPiece(pattern, piece)
+      const scale = String(piece.scalePercent ?? 100)
+      const plans = documentLayouts({
+        ...project.document,
+        patterns: [extracted],
+        pieces: [],
+        scale,
+        heightScale: scale,
+        linked: true,
+        keepSheets: false,
+      })
+      await saveGenerated(await exportPatterns([extracted], plans))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save the piece PDF.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function updatePiece(original: PatternPiece, replacement?: PatternPiece) {
+    const pieces = replacement
+      ? project.pieces.map((piece) =>
+          piece.id === original.id ? replacement : piece,
+        )
+      : project.pieces.filter((piece) => piece.id !== original.id)
+    const moved =
+      !!replacement &&
+      (original.position?.x !== replacement.position?.x ||
+        original.position?.y !== replacement.position?.y)
+    const rotated = (original.rotation ?? 0) !== (replacement?.rotation ?? 0)
+    const artworkChanged =
+      (pieceChangesArtwork(original) || pieceChangesArtwork(replacement)) &&
+      (original.resizeInPattern !== replacement?.resizeInPattern ||
+        original.scalePercent !== replacement?.scalePercent ||
+        original.region !== replacement?.region ||
+        moved ||
+        rotated)
+    const keepOtherSheets = (key: string) =>
+      !key.startsWith(`${original.patternIndex}:`)
+    const patch = {
+      pieces,
+      ...(artworkChanged
+        ? {
+            excludedTiles: project.excludedTiles.filter(keepOtherSheets),
+            includedTiles: project.includedTiles.filter(keepOtherSheets),
+          }
+        : {}),
+    }
+    try {
+      documentLayouts({ ...project.document, ...patch })
+      project.update(patch)
+      setPieceScaleDraft(null)
+      if (!replacement) setSelectedPieceId(null)
+      setError('')
+      setMessage(
+        replacement
+          ? rotated
+            ? `Rotated ${replacement.name} to ${replacement.rotation ?? 0}°. The full PDF uses this angle.`
+            : moved
+              ? `Moved ${replacement.name}. The full PDF uses this position.`
+              : `${replacement.name} is included in the pattern at ${replacement.scalePercent ?? 100}%.`
+          : 'Piece removed.',
+      )
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not update this piece.')
+    }
+  }
+
+  function movePiece(piece: PatternPiece, position: CanvasPoint) {
+    const current = piece.position ?? piece.region
+    if (busy || (position.x === current.x && position.y === current.y)) return
+    updatePiece(piece, {
+      ...piece,
+      position:
+        position.x === piece.region.x && position.y === piece.region.y
+          ? undefined
+          : position,
+    })
+  }
+
+  function rotatePiece(piece: PatternPiece, angle: number) {
+    if (busy || !Number.isFinite(angle)) return
+    const current = piecePlacement(piece)
+    const rotated = rotatePiecePlacement(current, angle)
+    if (rotated === current) return
+    updatePiece(piece, {
+      ...piece,
+      rotation: rotated.rotation,
+      position: rotated.position,
+    })
+  }
+
   async function download() {
     if (!pattern || !layout || selection || pdfPreview) return
     setBusy(true)
@@ -313,7 +581,9 @@ export function useWorkspace() {
     setMessage('Preparing printable PDF…')
     try {
       const { excluded } = await sheets.plan()
-      await saveGenerated(await exportPatterns(patterns, layouts, excluded))
+      await saveGenerated(
+        await exportPatterns(sheets.patterns, layouts, excluded),
+      )
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Export failed.')
       setMessage('')
@@ -322,9 +592,12 @@ export function useWorkspace() {
     }
   }
 
-  async function saveGenerated(bytes: Uint8Array): Promise<boolean> {
+  async function saveGenerated(
+    bytes: Uint8Array,
+    sheetKey?: string,
+  ): Promise<boolean> {
     if (window.stitchscale) {
-      const saved = await window.stitchscale.savePdf(bytes)
+      const saved = await window.stitchscale.savePdf(bytes, sheetKey)
       setMessage(
         saved
           ? `Saved ${saved.name}. Print at 100% / Actual Size.`
@@ -337,7 +610,9 @@ export function useWorkspace() {
     )
     const link = document.createElement('a')
     link.href = url
-    link.download = 'seam-and-scale-pattern.pdf'
+    link.download = sheetKey
+      ? 'seam-and-scale-sheet-' + sheetKey.replace(':', '-') + '.pdf'
+      : 'seam-and-scale-pattern.pdf'
     document.body.append(link)
     link.click()
     link.remove()
@@ -362,7 +637,7 @@ export function useWorkspace() {
       const bytes = pdfPreview
         ? pdfPreview.document.bytes
         : await exportPatterns(
-            patterns,
+            sheets.patterns,
             layouts,
             (await sheets.plan()).excluded,
           )
@@ -392,10 +667,10 @@ export function useWorkspace() {
     )
     try {
       const { blankKeys, excluded: omitted } = await sheets.plan()
-      const document = await exportDocument(patterns, layouts, omitted)
+      const document = await exportDocument(sheets.patterns, layouts, omitted)
       setPdfPreview({
         document,
-        patterns: [...patterns],
+        patterns: sheets.patterns,
         layouts: [...layouts],
         excluded: omitted,
         blankKeys,
@@ -440,16 +715,25 @@ export function useWorkspace() {
     }
   }
 
-  async function savePdfPreview() {
-    if (!pdfPreview || busy) return
+  async function savePdfPreview(sheetIndex?: number): Promise<boolean> {
+    if (!pdfPreview || busy) return false
     setBusy(true)
     setError('')
     try {
-      if (await saveGenerated(pdfPreview.document.bytes)) setPdfPreview(null)
+      const { document } = pdfPreview
+      if (sheetIndex !== undefined) {
+        const bytes = await exportSingleSheet(document, sheetIndex)
+        const key = document.pages[sheetIndex].key
+        return await saveGenerated(bytes, key)
+      }
+      const saved = await saveGenerated(document.bytes)
+      if (saved) setPdfPreview(null)
+      return saved
     } catch (e) {
       setError(
         e instanceof Error ? e.message : 'Could not save the preview PDF.',
       )
+      return false
     } finally {
       setBusy(false)
     }
@@ -469,20 +753,18 @@ export function useWorkspace() {
     }
     setBusy(true)
     setError('')
-    setMessage('Choose a pattern PDF…')
+    setMessage('Choose a PDF, PNG, or JPEG…')
     try {
       const selected = await window.stitchscale.openPdf()
       if (selected) {
         await load(
-          new File([new Uint8Array(selected.bytes)], selected.name, {
-            type: 'application/pdf',
-          }),
+          new File([new Uint8Array(selected.bytes)], selected.name),
         )
       } else {
         setMessage('Open canceled. Your pattern is still open.')
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not open this PDF.')
+      setError(e instanceof Error ? e.message : 'Could not open this pattern.')
       setMessage('')
     } finally {
       setBusy(false)
@@ -503,7 +785,10 @@ export function useWorkspace() {
       }
       if (pdfPreview) return
       if (command === 'preferences') setPreferencesOpen(true)
-      if (command === 'pieces') setShowPieces(true)
+      if (command === 'pieces') {
+        setActiveTab('Size')
+        setShowPieces(true)
+      }
       if (command === 'undo') project.undo()
       if (command === 'redo') project.redo()
       if (command === 'projects')
@@ -527,6 +812,8 @@ export function useWorkspace() {
     savePreferences,
     showPieces,
     setShowPieces,
+    activeTab,
+    setActiveTab,
     selectedPieceId,
     setSelectedPieceId,
     patterns,
@@ -583,5 +870,16 @@ export function useWorkspace() {
     printPattern,
     excludePreviewSheet,
     savePdfPreview,
+    applyMeasuredDistance,
+    applyScanTransform,
+    matchPagePoints,
+    sourcePageAt,
+    addTracedPiece,
+    savePiecePdf,
+    updatePiece,
+    movePiece,
+    rotatePiece,
+    pieceScaleDraft,
+    setPieceScaleDraft,
   }
 }

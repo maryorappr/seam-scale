@@ -1,6 +1,18 @@
 # Seam & Scale
 
-A Windows desktop workspace for resizing sewing patterns, planning home printing, and eventually placing and inspecting machine embroidery. Built with Electron, React, and TypeScript.
+A desktop workspace for Windows and macOS for resizing sewing patterns, planning home printing, and eventually placing and inspecting machine embroidery. Built with Electron, React, and TypeScript.
+
+## Download Seam & Scale
+
+Open [GitHub Releases](https://github.com/maryorappr/stitchscale/releases) and choose the file for your computer under the release's **Assets**.
+
+| Computer                          | Download                                 |
+| --------------------------------- | ---------------------------------------- |
+| Mac with Apple silicon (M-series) | `SeamAndScale-<version>-macOS-arm64.dmg` |
+| Mac with an Intel processor       | `SeamAndScale-<version>-macOS-x64.dmg`   |
+| Windows (64-bit)                  | `SeamAndScale-<version>-Windows-x64.exe` |
+
+The Mac builds require macOS 13 Ventura or later. To check which download you need, choose **Apple menu → About This Mac** and look for **Chip** or **Processor**. Open the `.dmg`, drag Seam & Scale into **Applications**, and launch it from there. If macOS blocks a build that has not been notarized, follow [Apple's Open Anyway instructions](https://support.apple.com/en-us/102445) for a download you trust. On Windows, double-click the portable `.exe`.
 
 ## Status
 
@@ -14,7 +26,7 @@ Implemented: multipage PDF selection, joined-grid default, main-screen rows/colu
 
 Version 0.4.0 adds editable project files, undo/redo, automatic desktop recovery, named piece regions, PDF size-layer selection, and physical normalization of rotated/cropped/custom-unit pages. Ordinary supported PDFs retain vectors; normalized pages use high-resolution images. Scans/photos, garment grading, embroidery, and contour editing/individual piece scaling remain planned. Export has a combined 200-tile limit.
 
-## Open the Windows app
+## Local build output
 
 Build output: `release/0.6.9/SeamAndScale-0.6.9-Windows-x64.exe`. The unpacked app is `release/0.6.9/win-unpacked/Seam & Scale.exe`. Double-click to open; no installer is required. These are unsigned development builds. Use **Save project** to keep the editable arrangement in a self-contained `.stitchscale` file. The project file keeps the source PDF, selected pages, layout, scale and print settings together. Use **Save PDF** for a printable copy. Existing projects and preferences carry over under the old project extension and data folder.
 
@@ -51,7 +63,7 @@ Click **Projects** to open the library. The first **Save project** asks for a na
 - **Undo** (Ctrl+Z) and **Redo** (Ctrl+Y or Ctrl+Shift+Z) cover document changes. History is limited to 100 edits and starts fresh after loading.
 - Desktop recovery saves after a one-second pause and restores the last completed session on startup. The toolbar reports its status. Save an explicit project file for a portable copy; the most recent unsaved second can be lost in a crash.
 - Closing with changes offers Save, Discard, or Cancel. Canceling Save keeps the app open.
-- **Edit → Named pattern pieces** stores a name, notes, and an original-size rectangular region, including regions crossing pages. It is the foundation for future contour editing; individual scaling and automatic outline joining are not implemented yet.
+- **Size → Resize individual piece** lets you trace a closed outline or add a rectangular region, including pieces that span pages. Apply the piece to include its resize in the full pattern PDF.
 
 Format, validation, performance, and recovery details: [PROJECT-FORMAT.md](docs/PROJECT-FORMAT.md).
 
@@ -94,7 +106,7 @@ npm run test:reduction
 npm run dist
 ```
 
-`npm start` launches the existing production build. `npm run dist` builds the Windows portable executable. `npm run pack` creates the unpacked application directory. `npm run dev:web` retains an optional browser preview for UI development.
+`npm start` launches the existing production build. `npm run dist` builds the Windows portable executable. Run `npm run dist:mac` on macOS to build both disk images. `npm run pack` creates the unpacked Windows application directory. `npm run dev:web` retains an optional browser preview for UI development.
 
 See [desktop development and packaging](docs/DESKTOP.md) for prerequisites, test scope, and limitations.
 

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import type { ReactNode } from 'react'
 import type { useWorkspace } from '../hooks/useWorkspace'
 import { atOriginalSize } from '../lib/document'
 import type { Paper } from '../lib/layout'
@@ -9,18 +9,30 @@ import { AlignmentTools } from './AlignmentTools'
 import { GridEditor } from './GridEditor'
 import { PrintFields, ExportActions } from './PrintControls'
 import { PieceEditor } from './PieceEditor'
+import { OverlapJoins } from './OverlapJoins'
 
 const tabs = ['Pattern', 'Size', 'Print'] as const
 export function WorkspaceSidebar({
   workspace: w,
+  onTabChange,
+  alignmentControl,
+  scanControl,
+  distanceControl,
+  pieceControl,
+  onClosePiece,
 }: {
   workspace: ReturnType<typeof useWorkspace>
+  onTabChange: (tab: (typeof tabs)[number]) => void
+  alignmentControl: ReactNode
+  scanControl: ReactNode
+  distanceControl: ReactNode
+  pieceControl: ReactNode
+  onClosePiece: () => void
 }) {
-  const [active, setActive] = useState(0)
   const { pattern, assembly, busy, project } = w
   const allowOriginal =
     !!pattern &&
-    hasOriginalPages(pattern, assembly) &&
+    hasOriginalPages(w.sheets.patterns[w.activePattern] ?? pattern, assembly) &&
     atOriginalSize(project.document) &&
     !w.layout?.sheetWarning
   function choosePaper(value: Paper | 'original') {
@@ -32,66 +44,63 @@ export function WorkspaceSidebar({
   }
   return (
     <aside className="controls" aria-label="Pattern and print settings">
-      {w.showPieces ? (
-        <button
-          className="back-controls"
-          onClick={() => w.setShowPieces(false)}
-        >
-          ← Back to pattern settings
-        </button>
-      ) : (
-        <div
-          className="workspace-tabs"
-          role="tablist"
-          aria-label="Pattern settings"
-        >
-          {tabs.map((label, i) => (
-            <button
-              key={label}
-              role="tab"
-              id={'tab-' + label.toLowerCase()}
-              aria-selected={active === i}
-              aria-controls={'panel-' + i}
-              tabIndex={active === i ? 0 : -1}
-              onClick={() => setActive(i)}
-              onKeyDown={(e) => {
-                const next = {
-                  ArrowLeft: (i + tabs.length - 1) % tabs.length,
-                  ArrowRight: (i + 1) % tabs.length,
-                  Home: 0,
-                  End: tabs.length - 1,
-                }[e.key]
-                if (next === undefined) return
-                e.preventDefault()
-                setActive(next)
-                document
-                  .getElementById('tab-' + tabs[next].toLowerCase())
-                  ?.focus()
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
+      <div
+        className="workspace-tabs"
+        role="tablist"
+        aria-label="Pattern settings"
+      >
+        {tabs.map((label, i) => (
+          <button
+            key={label}
+            role="tab"
+            id={'tab-' + label.toLowerCase()}
+            aria-selected={w.activeTab === label}
+            aria-controls={'panel-' + i}
+            tabIndex={w.activeTab === label ? 0 : -1}
+            onClick={() => onTabChange(label)}
+            onKeyDown={(e) => {
+              const next = {
+                ArrowLeft: (i + tabs.length - 1) % tabs.length,
+                ArrowRight: (i + 1) % tabs.length,
+                Home: 0,
+                End: tabs.length - 1,
+              }[e.key]
+              if (next === undefined) return
+              e.preventDefault()
+              onTabChange(tabs[next])
+              document
+                .getElementById('tab-' + tabs[next].toLowerCase())
+                ?.focus()
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       {tabs.map((label, i) => (
         <div
           key={label}
           role="tabpanel"
           id={'panel-' + i}
           aria-labelledby={'tab-' + label.toLowerCase()}
-          hidden={w.showPieces || active !== i}
+          hidden={w.activeTab !== label}
           className="settings-panel"
         >
           <fieldset disabled={busy} className="controls-lock">
             {label === 'Pattern' && (
               <>
                 <SourceControls workspace={w} />
+                {pattern?.scan && <section aria-label="Scan tools">{scanControl}</section>}
                 {pattern?.parts &&
                   assembly.mode === 'grid' &&
                   pattern.parts.length > 1 && (
                     <>
                       <AlignmentTools workspace={w} />
+                      <section aria-label="Manual page alignment">
+                        {alignmentControl}
+                      </section>
+                      <OverlapJoins parts={pattern.parts} assembly={assembly}
+                        onChange={(options) => void w.reflow(options)} />
                       <GridEditor
                         key={[
                           pattern.name,
@@ -112,7 +121,30 @@ export function WorkspaceSidebar({
                   )}
               </>
             )}
-            {label === 'Size' && <SizingControls workspace={w} />}
+            {label === 'Size' && (
+              <>
+                <SizingControls workspace={w} />
+                <section aria-label="Resize by distance">
+                  {distanceControl}
+                </section>
+                <section>
+                  <button
+                    className="toggle-piece-editor"
+                    aria-expanded={w.showPieces}
+                    disabled={!pattern}
+                    onClick={() => {
+                      if (w.showPieces) onClosePiece()
+                      w.setShowPieces(!w.showPieces)
+                    }}
+                  >
+                    Resize individual piece
+                  </button>
+                  {w.showPieces && (
+                    <PieceEditor workspace={w} traceControl={pieceControl} />
+                  )}
+                </section>
+              </>
+            )}
             {label === 'Print' && (
               <section>
                 <h2>Paper and guides</h2>
@@ -136,11 +168,6 @@ export function WorkspaceSidebar({
           </fieldset>
         </div>
       ))}
-      {w.showPieces && (
-        <div className="settings-panel">
-          <PieceEditor workspace={w} />
-        </div>
-      )}
       <ExportActions workspace={w} />
     </aside>
   )

@@ -98,7 +98,7 @@ type Props = {
   error: string
   onExclude: (key: string, excluded: boolean) => void
   onPrint?: () => void
-  onSave: () => void
+  onSave: (sheetIndex?: number) => Promise<boolean>
   onClose: () => void
 }
 
@@ -123,6 +123,7 @@ export function PdfPreview({
     indices: number[]
   } | null>(null)
   const [renderError, setRenderError] = useState('')
+  const [sheetSaved, setSheetSaved] = useState('')
   const currentIndex = Math.min(index, document.pages.length - 1)
   const page = document.pages[currentIndex]
   const rendering =
@@ -318,6 +319,22 @@ export function PdfPreview({
               Remove this sheet
             </button>
           )}
+        </div>
+        <div>
+          <span role="status">{sheetSaved}</span>
+          {page.kind === 'tile' && (
+            <button
+              className="save-sheet"
+              disabled={busy || rendering || !!renderError}
+              onClick={async () => {
+                setSheetSaved('')
+                if (await onSave(currentIndex))
+                  setSheetSaved('Saved ' + page.title)
+              }}
+            >
+              Save this sheet
+            </button>
+          )}
           {onPrint && (
             <button
               className="print-preview"
@@ -330,9 +347,9 @@ export function PdfPreview({
           <button
             className="save-preview"
             disabled={busy || rendering || !!renderError}
-            onClick={onSave}
+            onClick={() => void onSave()}
           >
-            {busy ? 'Preparing…' : 'Save this PDF'}
+            {busy ? 'Preparing…' : 'Save full PDF'}
           </button>
         </div>
       </footer>

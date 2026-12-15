@@ -1,7 +1,7 @@
 {
   "name": "stitchscale",
   "private": true,
-  "version": "0.6.9",
+  "version": "0.6.10-beta.6",
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev.mjs",
@@ -15,6 +15,7 @@
     "start": "node scripts/electron.mjs .",
     "test:desktop": "npm run build && node scripts/electron.mjs scripts/desktop-smoke.cjs",
     "dist": "npm run build && electron-builder --win portable --x64",
+    "dist:mac": "npm run build && electron-builder --mac --arm64 --x64 --config.mac.identity=- --config.mac.hardenedRuntime=false --config.mac.notarize=false --publish never",
     "pack": "npm run build && electron-builder --dir --win --x64",
     "test:desktop:dev": "node scripts/dev.mjs --smoke",
     "test:encrypted": "npm run build && node scripts/electron.mjs scripts/encrypted-smoke.cjs",

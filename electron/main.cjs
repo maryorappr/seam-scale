@@ -10,7 +10,7 @@ const {
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
-const { pdfBytes, readPdf, MAX_OUTPUT_BYTES } = require('./files.cjs')
+const { pdfBytes, readPattern, MAX_OUTPUT_BYTES } = require('./files.cjs')
 const { readProject, atomicWrite } = require('./projects.cjs')
 const { loadPreferences, savePreferences } = require('./preferences.cjs')
 const { projectLibrary } = require('./project-library.cjs')
@@ -283,21 +283,25 @@ function registerFiles() {
     const result = await dialog.showOpenDialog(mainWindow, {
       title: 'Open sewing pattern',
       properties: ['openFile'],
-      filters: [{ name: 'PDF patterns', extensions: ['pdf'] }],
+      filters: [{ name: 'Patterns and scans', extensions: ['pdf', 'png', 'jpg', 'jpeg'] }],
     })
     if (result.canceled || !result.filePaths.length) return null
-    return readPdf(result.filePaths[0])
+    return readPattern(result.filePaths[0])
   })
   ipcMain.handle('pattern:print', (event, bytes) => {
     requireMainFrame(event)
     return printPdf(mainWindow, bytes)
   })
-  ipcMain.handle('pattern:save', async (event, value) => {
+  ipcMain.handle('pattern:save', async (event, value, sheetKey) => {
     requireMainFrame(event)
     const bytes = pdfBytes(value, MAX_OUTPUT_BYTES)
     const result = await dialog.showSaveDialog(mainWindow, {
       title: 'Save printable pattern',
-      defaultPath: 'seam-and-scale-pattern.pdf',
+      defaultPath:
+        typeof sheetKey === 'string' &&
+        /^\d{1,3}:[A-Z]{1,3}\d{1,3}$/.test(sheetKey)
+          ? 'seam-and-scale-sheet-' + sheetKey.replace(':', '-') + '.pdf'
+          : 'seam-and-scale-pattern.pdf',
       filters: [{ name: 'Printable PDF', extensions: ['pdf'] }],
       properties: ['showOverwriteConfirmation'],
     })
@@ -344,7 +348,7 @@ function createMenu() {
           },
           { type: 'separator' },
           {
-            label: 'Open PDF…',
+            label: 'Open Pattern…',
             accelerator: 'CmdOrCtrl+O',
             click: () => command('open'),
           },
@@ -396,7 +400,7 @@ function createMenu() {
           { type: 'separator' },
           {
             id: 'pieces',
-            label: 'Named pattern pieces…',
+            label: 'Resize individual piece…',
             click: () => command('pieces'),
           },
           {
