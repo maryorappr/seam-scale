@@ -127,6 +127,8 @@ jobs:
             : "${APPLE_TEAM_ID:?Set APPLE_TEAM_ID for notarization}"
             signing=(--config.forceCodeSigning=true --config.mac.notarize=true)
           else
+            # An empty CSC_LINK is treated as a certificate path by electron-builder.
+            unset CSC_LINK CSC_KEY_PASSWORD
             # electron-builder skips signing on pull requests unless enabled, even for ad hoc signatures.
             export CSC_FOR_PULL_REQUEST=true
             signing=(--config.mac.identity=- --config.mac.hardenedRuntime=false --config.mac.notarize=false)
@@ -146,7 +148,7 @@ jobs:
           esac
           lipo -verify_arch "$macho_arch" "$app/Contents/MacOS/Seam & Scale"
           codesign --verify --deep --strict "$app"
-          if [[ -n "$CSC_LINK" ]]; then
+          if [[ -n "${CSC_LINK:-}" ]]; then
             xcrun stapler validate "$app"
           fi
           shasum -a 256 "$image" > "SHA256SUMS-macOS-$MAC_ARCH.txt"
