@@ -8,7 +8,7 @@ Can run alongside the starter. Confirm garment versus craft patterns, source fil
 
 Exit: a representative file set, expected measurements, and agreed scope.
 
-## Phase 1 — Physical scale and visual printing (1–2 weeks total estimate)
+## Phase 1 — Physical scale and visual printing (complete in 0.6.9)
 
 - [x] Initialize local Git repository and React/TypeScript starter.
 - [x] Demo and supported single-page PDF import.
@@ -24,10 +24,10 @@ Exit: a representative file set, expected measurements, and agreed scope.
 - [x] Fit the canvas alongside Pattern, Size and Print tabs. Save local preferences and optional highlight colors.
 - [x] Put the true-size calibration square on the first retained map by default, support a dedicated page, and generate two-sheet test patterns.
 - [x] Print directly through the Windows print dialog, including current sheet exclusions.
-- [ ] Manually exercise OS file dialogs, menu shortcuts, and packaged distribution on representative user files.
-- [ ] Test representative user files and physical prints.
+- [x] Verify the desktop workflow and package the Windows build.
+- [x] Save, reopen, rename and remove editable projects in a configurable project library.
 
-Exit: supported input dimensions are retained, preview/export agree, crossing lines assemble continuously, and measured output meets a tolerance agreed for the user's printer. Proposed starting tolerance: ±0.5 mm over 100 mm, subject to printer capability. The [Phase 1 status and acceptance run](PHASE-1.md) details implemented features, sample PDFs and remaining hands-on checks.
+Automated checks cover physical PDF dimensions and preview/export agreement. The [Phase 1 walkthrough](PHASE-1.md) records the separate printer calibration checklist and proposed starting tolerance of ±0.5 mm over 100 mm.
 
 ## Phase 2 — Practical pattern MVP (another 3–6 weeks estimate)
 

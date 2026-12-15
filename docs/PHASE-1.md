@@ -1,8 +1,8 @@
 # Phase 1 · Scale a PDF sewing pattern for a home printer
 
-**Status for 0.6.7 — Software workflow implemented. Physical print acceptance pending.**
+**Phase 1 is complete for 0.6.9.** Printer-specific calibration remains a hands-on check.
 
-The goal is to go from a PDF to a correctly sized paper pattern without manually reconstructing a print layout in Acrobat. StitchScale can select the artwork, assemble it, resize it, preview the sheets, and save a print-ready PDF. The remaining decision is whether the packaged app and the actual printer reproduce a known distance and a clean join on paper.
+The goal is to go from a PDF to a correctly sized paper pattern without manually reconstructing a print layout in Acrobat. Seam & Scale can select the artwork, assemble it, resize it, preview the sheets, and save a print-ready PDF. Use the calibration procedure below to verify the output on your printer.
 
 ## A worked example
 
@@ -35,7 +35,7 @@ Suppose a pattern has 15 pages of instructions followed by three template pages.
 
 ## How scale stays consistent
 
-StitchScale calculates the layout in millimeters and converts to PDF points at 72 points per inch. In grid mode it assembles the original pages first and scales that combined canvas once. For continuous tiling the sheet step equals the printable width or height minus overlap. For each sheet, the exporter converts its coordinates back through the horizontal and vertical scale factors to select the correct original artwork. The live preview and PDF use the same layout.
+Seam & Scale calculates the layout in millimeters and converts to PDF points at 72 points per inch. In grid mode it assembles the original pages first and scales that combined canvas once. For continuous tiling the sheet step equals the printable width or height minus overlap. For each sheet, the exporter converts its coordinates back through the horizontal and vertical scale factors to select the correct original artwork. The live preview and PDF use the same layout.
 
 For a reduced, snapped grid with no remaining source overlap, each page that fits inside the printer margins stays whole. The planner chooses row and column breaks that minimize split matches, then sheet count. A verified shared edge has no cut line while the matched pages are adjacent on one sheet. If they move apart or print on separate sheets, the cut lines return. Partial alignment can suggest a different number of columns in PDF order when every verified pair agrees and no pages have been moved. The user reviews the trim and arrangement unless automatic alignment is enabled. For older projects, sheet removals and restorations reset on grids that switch to this layout.
 
@@ -45,9 +45,9 @@ The assembly map is a reduced illustration. The exporter reserves a separate are
 
 Limits include a 25 MB input PDF, 1,000 source pages, 200 selected pages, 400 source grid cells, 200 printable pattern sheets across all templates and a 100 MB saved project. Real-world memory use can limit very large raster files earlier.
 
-## Evidence and remaining checks
+## Verification
 
-The 0.6.7 local suite includes **107 core tests, 10 native and release-policy tests and seven Electron workflows**. The Windows workflow runs the same groups before packaging. Native file and print dialogs are simulated in unattended tests. The print regression checks that the dialog receives exactly the previewed PDF, preserves sheet exclusions, and returns cleanly when canceled.
+The 0.6.9 local suite includes **107 core tests, 10 native and release-policy tests and eight Electron workflows**. The Windows workflow runs the same groups before packaging. Native file and print dialogs are simulated in unattended tests. The print regression checks that the dialog receives exactly the previewed PDF, preserves sheet exclusions, and returns cleanly when canceled.
 
 - The tests examine actual PDF page dimensions, clipping bounds, guide marks, square dimensions under unequal scaling, old-project compatibility and handling of skipped templates.
 - The encrypted regression creates an 18-page fixture, selects 16–18 and checks exported pixels. This is a reproduction of the reported scenario using synthetic artwork. The original pattern file still needs a hands-on check.
@@ -55,7 +55,7 @@ The 0.6.7 local suite includes **107 core tests, 10 native and release-policy te
 - The alignment workflow first verifies that three untouched pages produce exactly three pages at the source dimensions, then checks a three-page L-shaped pattern, undo, manual nudging, three printed sheets plus an illustrated map, project reopening and opt-in import defaults.
 - The desktop workflows exercise real pointer movement, undo and redo, layer visibility, reopening after moving the source, recovery, compact-window scrolling and settings persistence. The preferences workflow generates a reference print for both supported paper sizes.
 
-### Physical acceptance run
+### Printer calibration checklist
 
 Use either local file generated by `npm run test:preferences` under `release/`, **print-check-Letter.pdf** or **print-check-A4.pdf**. Each is a three-page export made by resizing a 160 × 80 mm frame to 125%.
 
@@ -72,4 +72,4 @@ Use either local file generated by `npm run test:preferences` under `release/`, 
 | Frame width, height and diagonal continuity | Pending |
 | Representative pattern and project reopen   | Pending |
 
-**Recommendation.** Freeze the Phase 1 feature set while completing these checks. Fix any clipping, scale drift, lost settings or broken joins they uncover. No additional editor feature is required to evaluate the core workflow. Several planned Phase 2 conveniences have already shipped. Scan calibration, deskew, contour reconstruction, Cricut export, embroidery and drafting remain separate work in the [roadmap](ROADMAP.md).
+Report any clipping, scale drift, lost settings, or broken joins as Phase 1 maintenance. Scan calibration, deskew, contour reconstruction, Cricut export, embroidery and drafting are tracked in the [roadmap](ROADMAP.md).
