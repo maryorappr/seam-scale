@@ -129,7 +129,7 @@ async function run() {
   )
   assert.equal(
     await evaluate(
-      'document.querySelector("#active-template").selectedOptions[0].textContent',
+      'document.querySelector(".pattern-readout strong").textContent',
     ),
     'PDF pages 16-18',
   )
@@ -149,7 +149,7 @@ async function run() {
   )
   const saved = await PDFDocument.load(await fs.readFile(output))
   assert.equal(saved.isEncrypted, false)
-  assert.equal(saved.getPageCount(), 6)
+  assert.equal(saved.getPageCount(), 5)
   // Inspect the actual decoded image pixels: selected pages are green/blue/black.
   // A red sample would reveal an accidentally included instruction page.
   const colors = new Set()

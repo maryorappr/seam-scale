@@ -2,8 +2,23 @@ const { contextBridge, ipcRenderer } = require('electron')
 
 contextBridge.exposeInMainWorld('stitchscale', {
   platform: process.platform,
+  loadPreferences: () => ipcRenderer.invoke('preferences:load'),
+  savePreferences: (value) => ipcRenderer.invoke('preferences:save', value),
+  printPdf: (bytes) => ipcRenderer.invoke('pattern:print', bytes),
   openPdf: () => ipcRenderer.invoke('pattern:open'),
   savePdf: (bytes) => ipcRenderer.invoke('pattern:save', bytes),
+  chooseProjectsFolder: () => ipcRenderer.invoke('library:choose-folder'),
+  renameLibraryProject: (key, created, name, id) =>
+    ipcRenderer.invoke('library:rename', key, created, name, id),
+  trashLibraryProject: (key, created) =>
+    ipcRenderer.invoke('library:trash', key, created),
+  listProjects: () => ipcRenderer.invoke('library:list'),
+  showProjectsFolder: () => ipcRenderer.invoke('library:folder'),
+  openLibraryProject: (key) => ipcRenderer.invoke('library:open', key),
+  resumeLibraryProject: (key, created) =>
+    ipcRenderer.invoke('library:resume', key, created),
+  createLibraryProject: (name, bytes) =>
+    ipcRenderer.invoke('library:create', name, bytes),
   openProject: () => ipcRenderer.invoke('project:open'),
   saveProject: (bytes, id) => ipcRenderer.invoke('project:save', bytes, id),
   documentStatus: (status) => ipcRenderer.invoke('project:status', status),
@@ -16,12 +31,16 @@ contextBridge.exposeInMainWorld('stitchscale', {
         [
           'open',
           'export',
+          'print',
           'open-project',
+          'projects',
           'save-project',
           'save-project-as',
           'save-project-and-close',
           'undo',
           'redo',
+          'preferences',
+          'pieces',
         ].includes(command)
       )
         callback(command)

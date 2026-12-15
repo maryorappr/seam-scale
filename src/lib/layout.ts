@@ -8,17 +8,22 @@ export type Settings = {
   scaleY?: number
   unit?: import('./units').Unit
   guideStyle?: 'corners' | 'crosses' | 'dashed' | 'none'
+  printCuts?: boolean
   guideSize?: number
   guideDarkness?: number
   showLabels?: boolean
   calibrationSize?: number
   includeCalibration?: boolean
+  separateCalibration?: boolean
   paper: Paper
   landscape: boolean
   margin: number
   overlap: number
 }
 export type Tile = {
+  cells?: Tile[]
+  cutLines?: { x1: number; y1: number; x2: number; y2: number }[]
+  sourcePage?: number
   row: number
   col: number
   label: string
@@ -28,6 +33,12 @@ export type Tile = {
   height: number
 }
 export type Layout = {
+  reducedSheets?: boolean
+  originalPages?: boolean
+  sourceSheets?: boolean
+  sheetWarning?: string
+  overlapX?: number
+  overlapY?: number
   width: number
   height: number
   paperWidth: number
@@ -145,4 +156,23 @@ export function makeLayout(
     tiles,
     settings,
   }
+}
+
+export function sheetSummary(layout: Layout): string {
+  const { scale, scaleY = scale } = layout.settings
+  const percent = (value: number) => Number((value * 100).toFixed(4)) + '%'
+  const size =
+    scale === scaleY
+      ? percent(scale) + ' scale'
+      : percent(scale) + ' width and ' + percent(scaleY) + ' height'
+  const count = layout.tiles.length
+  if (!count) return 'No sheets selected for this pattern.'
+  const sheets = count === 1 ? 'on one sheet' : 'across ' + count + ' sheets'
+  return (
+    'At ' +
+    size +
+    ', this pattern will print ' +
+    sheets +
+    '. Your requested dimensions are preserved.'
+  )
 }

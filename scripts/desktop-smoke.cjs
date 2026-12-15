@@ -100,14 +100,18 @@ async function run() {
     await evaluate('document.querySelector(".error")?.textContent ?? ""'),
     '',
   )
+  // Exercise explicit Letter tiling and the assembly map at 100%.
+  await evaluate(
+    '(()=>{const paper=document.querySelector("#paper");paper.value="Letter";paper.dispatchEvent(new Event("change",{bubbles:true}))})()',
+  )
   await evaluate('document.querySelector("button.export").click()')
   await until(
     'document.querySelector(".status").textContent.includes("Saved printed-pattern.pdf")',
   )
   const saved = await PDFDocument.load(await fs.readFile(output))
-  assert.equal(saved.getPageCount(), 3) // map + calibration + one actual-size tile
-  assert.ok(Math.abs(saved.getPage(2).getWidth() - 612) < 1e-8)
-  assert.ok(Math.abs(saved.getPage(2).getHeight() - 792) < 1e-8)
+  assert.equal(saved.getPageCount(), 2) // map with calibration + one actual-size tile
+  assert.ok(Math.abs(saved.getPage(1).getWidth() - 612) < 1e-8)
+  assert.ok(Math.abs(saved.getPage(1).getHeight() - 792) < 1e-8)
   cancelOpen = true
   await evaluate('document.querySelector("button.import").click()')
   await until(
@@ -162,6 +166,12 @@ async function run() {
     await evaluate('document.querySelector("#active-template").options.length'),
     2,
   )
+  assert.equal(
+    await evaluate(
+      'getComputedStyle(document.querySelector(".template-navigation button:disabled")).cursor',
+    ),
+    'default',
+  )
   await evaluate(
     'document.querySelector(".template-navigation button:last-child").click()',
   )
@@ -176,7 +186,9 @@ async function run() {
     'document.querySelector(".status").textContent.includes("Saved printed-pattern.pdf")',
   )
   const separate = await PDFDocument.load(await fs.readFile(output))
-  assert.equal(separate.getPageCount(), 5)
+  assert.equal(separate.getPageCount(), 2)
+  for (const page of separate.getPages())
+    assert.deepEqual(page.getSize(), { width: 300, height: 400 })
   function assertTemplatesOnly(document) {
     const contents = document.context
       .enumerateIndirectObjects()
@@ -226,14 +238,16 @@ async function run() {
   )
   await evaluate('document.querySelector(".selector-apply").click()')
   await until(
-    '!document.querySelector(".page-selector") && document.querySelector("#active-template").options.length === 1',
+    '!document.querySelector(".page-selector") && !document.querySelector(".template-navigation") && !!document.querySelector(".grid-editor")',
   )
   await evaluate('document.querySelector("button.export").click()')
   await until(
     'document.querySelector(".status").textContent.includes("Saved printed-pattern.pdf")',
   )
   const joined = await PDFDocument.load(await fs.readFile(output))
-  assert.equal(joined.getPageCount(), 4) // map + calibration + two tiles for joined pages
+  assert.equal(joined.getPageCount(), 2) // original pages in the joined workspace
+  for (const page of joined.getPages())
+    assert.deepEqual(page.getSize(), { width: 300, height: 400 })
   assertTemplatesOnly(joined)
   async function inputValue(id, value) {
     await evaluate(
@@ -346,6 +360,7 @@ async function run() {
   await until(
     '!document.querySelector(".export").disabled && Math.abs(document.querySelectorAll(".source-page")[0].transform.baseVal.consolidate().matrix.e) < 0.01',
   )
+  await evaluate('document.querySelector("#tab-size").click()')
   await selectValue('measurement-unit', 'in')
   assert.ok(
     Math.abs(
@@ -405,6 +420,7 @@ async function run() {
       'document.querySelectorAll(".print-boundary-highlight").length > 0',
     ),
   )
+  await evaluate('document.querySelector("#tab-print").click()')
   await inputValue('guide-darkness', 80)
   assert.equal(
     await evaluate(
@@ -435,7 +451,7 @@ async function run() {
     'document.querySelector(".status").textContent.includes("Saved printed-pattern.pdf")',
   )
   const stretched = await PDFDocument.load(await fs.readFile(output))
-  assert.equal(stretched.getPageCount(), 4)
+  assert.equal(stretched.getPageCount(), 3)
   assertTemplatesOnly(stretched)
   for (const style of ['crosses', 'dashed', 'corners']) {
     await selectValue('guide-style', style)
@@ -448,6 +464,8 @@ async function run() {
   await selectValue('measurement-unit', 'in')
   await evaluate('document.querySelector("#sheet-labels").click()')
   await evaluate('document.querySelector("#snap-pages").click()')
+  await capture('print-settings-preview.png')
+  await evaluate('document.querySelector("#tab-pattern").click()')
   await capture('workspace-editing-preview.png')
   await fs.mkdir(path.join(__dirname, '../release'), { recursive: true })
   const image = await contents.capturePage()

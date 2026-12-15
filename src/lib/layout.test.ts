@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { makeLayout, MM_TO_PT, rowName } from './layout'
+import { makeLayout, MM_TO_PT, rowName, sheetSummary } from './layout'
 import type { Settings } from './layout'
 
 const settings: Settings = {
@@ -81,5 +81,30 @@ describe('physical layout', () => {
   it('uses unambiguous row names beyond Z', () => {
     expect(rowName(25)).toBe('Z')
     expect(rowName(26)).toBe('AA')
+  })
+})
+
+describe('print status', () => {
+  it('reports the actual scale and sheet count for the enlarged three-page grid', () => {
+    const layout = makeLayout(381, 508, { ...settings, scale: 1.45 })
+    expect(sheetSummary(layout)).toBe(
+      'At 145% scale, this pattern will print across 9 sheets. Your requested dimensions are preserved.',
+    )
+    expect(sheetSummary({ ...layout, tiles: layout.tiles.slice(1) })).toContain(
+      'across 8 sheets',
+    )
+  })
+  it('displays both scales when dimensions are independent', () => {
+    const layout = makeLayout(100, 100, {
+      ...settings,
+      scale: 1.1,
+      scaleY: 1.255,
+    })
+    expect(sheetSummary(layout)).toContain(
+      '110% width and 125.5% height, this pattern will print on one sheet',
+    )
+    expect(sheetSummary({ ...layout, tiles: [] })).toBe(
+      'No sheets selected for this pattern.',
+    )
   })
 })

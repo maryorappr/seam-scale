@@ -6,7 +6,9 @@ import { tileGuides, guideGray } from '../lib/guides'
 import { measurement } from '../lib/units'
 import type { PatternPiece } from '../lib/document'
 
+import type { HighlightColors } from '../lib/preferences'
 type Props = {
+  colors: HighlightColors
   pattern: Pattern
   layout: Layout
   zoom: number
@@ -31,6 +33,7 @@ export function PatternCanvas({
   layout,
   zoom,
   highlightPages,
+  colors,
   selectedPiece,
   editing,
   busy,
@@ -47,14 +50,16 @@ export function PatternCanvas({
   const viewWidth =
     Math.max(
       layout.width,
-      layout.cols * (layout.printableWidth - layout.settings.overlap) +
-        layout.settings.overlap,
+      ...layout.tiles.map(
+        (t) => t.x + (t.cells ? t.width : layout.printableWidth),
+      ),
     ) + 20
   const viewHeight =
     Math.max(
       layout.height,
-      layout.rows * (layout.printableHeight - layout.settings.overlap) +
-        layout.settings.overlap,
+      ...layout.tiles.map(
+        (t) => t.y + (t.cells ? t.height : layout.printableHeight),
+      ),
     ) + 20
   function point(event: ReactPointerEvent<SVGGElement>) {
     const matrix = svg.current?.getScreenCTM()
@@ -82,7 +87,9 @@ export function PatternCanvas({
       role="img"
       aria-label={`Pattern ${measurement(layout.width, layout.settings.unit ?? 'mm')} by ${measurement(layout.height, layout.settings.unit ?? 'mm')}, ${layout.rows} print rows by ${layout.cols} print columns`}
       viewBox={`0 0 ${viewWidth} ${viewHeight}`}
-      style={{ width: `${zoom}%` }}
+      style={{
+        width: `min(${zoom}cqw, ${(zoom * viewWidth) / viewHeight}cqh)`,
+      }}
     >
       <defs>
         <pattern id="dots" width="5" height="5" patternUnits="userSpaceOnUse">
@@ -215,12 +222,23 @@ export function PatternCanvas({
               <rect
                 x={tile.x}
                 y={tile.y}
-                width={layout.printableWidth}
-                height={layout.printableHeight}
+                width={tile.cells ? tile.width : layout.printableWidth}
+                height={tile.cells ? tile.height : layout.printableHeight}
                 fill="none"
                 stroke="#9aab96"
                 strokeWidth="0.15"
               />
+              {layout.settings.guideStyle !== 'none' &&
+                tile.cutLines?.map((line, i) => (
+                  <line
+                    key={'cut' + i}
+                    className="source-cut"
+                    {...line}
+                    stroke={`rgb(${gray}, ${gray}, ${gray})`}
+                    strokeWidth={0.22}
+                    strokeDasharray="1.6 0.9"
+                  />
+                ))}
               {tileGuides(tile, layout).map((line, i) => (
                 <line
                   key={i}
@@ -256,9 +274,9 @@ export function PatternCanvas({
               y={selectedPiece.region.y * sy}
               width={selectedPiece.region.width * sx}
               height={selectedPiece.region.height * sy}
-              fill="#9a4ac2"
+              fill={colors.namedPieces}
               fillOpacity=".08"
-              stroke="#8a32b1"
+              stroke={colors.namedPieces}
               strokeWidth="2"
               vectorEffect="non-scaling-stroke"
             />
@@ -266,7 +284,7 @@ export function PatternCanvas({
               x={selectedPiece.region.x * sx + 3}
               y={selectedPiece.region.y * sy + 8}
               fontSize="5"
-              fill="#732293"
+              fill={colors.namedPieces}
             >
               {selectedPiece.name}
             </text>
@@ -285,7 +303,7 @@ export function PatternCanvas({
                   width={part.width * sx}
                   height={part.height * sy}
                   fill="none"
-                  stroke="#1968d0"
+                  stroke={colors.sourcePages}
                   strokeWidth="2"
                   strokeDasharray="7 4"
                   vectorEffect="non-scaling-stroke"
@@ -296,13 +314,16 @@ export function PatternCanvas({
               <g key={tile.label}>
                 <rect
                   className="print-boundary-highlight"
+                  data-sheet={tile.label}
                   x={tile.x}
                   y={tile.y}
-                  width={layout.printableWidth}
-                  height={layout.printableHeight}
-                  fill="#f3ad18"
+                  width={tile.cells ? tile.width : layout.printableWidth}
+                  height={tile.cells ? tile.height : layout.printableHeight}
+                  fill={colors.printedSheets}
                   fillOpacity="0.035"
-                  stroke="#bd6800"
+                  stroke={colors.printedSheets}
+                  strokeDasharray={layout.sourceSheets ? '4 7' : undefined}
+                  strokeDashoffset={layout.sourceSheets ? 4 : undefined}
                   strokeWidth="2"
                   vectorEffect="non-scaling-stroke"
                 />
@@ -312,13 +333,13 @@ export function PatternCanvas({
                   width="14"
                   height="7"
                   rx="1"
-                  fill="#fff0c9"
+                  fill="#ffffff"
                 />
                 <text
                   x={tile.x + 3}
                   y={tile.y + 6}
                   fontSize="4.5"
-                  fill="#854400"
+                  fill={colors.printedSheets}
                 >
                   {tile.label}
                 </text>

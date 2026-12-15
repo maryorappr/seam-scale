@@ -155,12 +155,13 @@ export function PageSelector({
                 <input
                   type="checkbox"
                   checked={visibility[layer.id]}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    setAssembly((current) => ({ ...current, joins: undefined }))
                     setVisibility((current) => ({
                       ...current,
                       [layer.id]: e.target.checked,
                     }))
-                  }
+                  }}
                 />
                 {layer.name}
               </label>
@@ -318,6 +319,7 @@ export function PageSelector({
                   onChange={(e) =>
                     setAssembly({
                       ...assembly,
+                      joins: undefined,
                       trim: toMm(Number(e.target.value), unit),
                       offsets: {},
                     })
@@ -335,6 +337,7 @@ export function PageSelector({
                   onChange={(e) =>
                     setAssembly({
                       ...assembly,
+                      joins: undefined,
                       overlap: toMm(Number(e.target.value), unit),
                       offsets: {},
                     })

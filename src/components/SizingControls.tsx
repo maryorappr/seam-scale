@@ -19,8 +19,7 @@ export function SizingControls({
   } = workspace
   return (
     <section>
-      <p className="step">02 / MAKE IT YOUR SIZE</p>
-      <h2>Room to grow</h2>
+      <h2>Pattern size</h2>
       <div className="field">
         <label htmlFor="measurement-unit">Measurements</label>
         <select

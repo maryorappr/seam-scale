@@ -1,4 +1,11 @@
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
+import {
+  PDFDocument,
+  PDFRawStream,
+  PDFName,
+  PDFBool,
+  StandardFonts,
+  rgb,
+} from 'pdf-lib'
 import { MM_TO_PT as P } from './layout'
 import type { Layout } from './layout'
 import type { Pattern } from './pattern'
@@ -6,7 +13,11 @@ import { materializePattern } from './pattern'
 import { formatPageRange } from './pages'
 import { tileGuides, guideGray } from './guides'
 import { measurement } from './units'
-import { DEFAULT_CALIBRATION_MM, calibrationLabel } from './calibration'
+import {
+  DEFAULT_CALIBRATION_MM,
+  calibrationLabel,
+  mapPlacement,
+} from './calibration'
 
 const ink = rgb(0.13, 0.3, 0.27)
 const guide = rgb(0.5, 0.5, 0.5)
@@ -28,10 +39,25 @@ export async function exportPattern(
     excludedTiles?: string[]
   } = {},
 ): Promise<Uint8Array> {
+  const excluded = new Set(options.excludedTiles ?? [])
+  if (layout.originalPages) {
+    const result = await PDFDocument.create()
+    for (const tile of layout.tiles) {
+      if (excluded.has(tile.label)) continue
+      const bytes = pattern.parts?.length
+        ? pattern.parts.find((p) => p.page === tile.sourcePage)?.bytes
+        : pattern.bytes
+      if (!bytes) throw new Error('The selected original page is missing.')
+      const source = await PDFDocument.load(bytes)
+      const [page] = await result.copyPages(source, [0])
+      result.addPage(page)
+    }
+    return result.save()
+  }
   pattern = await materializePattern(pattern)
   const doc = await PDFDocument.create()
-  doc.setTitle('StitchScale - tiled pattern')
-  doc.setCreator('StitchScale')
+  doc.setTitle('Seam & Scale - tiled pattern')
+  doc.setCreator('Seam & Scale')
   const font = await doc.embedFont(StandardFonts.Helvetica)
   const {
     paperWidth: pw,
@@ -50,8 +76,20 @@ export async function exportPattern(
   const calibrationSize =
     layout.settings.calibrationSize ?? DEFAULT_CALIBRATION_MM
   const calibrationText = calibrationLabel(calibrationSize).replaceAll('×', 'x')
-  const excluded = new Set(options.excludedTiles ?? [])
   const source = await PDFDocument.load(pattern.bytes)
+  // Preserve the original samples. Ask PDF viewers to filter fine image
+  // detail during reduction instead of picking a single source pixel.
+  if (scale < 1 || scaleY < 1) {
+    for (const [, stream] of source.context.enumerateIndirectObjects()) {
+      if (
+        stream instanceof PDFRawStream &&
+        stream.dict.get(PDFName.of('Subtype')) === PDFName.of('Image') &&
+        !stream.dict.has(PDFName.of('ImageMask'))
+      ) {
+        stream.dict.set(PDFName.of('Interpolate'), PDFBool.True)
+      }
+    }
+  }
   const original = source.getPage(0)
   const map = doc.addPage(size)
   const text = (
@@ -65,14 +103,17 @@ export async function exportPattern(
       x: x * P,
       y: y * P,
       font,
-      size: fontSize,
+      size: Math.min(
+        fontSize,
+        ((pw - margin - x) * P) / font.widthOfTextAtSize(value, 1),
+      ),
       color: ink,
     })
   text(
     map,
     options.label
       ? `${options.label} / Assembly map`
-      : 'StitchScale / Assembly map',
+      : 'Seam & Scale / Assembly map',
     margin,
     ph - margin - 8,
     18,
@@ -87,14 +128,23 @@ export async function exportPattern(
     map,
     layout.settings.guideStyle === 'none'
       ? 'Print at 100% / Actual Size. Alignment marks are off.'
-      : 'Print at 100% / Actual Size. Match the alignment marks.',
+      : layout.reducedSheets
+        ? 'Print at Actual Size. Dashed boxes mark cuts. Keep joined artwork together.'
+        : 'Print at 100% / Actual Size. Match the alignment marks.',
     margin,
     ph - margin - 26,
     9,
   )
-  const mapScale = Math.min(
-    (pw - margin * 2) / layout.width,
-    (ph - margin * 2 - 55) / layout.height,
+  const calibrate =
+    options.includeCalibration !== false &&
+    layout.settings.includeCalibration !== false
+  const onMap = calibrate && !layout.settings.separateCalibration
+  const { scale: mapScale, squareX } = mapPlacement(
+    layout.printableWidth,
+    layout.printableHeight - 38,
+    layout.width,
+    layout.height,
+    onMap ? calibrationSize : 0,
   )
   const overview = await doc.embedPage(original)
   map.drawPage(overview, {
@@ -114,48 +164,88 @@ export async function exportPattern(
       borderColor: excluded.has(tile.label) ? rgb(0.8, 0.8, 0.8) : guide,
       borderWidth: excluded.has(tile.label) ? 0.3 : 0.6,
     })
+    for (const line of tile.cutLines ?? []) {
+      map.drawLine({
+        start: {
+          x: (margin + line.x1 * mapScale) * P,
+          y: (ph - margin - 38 - line.y1 * mapScale) * P,
+        },
+        end: {
+          x: (margin + line.x2 * mapScale) * P,
+          y: (ph - margin - 38 - line.y2 * mapScale) * P,
+        },
+        color: guide,
+        thickness: 0.5,
+        dashArray: [3, 2],
+      })
+    }
+    for (const cell of tile.cells ?? []) {
+      const px = margin + cell.x * mapScale,
+        py = ph - margin - 38 - cell.y * mapScale
+      const label = 'P' + cell.sourcePage
+      const fs = Math.min(
+        8,
+        (cell.width * mapScale * P) / 4,
+        (cell.height * mapScale * P) / 5,
+      )
+      map.drawRectangle({
+        x: px * P + 1,
+        y: py * P - fs - 2,
+        width: font.widthOfTextAtSize(label, fs) + 3,
+        height: fs + 1,
+        color: rgb(1, 1, 1),
+      })
+      text(map, label, px + 2 / P, py - (fs + 1) / P, fs)
+    }
     text(
       map,
       excluded.has(tile.label) ? `${tile.label} (skipped)` : tile.label,
-      x + 1,
+      Math.min(x + 1, pw - margin - 8),
       y + 1,
       Math.max(3, Math.min(10, tile.height * mapScale)),
     )
   }
-  if (
-    options.includeCalibration !== false &&
-    layout.settings.includeCalibration !== false
-  ) {
-    const calibration = doc.addPage(size)
-    text(calibration, 'Print this page first', margin, ph - margin - 10, 18)
-    text(
-      calibration,
-      `Measure the square in both directions: ${calibrationText}.`,
-      margin,
-      ph - margin - 23,
-      10,
-    )
-    text(
-      calibration,
-      'Use 100% / Actual Size. Disable Fit and Shrink.',
-      margin,
-      ph - margin - 31,
-      10,
-    )
+  if (calibrate) {
+    const calibration = onMap ? map : doc.addPage(size)
+    if (onMap) {
+      text(
+        map,
+        `Calibration - ${calibrationText}`,
+        margin + squareX,
+        margin + calibrationSize + 4,
+        8,
+      )
+    } else {
+      text(calibration, 'Print this page first', margin, ph - margin - 10, 18)
+      text(
+        calibration,
+        `Measure the square in both directions: ${calibrationText}.`,
+        margin,
+        ph - margin - 23,
+        10,
+      )
+      text(
+        calibration,
+        'Use 100% / Actual Size. Disable Fit and Shrink.',
+        margin,
+        ph - margin - 31,
+        10,
+      )
+      text(
+        calibration,
+        calibrationText,
+        margin,
+        ph - margin - 45 - calibrationSize - 9,
+      )
+    }
     calibration.drawRectangle({
-      x: margin * P,
-      y: (ph - margin - 45 - calibrationSize) * P,
+      x: (margin + squareX) * P,
+      y: (onMap ? margin : ph - margin - 45 - calibrationSize) * P,
       width: calibrationSize * P,
       height: calibrationSize * P,
       borderColor: ink,
       borderWidth: 0.5,
     })
-    text(
-      calibration,
-      calibrationText,
-      margin,
-      ph - margin - 45 - calibrationSize - 9,
-    )
   }
   for (const tile of layout.tiles) {
     if (excluded.has(tile.label)) continue
@@ -176,6 +266,23 @@ export async function exportPattern(
       width: tile.width * P,
       height: tile.height * P,
     })
+    if (layout.settings.guideStyle !== 'none') {
+      for (const line of tile.cutLines ?? []) {
+        page.drawLine({
+          start: {
+            x: (margin + line.x1 - tile.x) * P,
+            y: (ph - margin - line.y1 + tile.y) * P,
+          },
+          end: {
+            x: (margin + line.x2 - tile.x) * P,
+            y: (ph - margin - line.y2 + tile.y) * P,
+          },
+          color: alignmentColor,
+          thickness: 0.6,
+          dashArray: [1.6 * P, 0.9 * P],
+        })
+      }
+    }
     for (const line of tileGuides(tile, layout))
       page.drawLine({
         start: { x: (margin + line.x1) * P, y: (ph - margin - line.y1) * P },
@@ -187,7 +294,7 @@ export async function exportPattern(
     if (layout.settings.showLabels !== false)
       text(
         page,
-        `${options.prefix ?? ''}${tile.label} | ${scaleLabel} | Actual Size`,
+        `${tile.cells ? 'PDF ' + formatPageRange(tile.cells.map((c) => c.sourcePage!)) + ' | ' : tile.sourcePage ? 'P' + tile.sourcePage + '-' : (options.prefix ?? '')}${tile.label} | ${scaleLabel} | Actual Size`,
         margin,
         margin / 2 - 1,
         5.5,
@@ -208,8 +315,8 @@ export async function exportDocument(
   const combined = await PDFDocument.create()
   const information: ExportPage[] = []
   const excluded = new Set(excludedKeys)
-  combined.setTitle('StitchScale - selected templates')
-  combined.setCreator('StitchScale')
+  combined.setTitle('Seam & Scale - selected templates')
+  combined.setCreator('Seam & Scale')
   for (let i = 0; i < patterns.length; i++) {
     const printedTiles = layouts[i].tiles.filter(
       (t) => !excluded.has(`${i}:${t.label}`),
@@ -235,19 +342,26 @@ export async function exportDocument(
     const pages = await combined.copyPages(document, document.getPageIndices())
     pages.forEach((page) => combined.addPage(page))
     const first = information.length === 0
-    information.push({
-      kind: 'map',
-      title: `${label ?? 'Pattern'} / assembly map`,
-    })
-    if (first && layouts[i].settings.includeCalibration !== false)
+    const calibration =
+      first && layouts[i].settings.includeCalibration !== false
+    const separate = layouts[i].settings.separateCalibration
+    const square = calibrationLabel(
+      layouts[i].settings.calibrationSize ?? DEFAULT_CALIBRATION_MM,
+    )
+    if (!layouts[i].originalPages)
+      information.push({
+        kind: 'map',
+        title: `${label ?? 'Pattern'} / assembly map${calibration && !separate ? ' + ' + square + ' calibration' : ''}`,
+      })
+    if (calibration && separate)
       information.push({
         kind: 'calibration',
-        title: `${calibrationLabel(layouts[i].settings.calibrationSize ?? DEFAULT_CALIBRATION_MM)} calibration square`,
+        title: `${square} calibration square`,
       })
     information.push(
       ...printedTiles.map((t) => ({
         kind: 'tile' as const,
-        title: `${label ?? 'Pattern'} / ${t.label}`,
+        title: `${t.cells ? 'PDF ' + formatPageRange(t.cells.map((c) => c.sourcePage!)) : t.sourcePage ? 'PDF page ' + t.sourcePage : (label ?? 'Pattern')} / ${t.label}`,
         key: `${i}:${t.label}`,
       })),
     )

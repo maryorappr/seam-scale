@@ -135,7 +135,7 @@ describe('units and independent dimensions', () => {
     const doc = await PDFDocument.load(await exportPattern(pattern, layout))
     for (const [i, tile] of layout.tiles.entries()) {
       const objects = doc
-        .getPage(i + 2)
+        .getPage(i + 1)
         .node.Resources()!
         .lookup(PDFName.of('XObject'), PDFDict)
       const stream = objects.lookup(objects.keys()[0])
@@ -169,7 +169,7 @@ describe('optional compact alignment guides', () => {
       }
       const layout = makeLayout(pattern.width, pattern.height, settings)
       const doc = await PDFDocument.load(await exportPattern(pattern, layout))
-      const contents = doc.getPage(2).node.Contents()!
+      const contents = doc.getPage(1).node.Contents()!
       const refs = 'asArray' in contents ? contents.asArray() : [contents]
       const operations = refs
         .map((ref) => {
@@ -258,7 +258,7 @@ describe('optional compact alignment guides', () => {
     const layout = make('none')
     layout.settings.showLabels = false
     const doc = await PDFDocument.load(await exportPattern(pattern, layout))
-    const content = doc.getPage(2).node.Contents()!
+    const content = doc.getPage(1).node.Contents()!
     const refs = 'asArray' in content ? content.asArray() : [content]
     const operations = refs
       .map((ref) => {

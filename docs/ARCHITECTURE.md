@@ -39,11 +39,11 @@ The initial grid follows PDF order and its selected pages must share dimensions.
 
 `tileGuides` supplies identical line geometry to preview and PDF output for corners/crosses/dashed/off, with small physical mark sizes independent of source scale. Print labels are optional. Page-editing outlines and faint paper footprints are renderer-only.
 
-Assembly maps embed the actual composed pattern before overlaying the numbered paper grid. `exportDocument` returns both bytes and per-page metadata. Exclusions use stable pattern/tile keys without renumbering the underlying grid; wholly excluded patterns are omitted and one calibration page is attached to the first retained pattern.
+Assembly maps embed the actual composed pattern before overlaying the numbered paper grid. `exportDocument` returns both bytes and per-page metadata. Exclusions use stable pattern/tile keys without renumbering the underlying grid; wholly excluded patterns are omitted and one optional physical calibration square appears on the first retained map or on its own sheet immediately after that map.
 
 Optional blank detection renders original artwork only, clipped to each physical output tile with independent X/Y scale, at 150 dpi. It ignores subsequently generated guides and labels and conservatively retains even a single visible dark pixel. The PDF preview uses a frozen pattern/layout snapshot; changes to included sheets regenerate its cached PDF, and Save writes those exact cached bytes. Opening the preview does not open a save dialog or write an output file.
 
-The renderer retains a preview per prepared template and navigation uses original page numbers. Export combines each template's map/tiles with a single calibration page; tile IDs include a source-page prefix. Selection and import failures or cancellation preserve the previous workspace. Source PDF worker lifetimes are explicitly closed on replacement, canceled new imports, and window teardown.
+The renderer retains a preview per prepared template and navigation uses original page numbers. Export combines each template's map/tiles with at most one calibration square; tile IDs include a source-page prefix. Selection and import failures or cancellation preserve the previous workspace. Source PDF worker lifetimes are explicitly closed on replacement, canceled new imports, and window teardown.
 
 ## Future module boundaries
 
@@ -59,3 +59,7 @@ A format library is an adapter, not a digitizing engine. The desktop shell is im
 Calibration is stored in physical millimeters independently of display units and pattern scaling. Its optional export page defaults to 50.8 mm (2 in), with inch/centimeter presets and custom sizes; layout validation rejects squares that cannot fit below the instructions. Grid drafts reject fractional, nonpositive, excessive, and insufficient dimensions before composition; failed print-layout validation leaves the prior arrangement intact. The PDF preview scrolls a continuous stack, renders nearby pages on demand, and releases offscreen canvas pixels.
 
 `App.tsx` composes panels. `useWorkspace` coordinates import, placement and print-preview workflows; `useProjectDocument` owns document state/history, and `useProjectFiles` owns portable files and recovery. Source assets are immutable and retained while reachable from history. Grid edits change placement data; `materializePattern` composes and weakly caches PDF content only for export/blank checking. Named piece regions derive source-page fragments separately from print tiles.
+
+## Workspace and preferences in 0.5.0
+
+The window holds a tabbed sidebar and a separate scrollable canvas. Each tab stays mounted so a draft grid survives navigation. Size container units fit the SVG to both available dimensions. Preferences and the Print tab share PrintFields with different state targets and distinct form IDs. The Preferences dialog edits a draft until Save validates it. Only an explicit apply operation adds units and print settings to project history. Display colors flow to PatternCanvas and the legend, outside the PDF generation pipeline.

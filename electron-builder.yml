@@ -1,5 +1,5 @@
 appId: app.stitchscale.desktop
-productName: StitchScale
+productName: 'Seam & Scale'
 directories:
   output: release/${version}
 files:
@@ -7,7 +7,10 @@ files:
   - electron/main.cjs
   - electron/preload.cjs
   - electron/files.cjs
+  - electron/printing.cjs
   - electron/projects.cjs
+  - electron/project-library.cjs
+  - electron/preferences.cjs
   - package.json
 asar: true
 win:
@@ -16,4 +19,4 @@ win:
       arch:
         - x64
   signAndEditExecutable: false
-artifactName: StitchScale-${version}-Windows-${arch}.${ext}
+artifactName: SeamAndScale-${version}-Windows-${arch}.${ext}

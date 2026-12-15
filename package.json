@@ -1,14 +1,14 @@
 {
   "name": "stitchscale",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.6.9",
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "vitest run src && node --test electron/files.test.cjs electron/projects.test.cjs scripts/release-policy.test.mjs",
+    "test": "vitest run src && node --test electron/files.test.cjs electron/projects.test.cjs electron/preferences.test.cjs scripts/release-policy.test.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "dev:web": "vite --host 127.0.0.1",
@@ -19,7 +19,10 @@
     "test:desktop:dev": "node scripts/dev.mjs --smoke",
     "test:encrypted": "npm run build && node scripts/electron.mjs scripts/encrypted-smoke.cjs",
     "test:print-preview": "npm run build && node scripts/electron.mjs scripts/print-preview-smoke.cjs",
-    "test:project": "npm run build && node scripts/electron.mjs scripts/project-smoke.cjs"
+    "test:project": "npm run build && node scripts/electron.mjs scripts/project-smoke.cjs",
+    "test:preferences": "npm run build && node scripts/electron.mjs scripts/preferences-smoke.cjs",
+    "test:reduction": "npm run build && node scripts/electron.mjs scripts/reduction-smoke.cjs",
+    "test:alignment": "npm run build && node scripts/electron.mjs scripts/alignment-smoke.cjs"
   },
   "dependencies": {
     "fflate": "0.8.4",

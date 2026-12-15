@@ -1,12 +1,13 @@
 import { zip, unzip, strToU8, strFromU8 } from 'fflate'
 import type { Unzipped } from 'fflate'
 import { PDFDocument } from 'pdf-lib'
-import { DEFAULT_SETTINGS, emptyDocument } from './document'
+import { DEFAULT_SETTINGS, DEFAULT_OUTPUT, emptyDocument } from './document'
 import type { WorkspaceDocument, PatternPiece } from './document'
 import type { Pattern } from './pattern'
 import type { Assembly, PlacedCell } from './grid'
 import { gridGeometry } from './grid'
-import { makeLayout, MM_TO_PT } from './layout'
+import { patternLayout } from './source-sheets'
+import { MM_TO_PT } from './layout'
 
 export const PROJECT_VERSION = 1
 export const MAX_PROJECT_BYTES = 100 * 1024 * 1024
@@ -15,10 +16,13 @@ type AssetPattern = Omit<Pattern, 'bytes' | 'preview' | 'parts'> & {
   asset?: string
   parts?: (Omit<PlacedCell, 'bytes' | 'preview'> & { asset: string })[]
 }
+const projectSettings = { ...DEFAULT_SETTINGS, ...DEFAULT_OUTPUT }
+type RecoveryProject = { key: string; created: number }
 type Manifest = {
+  recoveryProject?: RecoveryProject
   format: 'stitchscale'
   version: number
-  settings: typeof DEFAULT_SETTINGS
+  settings: typeof projectSettings
   selectedPages: number[]
   assembly: Assembly
   patterns: AssetPattern[]
@@ -50,21 +54,29 @@ async function digest(bytes: Uint8Array): Promise<string> {
 export function documentLayouts(document: WorkspaceDocument) {
   const s = document
   const layouts = s.patterns.map((pattern) =>
-    makeLayout(pattern.width, pattern.height, {
-      scale: Number(s.scale) / 100,
-      scaleY: Number(s.linked ? s.scale : s.heightScale) / 100,
-      unit: s.unit,
-      guideStyle: s.guideStyle,
-      guideSize: s.guideSize,
-      guideDarkness: s.guideDarkness,
-      showLabels: s.showLabels,
-      calibrationSize: Number(s.calibrationSize),
-      includeCalibration: s.includeCalibration,
-      paper: s.paper,
-      landscape: s.landscape,
-      margin: Number(s.margin),
-      overlap: Number(s.overlap),
-    }),
+    patternLayout(
+      pattern,
+      {
+        scale: Number(s.scale) / 100,
+        scaleY: Number(s.linked ? s.scale : s.heightScale) / 100,
+        unit: s.unit,
+        guideStyle: s.guideStyle,
+        printCuts: s.printCuts,
+        guideSize: s.guideSize,
+        guideDarkness: s.guideDarkness,
+        showLabels: s.showLabels,
+        calibrationSize: Number(s.calibrationSize),
+        includeCalibration: s.includeCalibration,
+        separateCalibration: s.separateCalibration,
+        paper: s.paper,
+        landscape: s.landscape,
+        margin: Number(s.margin),
+        overlap: Number(s.overlap),
+      },
+      s.keepSheets,
+      pattern.assembly ?? document.assembly,
+      s.retileAt100,
+    ),
   )
   check(
     layouts.reduce((n, layout) => n + layout.tiles.length, 0) <= 200,
@@ -74,6 +86,7 @@ export function documentLayouts(document: WorkspaceDocument) {
 }
 export async function encodeProject(
   document: WorkspaceDocument,
+  recoveryProject?: RecoveryProject,
 ): Promise<Uint8Array> {
   check(document.patterns.length, 'Open a pattern before saving a project.')
   documentLayouts(document)
@@ -113,13 +126,14 @@ export async function encodeProject(
     patterns.push(record)
   }
   const settings = Object.fromEntries(
-    Object.keys(DEFAULT_SETTINGS).map((key) => [
+    Object.keys(projectSettings).map((key) => [
       key,
-      document[key as keyof typeof DEFAULT_SETTINGS],
+      document[key as keyof typeof projectSettings],
     ]),
-  ) as typeof DEFAULT_SETTINGS
+  ) as typeof projectSettings
   const manifest: Manifest = {
     format: 'stitchscale',
+    recoveryProject,
     version: PROJECT_VERSION,
     settings,
     selectedPages: document.selectedPages,
@@ -149,6 +163,7 @@ export async function encodeProject(
   return bytes
 }
 export type DecodedProject = {
+  recoveryProject?: RecoveryProject
   document: WorkspaceDocument
   source: { name: string; bytes: Uint8Array } | null
 }
@@ -187,16 +202,24 @@ export async function decodeProject(
       (error, result) => (error ? reject(error) : resolve(result)),
     ),
   )
-  check(files['project.json'], 'This is not a StitchScale project.')
+  check(files['project.json'], 'This is not a Seam & Scale project.')
   const m: Manifest = JSON.parse(strFromU8(files['project.json']))
-  check(m?.format === 'stitchscale', 'This is not a StitchScale project.')
+  check(m?.format === 'stitchscale', 'This is not a Seam & Scale project.')
   check(
     m.version === PROJECT_VERSION,
-    `Project version ${m.version} is not supported. Open it with a compatible StitchScale version.`,
+    `Project version ${m.version} is not supported. Open it with a compatible Seam & Scale version.`,
   )
   check(m.settings && typeof m.settings === 'object')
-  for (const [key, initial] of Object.entries(DEFAULT_SETTINGS)) {
-    const value = m.settings[key as keyof typeof DEFAULT_SETTINGS]
+  const legacySheets = !Object.hasOwn(m.settings, 'printCuts')
+  if (legacySheets) m.settings.printCuts = m.settings.guideStyle !== 'none'
+  // Projects saved before 0.6.1 always used the selected printer paper.
+  if (!Object.hasOwn(m.settings, 'retileAt100')) m.settings.retileAt100 = true
+  if (!Object.hasOwn(m.settings, 'keepSheets')) m.settings.keepSheets = false
+  // v0.4 archives always used a dedicated sheet when calibration was on.
+  if (!Object.hasOwn(m.settings, 'separateCalibration'))
+    m.settings.separateCalibration = true
+  for (const [key, initial] of Object.entries(projectSettings)) {
+    const value = m.settings[key as keyof typeof projectSettings]
     check(
       typeof value === typeof initial &&
         (typeof value !== 'string' || value.length <= 80),
@@ -402,7 +425,14 @@ export async function decodeProject(
     includedTiles: m.includedTiles,
     layerVisibility: m.layerVisibility,
   }
-  documentLayouts(document)
+  const layouts = documentLayouts(document)
+  if (legacySheets) {
+    // Old tile IDs may now refer to different pages grouped on the same sheet.
+    const unchanged = (key: string) =>
+      !layouts[Number(key.split(':')[0])]?.reducedSheets
+    document.excludedTiles = document.excludedTiles.filter(unchanged)
+    document.includedTiles = document.includedTiles.filter(unchanged)
+  }
   let source = null
   if (m.source) {
     check(typeof m.source.name === 'string' && m.source.name.length <= 512)
@@ -410,5 +440,16 @@ export async function decodeProject(
     check(data.length <= 25 * 1024 * 1024)
     source = { name: m.source.name, bytes: data }
   }
-  return { document, source }
+  const recovery = m.recoveryProject
+  return {
+    document,
+    source,
+    recoveryProject:
+      recovery &&
+      typeof recovery.key === 'string' &&
+      recovery.key.length <= 80 &&
+      Number.isFinite(recovery.created)
+        ? recovery
+        : undefined,
+  }
 }

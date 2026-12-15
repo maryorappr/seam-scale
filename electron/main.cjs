@@ -5,15 +5,23 @@ const {
   ipcMain,
   Menu,
   session,
+  shell,
 } = require('electron')
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { pdfBytes, readPdf, MAX_OUTPUT_BYTES } = require('./files.cjs')
 const { readProject, atomicWrite } = require('./projects.cjs')
+const { loadPreferences, savePreferences } = require('./preferences.cjs')
+const { projectLibrary } = require('./project-library.cjs')
+const { printPdf } = require('./printing.cjs')
 const { randomUUID } = require('node:crypto')
 
+// Preserve the original data location, including saved projects and recovery.
 app.setName('StitchScale')
+const profilePath = app.getPath('userData')
+app.setName('Seam & Scale')
+app.setPath('userData', profilePath)
 let mainWindow = null
 let documentDirty = false
 let documentBusy = false
@@ -57,29 +65,157 @@ function requireMainFrame(event) {
 }
 
 function registerFiles() {
+  const preferences = path.join(app.getPath('userData'), 'preferences.json')
+  const defaultFolder = path.join(app.getPath('userData'), 'Projects')
+  async function currentLibrary() {
+    const settings = await loadPreferences(preferences).catch(() => null)
+    return projectLibrary(settings?.projectsFolder || defaultFolder)
+  }
+  function rememberProject(filename, key, created, root) {
+    const id = randomUUID()
+    projectPaths.set(id, { filename, key, created, root })
+    return {
+      id,
+      name: key ?? path.basename(filename),
+      libraryKey: key,
+      libraryCreated: created,
+      libraryRoot: root,
+    }
+  }
+  ipcMain.handle('library:list', async (event) => {
+    requireMainFrame(event)
+    return (await currentLibrary()).list()
+  })
+  ipcMain.handle('library:folder', async (event) => {
+    requireMainFrame(event)
+    const error = await shell.openPath(
+      await (await currentLibrary()).directory(),
+    )
+    if (error) throw Error(error)
+  })
+  ipcMain.handle('library:open', async (event, key) => {
+    requireMainFrame(event)
+    const { file, created, root } = await (await currentLibrary()).locate(key)
+    const bytes = await readProject(file)
+    return { ...rememberProject(file, key, created, root), bytes }
+  })
+  ipcMain.handle('library:resume', async (event, key, expectedCreated) => {
+    requireMainFrame(event)
+    const entry = await (await currentLibrary()).locate(key).catch(() => null)
+    return entry && entry.created === expectedCreated
+      ? rememberProject(entry.file, key, entry.created, entry.root)
+      : null
+  })
+  ipcMain.handle('library:create', async (event, name, bytes) => {
+    requireMainFrame(event)
+    const { file, key, created, root } = await (
+      await currentLibrary()
+    ).create(name, bytes)
+    savedForClose = true
+    return rememberProject(file, key, created, root)
+  })
+  ipcMain.handle(
+    'library:rename',
+    async (event, key, created, name, activeId) => {
+      requireMainFrame(event)
+      const entry = await (await currentLibrary()).rename(key, created, name)
+      let active = null
+      for (const [id, ref] of projectPaths) {
+        if (
+          ref.key !== key ||
+          ref.created !== created ||
+          ref.root !== entry.root
+        )
+          continue
+        projectPaths.set(id, {
+          ...ref,
+          key: entry.key,
+          filename: entry.file,
+          created: entry.created,
+        })
+        if (id === activeId)
+          active = {
+            id,
+            name: entry.key,
+            libraryKey: entry.key,
+            libraryCreated: entry.created,
+            libraryRoot: entry.root,
+          }
+      }
+      return active
+    },
+  )
+  ipcMain.handle('library:trash', async (event, key, created) => {
+    requireMainFrame(event)
+    const entry = await (await currentLibrary()).checked(key, created)
+    await shell.trashItem(entry.file)
+    for (const [id, ref] of projectPaths)
+      if (ref.filename === entry.file) projectPaths.delete(id)
+  })
+  ipcMain.handle('library:choose-folder', async (event) => {
+    requireMainFrame(event)
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Choose the Projects folder',
+      defaultPath: await (
+        await currentLibrary()
+      )
+        .directory()
+        .catch(() => defaultFolder),
+      properties: ['openDirectory', 'createDirectory'],
+    })
+    return result.canceled ? null : (result.filePaths[0] ?? null)
+  })
+  ipcMain.handle('preferences:load', (event) => {
+    requireMainFrame(event)
+    return loadPreferences(preferences)
+  })
+  ipcMain.handle('preferences:save', async (event, value) => {
+    requireMainFrame(event)
+    if (value?.projectsFolder) {
+      if (
+        typeof value.projectsFolder !== 'string' ||
+        !path.isAbsolute(value.projectsFolder)
+      )
+        throw Error('Choose an absolute Projects folder.')
+      if (!(await fs.stat(value.projectsFolder)).isDirectory())
+        throw Error('Choose a folder for Projects.')
+      value = {
+        ...value,
+        projectsFolder: await fs.realpath(value.projectsFolder),
+      }
+    }
+    return savePreferences(preferences, value)
+  })
   ipcMain.handle('project:open', async (event) => {
     requireMainFrame(event)
     const result = await dialog.showOpenDialog(mainWindow, {
-      title: 'Open StitchScale project',
+      title: 'Open Seam & Scale project',
       properties: ['openFile'],
-      filters: [{ name: 'StitchScale projects', extensions: ['stitchscale'] }],
+      filters: [{ name: 'Seam & Scale projects', extensions: ['stitchscale'] }],
     })
     if (result.canceled || !result.filePaths.length) return null
     const filename = result.filePaths[0]
     const bytes = await readProject(filename)
-    const id = randomUUID()
-    projectPaths.set(id, filename)
-    return { id, name: path.basename(filename), bytes }
+    return { ...rememberProject(filename), bytes }
   })
   ipcMain.handle('project:save', async (event, bytes, id) => {
     requireMainFrame(event)
-    let filename = typeof id === 'string' ? projectPaths.get(id) : null
+    const existing = typeof id === 'string' ? projectPaths.get(id) : undefined
+    let filename = existing?.filename
+    if (existing?.key) {
+      const entry = await projectLibrary(existing.root).locate(existing.key)
+      if (entry.created !== existing.created)
+        throw Error(
+          'The library folder has changed. Open the project again or save a new copy.',
+        )
+      filename = entry.file
+    }
     if (!filename) {
       const result = await dialog.showSaveDialog(mainWindow, {
         title: 'Save editable project',
         defaultPath: 'my-pattern.stitchscale',
         filters: [
-          { name: 'StitchScale projects', extensions: ['stitchscale'] },
+          { name: 'Seam & Scale projects', extensions: ['stitchscale'] },
         ],
         properties: ['showOverwriteConfirmation'],
       })
@@ -89,16 +225,32 @@ function registerFiles() {
         : `${result.filePath}.stitchscale`
     }
     await atomicWrite(filename, bytes)
-    const key =
-      typeof id === 'string' && projectPaths.has(id) ? id : randomUUID()
-    projectPaths.set(key, filename)
     savedForClose = true
-    return { id: key, name: path.basename(filename) }
+    return existing
+      ? {
+          id,
+          name: existing.key ?? path.basename(filename),
+          libraryKey: existing.key,
+          libraryCreated: existing.created,
+          libraryRoot: existing.root,
+        }
+      : rememberProject(filename)
   })
   ipcMain.handle('project:status', (event, status) => {
     requireMainFrame(event)
     documentDirty = status?.dirty === true
     documentBusy = status?.busy === true
+    const menu = Menu.getApplicationMenu()
+    const enabled = (id, available = true) => {
+      const item = menu?.getMenuItemById(id)
+      if (item) item.enabled = !documentBusy && available === true
+    }
+    enabled('undo-project', status?.canUndo === true)
+    enabled('redo-project', status?.canRedo === true)
+    enabled('redo-alternate', status?.canRedo === true)
+    enabled('preferences')
+    enabled('pieces')
+    enabled('print-pattern')
     if (documentDirty) savedForClose = false
     mainWindow.setDocumentEdited(documentDirty)
   })
@@ -136,12 +288,16 @@ function registerFiles() {
     if (result.canceled || !result.filePaths.length) return null
     return readPdf(result.filePaths[0])
   })
+  ipcMain.handle('pattern:print', (event, bytes) => {
+    requireMainFrame(event)
+    return printPdf(mainWindow, bytes)
+  })
   ipcMain.handle('pattern:save', async (event, value) => {
     requireMainFrame(event)
     const bytes = pdfBytes(value, MAX_OUTPUT_BYTES)
     const result = await dialog.showSaveDialog(mainWindow, {
       title: 'Save printable pattern',
-      defaultPath: 'stitchscale-pattern.pdf',
+      defaultPath: 'seam-and-scale-pattern.pdf',
       filters: [{ name: 'Printable PDF', extensions: ['pdf'] }],
       properties: ['showOverwriteConfirmation'],
     })
@@ -167,7 +323,12 @@ function createMenu() {
         label: 'File',
         submenu: [
           {
-            label: 'Open project…',
+            label: 'Projects',
+            accelerator: 'CmdOrCtrl+Shift+P',
+            click: () => command('projects'),
+          },
+          {
+            label: 'Open project file…',
             accelerator: 'CmdOrCtrl+Shift+O',
             click: () => command('open-project'),
           },
@@ -188,6 +349,12 @@ function createMenu() {
             click: () => command('open'),
           },
           {
+            id: 'print-pattern',
+            label: 'Print…',
+            accelerator: 'CmdOrCtrl+P',
+            click: () => command('print'),
+          },
+          {
             label: 'Export printable PDF…',
             accelerator: 'CmdOrCtrl+Shift+S',
             click: () => command('export'),
@@ -201,16 +368,23 @@ function createMenu() {
         submenu: [
           {
             label: 'Undo',
+            id: 'undo-project',
+            enabled: false,
             accelerator: 'CmdOrCtrl+Z',
             click: () => command('undo'),
           },
           {
             label: 'Redo',
+            id: 'redo-project',
+            enabled: false,
             accelerator: 'CmdOrCtrl+Shift+Z',
             click: () => command('redo'),
           },
           {
             label: 'Redo',
+            id: 'redo-alternate',
+            enabled: false,
+            visible: false,
             accelerator: 'CmdOrCtrl+Y',
             click: () => command('redo'),
           },
@@ -219,6 +393,18 @@ function createMenu() {
           { role: 'copy' },
           { role: 'paste' },
           { role: 'selectAll' },
+          { type: 'separator' },
+          {
+            id: 'pieces',
+            label: 'Named pattern pieces…',
+            click: () => command('pieces'),
+          },
+          {
+            id: 'preferences',
+            label: 'Preferences…',
+            accelerator: 'CmdOrCtrl+,',
+            click: () => command('preferences'),
+          },
         ],
       },
       {
@@ -235,12 +421,12 @@ function createMenu() {
         label: 'Help',
         submenu: [
           {
-            label: 'About StitchScale',
+            label: 'About Seam & Scale',
             click: () =>
               dialog.showMessageBox(mainWindow, {
                 type: 'info',
-                title: 'StitchScale',
-                message: `StitchScale ${app.getVersion()}`,
+                title: 'Seam & Scale',
+                message: `Seam & Scale ${app.getVersion()}`,
                 detail:
                   'Scale sewing patterns and prepare home-printable PDFs. Files are processed locally. Print at 100% / Actual Size and check the calibration square first.',
               }),
@@ -253,7 +439,7 @@ function createMenu() {
 
 async function createWindow({ show = true } = {}) {
   const window = new BrowserWindow({
-    title: 'StitchScale',
+    title: 'Seam & Scale',
     width: 1320,
     height: 960,
     minWidth: 720,
@@ -364,7 +550,7 @@ if (require.main === module) {
       }
     })
     start().catch((error) => {
-      dialog.showErrorBox('StitchScale could not start', error.message)
+      dialog.showErrorBox('Seam & Scale could not start', error.message)
       app.exit(1)
     })
   }
