@@ -95,7 +95,7 @@ jobs:
       matrix:
         include:
           - arch: arm64
-            runner: macos-15
+            runner: macos-26
           - arch: x64
             runner: macos-15-intel
     steps:
@@ -146,7 +146,7 @@ jobs:
             arm64) macho_arch=arm64 ;;
             x64) macho_arch=x86_64 ;;
           esac
-          lipo -verify_arch "$macho_arch" "$app/Contents/MacOS/Seam & Scale"
+          lipo "$app/Contents/MacOS/Seam & Scale" -verify_arch "$macho_arch"
           codesign --verify --deep --strict "$app"
           if [[ -n "${CSC_LINK:-}" ]]; then
             xcrun stapler validate "$app"
