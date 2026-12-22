@@ -18,6 +18,8 @@ export type Pattern = {
   scanPreview?: string
   parts?: PlacedCell[]
   assembly?: Assembly
+  beforeJoin?: Assembly
+  autoJoin?: boolean
   pieceEdits?: PiecePlacement[]
 }
 

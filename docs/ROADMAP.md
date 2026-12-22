@@ -40,19 +40,19 @@ See the [Phase 2 walkthrough and acceptance checks](PHASE-2.md).
 5. Implemented: mm/cm/in/ft display, independent width/height scaling, a preview zoom slider, sizing from a two-point measurement, and export of selected source pages or one printed sheet.
 6. Implemented in 0.4.0: size-layer selection with shared thumbnail/normalized-export visibility and layer-persistence/pixel regressions.
 7. Implemented: self-contained versioned projects, atomic saves, desktop recovery, bounded undo/redo, lazy composition, manual page registration, and named piece regions with cross-page outlines and separate scaling. Editable curves and stable sewing-edge IDs remain Phase 3 work.
-8. Test the Windows desktop app with agreed printers and improve keyboard accessibility/error recovery.
+8. Implemented: keyboard point picking, clearer scan import errors, and Windows regressions for large-format export and scan reopen. Physical printer and assembly acceptance is pending.
 
 Exit: representative patterns complete without Acrobat editing; reopening retains scale; unsupported cases are explicit; physical printing and assembly pass.
 
 ## Phase 3 — Reconstruct and resize individual pattern pieces
 
-Extract vector paths or manually/assisted-trace raster references. Select fragments across pages, align registration points without silently stretching, trim duplicates, and join real piece outlines. Validate gaps, holes, self-intersections and dimensions. Add individual-object scale/pivots/rotation/mirror and explicitly linked attachments. Separate sewing lines from cut outlines so native seam allowance can retain its physical width after resizing.
+The Pieces tab detects closed PDF outlines and scan contours. It uses shared page geometry for overlap removal, highlights crossings, supports manual and freehand tracing, and lets users correct points, scale, rotate, move, delete and restore pieces. Further work includes explicit holes, editable curves, linked attachments, mirroring and fixed-width seam allowances.
 
 Exit: a known piece split over 2–4 pages becomes one editable, dimensionally verified outline; only selected/linked pieces change when resized. Save/reopen and undo preserve edits. See FEATURE-PLAN sections 1–2.
 
 ## Phase 4 — Cricut SVG and size verification
 
-Export clean closed vector contours with explicit physical dimensions, normalized viewBox/transforms, expected-size manifests, machine/mat profiles, and an optional separate calibration shape. Keep cut geometry separate from pen/score markings and paper tabs. Support per-piece files and mat-sized layouts; validate complexity and usable cutting area.
+The menu beside Save PDF opens SVG review and includes a separate scaled reference square. It finds pieces, defaults to all cut outlines, previews selected paths and sizes, and offers optional seams and markings. Physical cut checks, expected-size manifests, machine and mat profiles and usable cutting-area validation remain open.
 
 Exit: automated SVG geometry/units tests pass, and named Design Space versions plus measured test cuts confirm dimensions. Do not promise universal importer behavior from CI alone. See FEATURE-PLAN section 3.
 
@@ -62,10 +62,10 @@ Exit: automated SVG geometry/units tests pass, and named Design Space versions p
 2. Evaluate pyembroidery and local packaging.
 3. Preserve stitch sequence, jumps, trims, stops, color changes, and available thread metadata in a format-aware model.
 4. Add profiles for actual usable hoop fields and machine constraints.
-5. Add stitch preview/playback, dimensions, hoop-fit checks, and travel visualization.
+5. Implemented: stitch preview, stitched dimensions, and a centered fit check against a rectangular stitch field entered in millimetres. Playback, travel visualization, and machine profiles remain open.
 6. Overlay embroidery on pattern pieces using explicit anchors; print center marks and placement templates.
 7. Clearly distinguish coordinate-only resizing from stitch regeneration; do not imply density preservation.
-8. Add custom usable hoop fields/margins and geometric maximum-fit calculations, including orientation. Keep hoop-fit limits separate from stitch-quality limits.
+8. Implemented: compare geometric maximum scales for original and 90° orientations in a custom usable hoop field, fit regenerated stitches, and export either orientation. Reserved margins can be subtracted from the entered field dimensions.
 9. Detect and manually refine disconnected components such as eyes, keeping underlay and color passes together. Export separate components with shared scale and original-relative placement templates. Connected multi-hoop splitting remains a separate enhancement.
 10. Link/unlink embroidery anchors to pattern pieces so supported transformations share the same physical scale.
 

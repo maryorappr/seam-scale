@@ -53,9 +53,10 @@ async function run() {
       : profile
   await fs.mkdir(target, { recursive: true })
   const out = path.join(target, 'reduced-' + Date.now())
-  dialog.showOpenDialog = async (_w, opts) => ({
+  let selectedFile = file
+  dialog.showOpenDialog = async () => ({
     canceled: false,
-    filePaths: [opts.title.includes('project') ? out + '.seamproject' : file],
+    filePaths: [selectedFile],
   })
   dialog.showSaveDialog = async (_w, o) => ({
     canceled: false,
@@ -154,10 +155,12 @@ async function run() {
     'document.querySelector(".status").textContent.includes("Saved project")',
   )
   await click('.toggle-project-library')
-  await click('.browse-projects')
+  selectedFile = out + '.seamproject'
+  await click('.new-project')
   await until(
     'document.querySelector(".status").textContent.includes("Project loaded")',
   )
+  selectedFile = file
   assert.equal(await cuts(), before - 1)
   console.log(
     'Reduction passed. Five pages, partial seam, intact sheet planning, printed cuts, supersampling and project round trip.',

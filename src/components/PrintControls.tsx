@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react'
 import type { useWorkspace } from '../hooks/useWorkspace'
 import type { Layout, Paper, Settings } from '../lib/layout'
 import { fromMm, toMm, measurement } from '../lib/units'
@@ -9,11 +10,13 @@ export function PrintFields({
   prefix = '',
   layout,
   choosePaper,
+  automatic = false,
 }: {
   settings: DocumentSettings
   update: (fields: Partial<DocumentSettings>, key?: string) => void
   prefix?: string
   layout?: Layout | null
+  automatic?: boolean
   choosePaper?: (value: Paper | 'original') => void
 }) {
   const originalPages = layout?.originalPages
@@ -81,9 +84,17 @@ export function PrintFields({
             <label htmlFor={prefix + 'orientation'}>Orientation</label>
             <select
               id={prefix + 'orientation'}
-              value={landscape ? 'landscape' : 'portrait'}
+              disabled={automatic}
+              value={automatic ? 'auto' : landscape ? 'landscape' : 'portrait'}
               onChange={(e) => setLandscape(e.target.value === 'landscape')}
             >
+              {automatic && (
+                <option value="auto">
+                  {layout?.settings.landscape
+                    ? 'Auto · Landscape'
+                    : 'Auto · Portrait'}
+                </option>
+              )}
               <option value="portrait">Portrait</option>
               <option value="landscape">Landscape</option>
             </select>
@@ -338,9 +349,13 @@ export function PrintFields({
 }
 export function ExportActions({
   workspace,
+  tracing,
 }: {
+  tracing: boolean
   workspace: ReturnType<typeof useWorkspace>
 }) {
+  const [expanded, setExpanded] = useState(false)
+  const toggle = useRef<HTMLButtonElement>(null)
   const {
     mapCount,
     sheets,
@@ -361,13 +376,63 @@ export function ExportActions({
       >
         Preview PDF
       </button>
-      <button
-        className="export"
-        onClick={() => void download()}
-        disabled={busy || !layout}
+      <div
+        className="save-options"
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) setExpanded(false)
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            setExpanded(false)
+            toggle.current?.focus()
+          }
+        }}
       >
-        {busy ? 'Working…' : 'Save PDF'} <span aria-hidden="true">↗</span>
-      </button>
+        <button
+          className="export"
+          disabled={busy || !layout}
+          onClick={() => {
+            setExpanded(false)
+            void download()
+          }}
+        >
+          {busy ? 'Working...' : 'Save PDF'}
+        </button>
+        <button
+          className="export-formats"
+          ref={toggle}
+          aria-label="More save formats"
+          title="More save formats"
+          aria-expanded={expanded}
+          disabled={busy || !workspace.pattern}
+          onClick={() => setExpanded(!expanded)}
+        >
+          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+            <path
+              d="m3 6 5 5 5-5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            />
+          </svg>
+        </button>
+        {expanded && (
+          <div className="format-options">
+            <button
+              className="export-svg"
+              disabled={busy || tracing}
+              onClick={() => {
+                setExpanded(false)
+                toggle.current?.focus()
+                workspace.reviewSvg()
+              }}
+            >
+              Save SVG
+            </button>
+            {tracing && <p>Finish or cancel the current outline first.</p>}
+          </div>
+        )}
+      </div>
       <p className="export-meta">
         {layout
           ? !sheets.ready

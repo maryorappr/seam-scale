@@ -1,5 +1,15 @@
 import * as pdfjs from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import {
+  pieceChangesArtwork,
+  pieceTransform,
+  piecePlacement,
+  piecePoint,
+} from './piece-composition'
+import type { PatternPiece } from './document'
+import { artworkBoxes } from './artwork-boxes'
+import { outlineBounds } from './piece-artwork'
+import { printArtwork } from './print-artwork'
 import type { Pattern } from './pattern'
 import { materializePattern } from './pattern'
 import type { Layout } from './layout'
@@ -16,7 +26,7 @@ export async function findBlankTiles(
   const blank: string[] = []
   const pixelsPerMm = 150 / 25.4
   for (let i = 0; i < patterns.length; i++) {
-    const pattern = await materializePattern(patterns[i])
+    const pattern = await printArtwork(patterns[i], layouts[i])
     const task = pdfjs.getDocument({ data: pattern.bytes.slice() })
     try {
       const doc = await task.promise
@@ -33,10 +43,12 @@ export async function findBlankTiles(
             canvas,
             viewport,
             transform: [
-              layout.settings.scale,
+              layout.placements ? 1 : layout.settings.scale,
               0,
               0,
-              layout.settings.scaleY ?? layout.settings.scale,
+              layout.placements
+                ? 1
+                : (layout.settings.scaleY ?? layout.settings.scale),
               -tile.x * pixelsPerMm,
               -tile.y * pixelsPerMm,
             ],
@@ -93,5 +105,52 @@ export async function renderExportPage(
   } catch (error) {
     await task.destroy()
     throw error
+  }
+}
+
+export async function findArtwork(pattern: Pattern, pieces: PatternPiece[]) {
+  const source = await materializePattern(pattern)
+  const task = pdfjs.getDocument({ data: source.bytes.slice() })
+  const canvas = document.createElement('canvas')
+  try {
+    const doc = await task.promise
+    const page = await doc.getPage(1)
+    const ppm = Math.min(
+      6,
+      8192 / Math.max(pattern.width, pattern.height),
+      Math.sqrt(16000000 / (pattern.width * pattern.height)),
+    )
+    const viewport = page.getViewport({ scale: ppm / P })
+    canvas.width = Math.ceil(viewport.width)
+    canvas.height = Math.ceil(viewport.height)
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!
+    await page.render({ canvas, viewport }).promise
+    const known = []
+    for (const piece of pieces) {
+      if (piece.removed) continue
+      if (!piece.outline && !pieceChangesArtwork(piece)) {
+        known.push(piece.region)
+        continue
+      }
+      // Keep each outline's identity, even if adjacent strokes share pixels.
+      const placement = piecePlacement(piece)
+      const transform = pieceChangesArtwork(piece)
+        ? pieceTransform(placement)
+        : null
+      const outline = transform
+        ? placement.outline.map((point) => piecePoint(point, transform))
+        : placement.outline
+      known.push({ ...outlineBounds(outline), outline })
+    }
+    return artworkBoxes(
+      ctx.getImageData(0, 0, canvas.width, canvas.height).data,
+      canvas.width,
+      canvas.height,
+      ppm,
+      known,
+    )
+  } finally {
+    canvas.width = canvas.height = 0
+    await task.destroy()
   }
 }

@@ -20,11 +20,15 @@ declare global {
       savePreferences: (
         value: import('./lib/preferences').Preferences,
       ) => Promise<void>
-      openPdf: () => Promise<{ name: string; bytes: Uint8Array } | null>
+      clearRecovery: () => Promise<void>
       printPdf: (bytes: Uint8Array) => Promise<'submitted' | 'canceled'>
       savePdf: (
         bytes: Uint8Array,
         sheetKey?: string,
+      ) => Promise<{ name: string } | null>
+      savePieceSvg: (
+        svg: string,
+        filename: string,
       ) => Promise<{ name: string } | null>
       chooseProjectsFolder: () => Promise<string | null>
       renameLibraryProject: (
@@ -47,7 +51,9 @@ declare global {
         name: string,
         bytes: Uint8Array,
       ) => Promise<ProjectFile>
-      openProject: () => Promise<(ProjectFile & { bytes: Uint8Array }) | null>
+      openProject: () => Promise<
+        ((ProjectFile | { name: string }) & { bytes: Uint8Array }) | null
+      >
       saveProject: (
         bytes: Uint8Array,
         id?: string,
@@ -68,6 +74,7 @@ declare global {
             | 'export'
             | 'print'
             | 'open-project'
+            | 'close-project'
             | 'projects'
             | 'save-project'
             | 'save-project-as'

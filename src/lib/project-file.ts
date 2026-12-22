@@ -9,11 +9,13 @@ import { gridGeometry } from './grid'
 import { patternLayout } from './source-sheets'
 import { validOutline } from './piece-artwork'
 import { withResizedPieces } from './piece-composition'
-import { MM_TO_PT } from './layout'
+import { packedLayout, type Box } from './packing'
+import { MM_TO_PT, makeLayout, type Settings } from './layout'
 import { scanSize, type Scan } from './scan'
 
 export const PROJECT_VERSION = 1
 export const MAX_PROJECT_BYTES = 100 * 1024 * 1024
+const MAX_MANIFEST_BYTES = 16 * 1024 * 1024
 const MAX_EXPANDED_BYTES = 300 * 1024 * 1024
 type AssetPattern = Omit<
   Pattern,
@@ -59,42 +61,76 @@ async function digest(bytes: Uint8Array): Promise<string> {
     .join('')
 }
 export function documentLayouts(document: WorkspaceDocument) {
+  // Project validation also runs before PDF rendering, when only paper
+  // settings can be checked. Never use a placeholder as a printable tile.
+  if (document.printLayout !== 'standard') {
+    const settings = printSettings(document)
+    makeLayout(
+      1,
+      1,
+      document.printLayout === 'pages'
+        ? { ...settings, landscape: false }
+        : settings,
+    )
+    return []
+  }
   return documentPrintPlan(document).layouts
 }
 
-export function documentPrintPlan(document: WorkspaceDocument) {
+function printSettings(s: WorkspaceDocument): Settings {
+  return {
+    scale: Number(s.scale) / 100,
+    scaleY: Number(s.linked ? s.scale : s.heightScale) / 100,
+    unit: s.unit,
+    guideStyle: s.guideStyle,
+    printCuts: s.printCuts,
+    guideSize: s.guideSize,
+    guideDarkness: s.guideDarkness,
+    showLabels: s.showLabels,
+    calibrationSize: Number(s.calibrationSize),
+    includeCalibration: s.includeCalibration,
+    separateCalibration: s.separateCalibration,
+    paper: s.paper,
+    landscape: s.landscape,
+    margin: Number(s.margin),
+    overlap: Number(s.overlap),
+  }
+}
+
+export function documentPrintPlan(
+  document: WorkspaceDocument,
+  regions?: Box[][],
+) {
   const s = document
+  const settings = printSettings(s)
   const patterns = s.patterns.map((pattern, index) =>
     withResizedPieces(
       pattern,
       s.pieces.filter((piece) => piece.patternIndex === index),
     ),
   )
-  const layouts = patterns.map((pattern) =>
-    patternLayout(
+  const layouts = patterns.map((pattern, index) => {
+    if (s.printLayout !== 'standard') {
+      const boxes = regions?.[index]
+      if (!boxes) throw Error('Waiting for artwork detection.')
+      if (boxes.length)
+        return packedLayout(boxes, settings, s.printLayout === 'pages')
+      return makeLayout(
+        pattern.width,
+        pattern.height,
+        s.printLayout === 'pages'
+          ? { ...settings, landscape: false }
+          : settings,
+      )
+    }
+    return patternLayout(
       pattern,
-      {
-        scale: Number(s.scale) / 100,
-        scaleY: Number(s.linked ? s.scale : s.heightScale) / 100,
-        unit: s.unit,
-        guideStyle: s.guideStyle,
-        printCuts: s.printCuts,
-        guideSize: s.guideSize,
-        guideDarkness: s.guideDarkness,
-        showLabels: s.showLabels,
-        calibrationSize: Number(s.calibrationSize),
-        includeCalibration: s.includeCalibration,
-        separateCalibration: s.separateCalibration,
-        paper: s.paper,
-        landscape: s.landscape,
-        margin: Number(s.margin),
-        overlap: Number(s.overlap),
-      },
+      settings,
       s.keepSheets,
       pattern.assembly ?? document.assembly,
       s.retileAt100,
-    ),
-  )
+    )
+  })
   check(
     layouts.reduce((n, layout) => n + layout.tiles.length, 0) <= 200,
     'The selected templates exceed 200 printed tiles in total. Reduce the scale or select fewer pages.',
@@ -126,6 +162,8 @@ export async function encodeProject(
       height: pattern.height,
       sourcePages: pattern.sourcePages,
       rasterized: pattern.rasterized,
+      beforeJoin: pattern.beforeJoin,
+      autoJoin: pattern.autoJoin,
     }
     if (pattern.scan) {
       const { original, ...scan } = pattern.scan
@@ -172,6 +210,11 @@ export async function encodeProject(
       : null,
   }
   files['project.json'] = strToU8(JSON.stringify(manifest))
+  check(
+    files['project.json'].length <= MAX_MANIFEST_BYTES &&
+      files['project.json'].length + expanded <= MAX_EXPANDED_BYTES,
+    'This project has too much outline detail. Select fewer pages.',
+  )
   const bytes = await new Promise<Uint8Array>((resolve, reject) =>
     zip(files, { level: 1 }, (error, result) =>
       error ? reject(error) : resolve(result),
@@ -216,7 +259,7 @@ export async function decodeProject(
             'The project archive contains an unexpected entry.',
           )
           if (file.name === 'project.json')
-            check(file.originalSize <= 2 * 1024 * 1024)
+            check(file.originalSize <= MAX_MANIFEST_BYTES)
           return true
         },
       },
@@ -234,6 +277,9 @@ export async function decodeProject(
     `Project version ${m.version} is not supported. Open it with a compatible Seam & Scale version.`,
   )
   check(m.settings && typeof m.settings === 'object')
+  if (!Object.hasOwn(m.settings, 'printLayout'))
+    m.settings.printLayout = 'standard'
+  check(['standard', 'whole', 'pages'].includes(m.settings.printLayout))
   const legacySheets = !Object.hasOwn(m.settings, 'printCuts')
   if (legacySheets) m.settings.printCuts = m.settings.guideStyle !== 'none'
   // Projects saved before 0.6.1 always used the selected printer paper.
@@ -380,6 +426,14 @@ export async function decodeProject(
           Math.abs(geometry.height - pattern.height) < 0.01,
       )
       pattern.parts = geometry.parts
+      if (record.beforeJoin) {
+        check(
+          record.beforeJoin.mode === 'grid' &&
+            record.beforeJoin.trim === record.assembly!.trim,
+        )
+        gridGeometry(parts, record.beforeJoin)
+        pattern.beforeJoin = record.beforeJoin
+      }
       pattern.assembly = record.assembly
       pattern.bytes = parts[0].bytes
     } else pattern.bytes = await readAsset(record.asset!, record)
@@ -405,6 +459,10 @@ export async function decodeProject(
         Math.abs(size.width - pattern.width) < 0.01 &&
           Math.abs(size.height - pattern.height) < 0.01,
       )
+    }
+    if (record.autoJoin !== undefined) {
+      check(typeof record.autoJoin === 'boolean')
+      pattern.autoJoin = record.autoJoin
     }
     patterns.push(pattern)
   }
@@ -432,6 +490,11 @@ export async function decodeProject(
   )
   check(Array.isArray(m.pieces) && m.pieces.length <= 1000)
   for (const piece of m.pieces) {
+    check(
+      piece &&
+        (piece.removed === undefined || typeof piece.removed === 'boolean') &&
+        (piece.detected === undefined || typeof piece.detected === 'boolean'),
+    )
     check(
       piece &&
         typeof piece.id === 'string' &&

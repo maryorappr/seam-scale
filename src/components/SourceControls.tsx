@@ -15,26 +15,9 @@ export function SourceControls({
     unit,
     busy,
     setError,
-    input,
-    load,
-    open,
   } = workspace
   return (
     <section>
-      <button className="import" disabled={busy} onClick={() => void open()}>
-        ＋ Open pattern <span>PDF, PNG, or JPEG · up to 25 MB</span>
-      </button>
-      <input
-        ref={input}
-        type="file"
-        accept=".pdf,.png,.jpg,.jpeg"
-        hidden
-        onChange={(e) => {
-          const file = e.currentTarget.files?.[0]
-          e.currentTarget.value = ''
-          if (file) void load(file)
-        }}
-      />
       <div className="source">
         <span className="file-icon" aria-hidden="true">
           ↳

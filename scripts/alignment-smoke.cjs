@@ -55,9 +55,10 @@ async function run() {
       : profile
   await fs.mkdir(target, { recursive: true })
   const out = path.join(target, 'alignment-' + Date.now())
-  dialog.showOpenDialog = async (_w, opts) => ({
+  let selectedFile = file
+  dialog.showOpenDialog = async () => ({
     canceled: false,
-    filePaths: [opts.title.includes('project') ? out + '.seamproject' : file],
+    filePaths: [selectedFile],
   })
   dialog.showSaveDialog = async (_w, o) => ({
     canceled: false,
@@ -249,10 +250,12 @@ async function run() {
     'document.querySelector(".status").textContent.includes("Saved project")',
   )
   await click('.toggle-project-library')
-  await click('.browse-projects')
+  selectedFile = out + '.seamproject'
+  await click('.new-project')
   await until(
     'document.querySelector(".status").textContent.includes("Project loaded")',
   )
+  selectedFile = file
   await until(
     'document.querySelector(".export-meta").textContent.includes("3 pattern sheets")',
   )

@@ -165,21 +165,45 @@ describe('portable versioned projects', () => {
     expect(manifest.history).toBeUndefined()
     expect(Object.keys(manifest.source)).toEqual(['name', 'asset'])
   })
-  it.each(['version', 'checksum', 'region', 'settings', 'path', 'dimensions'])(
-    'rejects invalid %s without a usable document',
-    async (kind) => {
-      const files = unzipSync(await encodeProject(await fixture()))
-      const m = JSON.parse(strFromU8(files['project.json']))
-      if (kind === 'version') m.version = 99
-      if (kind === 'region') m.pieces[0].region.width = -1
-      if (kind === 'settings') m.settings.guideDarkness = 999
-      if (kind === 'dimensions') m.patterns[0].parts[0].width = 999
-      if (kind === 'path') files['../../outside.pdf'] = strToU8('bad')
-      if (kind === 'checksum') files[m.patterns[0].parts[0].asset][10] ^= 1
-      files['project.json'] = strToU8(JSON.stringify(m))
-      await expect(decodeProject(zipSync(files))).rejects.toThrow()
-    },
-  )
+  it('opens pre-detection projects without changing the layout or manual pieces', async () => {
+    const original = await fixture()
+    const files = unzipSync(await encodeProject(original))
+    const manifest = JSON.parse(strFromU8(files['project.json']))
+    delete manifest.settings.printLayout
+    files['project.json'] = strToU8(JSON.stringify(manifest))
+    const { document } = await decodeProject(zipSync(files))
+    expect(document.printLayout).toBe('standard')
+    expect(documentLayouts(document)).toEqual(documentLayouts(original))
+    expect(document.pieces).toEqual(original.pieces)
+    expect(document.patterns[0].autoJoin).toBeUndefined()
+  })
+  it.each([
+    'version',
+    'checksum',
+    'region',
+    'settings',
+    'path',
+    'dimensions',
+    'layout',
+    'join',
+    'removed',
+    'detected',
+  ])('rejects invalid %s without a usable document', async (kind) => {
+    const files = unzipSync(await encodeProject(await fixture()))
+    const m = JSON.parse(strFromU8(files['project.json']))
+    if (kind === 'version') m.version = 99
+    if (kind === 'layout') m.settings.printLayout = 'unsupported'
+    if (kind === 'join') m.patterns[0].autoJoin = 'false'
+    if (kind === 'removed') m.pieces[0].removed = 'false'
+    if (kind === 'detected') m.pieces[0].detected = 1
+    if (kind === 'region') m.pieces[0].region.width = -1
+    if (kind === 'settings') m.settings.guideDarkness = 999
+    if (kind === 'dimensions') m.patterns[0].parts[0].width = 999
+    if (kind === 'path') files['../../outside.pdf'] = strToU8('bad')
+    if (kind === 'checksum') files[m.patterns[0].parts[0].asset][10] ^= 1
+    files['project.json'] = strToU8(JSON.stringify(m))
+    await expect(decodeProject(zipSync(files))).rejects.toThrow()
+  })
   it('rejects truncated archives and oversized expanded entries', async () => {
     const bytes = await encodeProject(await fixture())
     await expect(decodeProject(bytes.subarray(0, 30))).rejects.toThrow()

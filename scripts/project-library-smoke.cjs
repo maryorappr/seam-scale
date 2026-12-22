@@ -67,6 +67,12 @@ async function run() {
   await until(
     'document.querySelector(".library-list strong")?.textContent==="Weekend bear"',
   )
+  await js('document.querySelector(".library-filters input").id="query"')
+  await input('query', 'nonexistent')
+  await until('!!document.querySelector(".library-empty")')
+  await input('query', 'bear')
+  await until('document.querySelectorAll(".library-list li").length===1')
+  await input('query', '')
   await click('.duplicate-library-project')
   await click('.confirm-library-save')
   await until('document.querySelectorAll(".library-list li").length===2')
@@ -180,6 +186,61 @@ async function run() {
     path.join(profile, 'Projects', 'Weekend bear (2)', 'Project.seamproject'),
   )
   assert.equal(nativeSaves, 0)
+  const portable = path.join(profile, 'portable.seam')
+  await fs.copyFile(
+    path.join(alternate, 'Alternate pattern', 'Project.seamproject'),
+    portable,
+  )
+  let selected = portable
+  dialog.showOpenDialog = async (_w, options) => {
+    assert.ok(
+      ['pdf', 'seamproject', 'seam', 'stitchscale'].every((ext) =>
+        options.filters[0].extensions.includes(ext),
+      ),
+    )
+    return { canceled: !selected, filePaths: [selected] }
+  }
+  await click('.close-project')
+  await until(
+    'document.querySelector(".show-workspace").disabled && !document.querySelector(".new-project").disabled',
+  )
+  await assert.rejects(fs.stat(path.join(profile, 'recovery.seamproject')), {
+    code: 'ENOENT',
+  })
+  await click('.new-project')
+  await until(
+    'document.querySelector(".project-toolbar").textContent.includes("portable.seam")',
+  )
+  await click('#tab-size')
+  await input('scale', '185')
+  await js('void(window.confirm=()=>false)')
+  await click('.close-project')
+  assert.equal(await js('document.getElementById("scale").value'), '185')
+  await js('void(window.confirm=()=>true)')
+  await click('.toggle-project-library')
+  selected = null
+  await click('.new-project')
+  await until('!document.querySelector(".new-project").disabled')
+  assert.ok(
+    await js(
+      'document.querySelector(".project-toolbar").textContent.includes("portable.seam")',
+    ),
+  )
+  const pdf = await require('pdf-lib').PDFDocument.create()
+  pdf.addPage([200, 300])
+  selected = path.join(profile, 'start.pdf')
+  await fs.writeFile(selected, await pdf.save())
+  await click('.new-project')
+  await until(
+    'document.querySelector(".source strong")?.textContent==="start.pdf" && !document.querySelector(".project-library")',
+  )
+  assert.ok(await js('document.querySelector(".undo-project").disabled'))
+  assert.equal(await js('document.getElementById("scale").value'), '100')
+  assert.ok(
+    await js(
+      'document.querySelector(".project-toolbar").textContent.includes("Untitled project")',
+    ),
+  )
   console.log(
     'Project library passed. Default save, validation, duplicate names, managed recovery, rename, reversible removal and custom folder.',
   )

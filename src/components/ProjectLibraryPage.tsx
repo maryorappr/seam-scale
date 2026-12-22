@@ -10,15 +10,35 @@ export function ProjectLibraryPage({
   const { projectFiles: files, busy, error, message, project } = w
   const [library, setLibrary] = useState<ProjectLibrary | null>(null)
   const [listError, setListError] = useState('')
-  const [name, setName] = useState(
-    project.source?.name.replace(/\.pdf$/i, '').slice(0, 80) ?? '',
+  const defaultName = (
+    files.file?.name ??
+    project.source?.name ??
+    project.patterns[0]?.name ??
+    ''
   )
+    .replace(/\.(seamproject|seam|stitchscale|pdf|png|jpe?g)$/i, '')
+    .slice(0, 80)
+  const [name, setName] = useState(defaultName)
   const [renaming, setRenaming] = useState<{
     key: string
     created: number
   } | null>(null)
   const [newName, setNewName] = useState('')
   const [refresh, setRefresh] = useState(0)
+  const [query, setQuery] = useState('')
+  const [sort, setSort] = useState('recent')
+  const entries =
+    library?.projects
+      .filter((item) =>
+        item.name
+          .toLocaleLowerCase()
+          .includes(query.trim().toLocaleLowerCase()),
+      )
+      .sort((a, b) =>
+        sort === 'recent'
+          ? b.modified - a.modified
+          : a.name.localeCompare(b.name, undefined, { numeric: true }),
+      ) ?? []
   const api = window.seamAndScale
   useEffect(() => {
     if (!api) return
@@ -43,13 +63,7 @@ export function ProjectLibraryPage({
   }, [api, files.file, refresh, w.preferences.value.projectsFolder])
 
   function requestSave() {
-    setName(
-      (
-        files.file?.name.replace(/\.seamproject$/i, '') ??
-        project.source?.name.replace(/\.pdf$/i, '') ??
-        ''
-      ).slice(0, 80),
-    )
+    setName(defaultName)
     if (files.file?.libraryKey && files.file.libraryRoot === library?.folder)
       void files.saveProject()
     else files.requestLibrarySave()
@@ -60,57 +74,46 @@ export function ProjectLibraryPage({
       <header>
         <div>
           <h1 id="projects-title">Projects</h1>
-          {library && <p className="project-folder">{library.folder}</p>}
+          <p>
+            Open a saved project or use <b>New project</b> for a PDF, scan or
+            Seam &amp; Scale file.
+          </p>
         </div>
-        <div className="library-actions">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() =>
-              void api?.showProjectsFolder().catch((e) => w.setError(e.message))
-            }
-          >
-            Open folder
-          </button>
-          <button
-            type="button"
-            className="browse-projects"
-            disabled={busy}
-            onClick={() => void files.openProject()}
-          >
-            Browse project files…
-          </button>
-          <button
-            type="button"
-            className="save-library-project"
-            disabled={busy || !project.patterns.length}
-            onClick={requestSave}
-          >
-            {files.file?.libraryKey &&
-            files.file.libraryRoot === library?.folder
-              ? 'Save current project'
-              : 'Save current project here…'}
-          </button>
-          {files.file?.libraryKey && (
+        {!!project.patterns.length && !files.naming && (
+          <div className="library-actions">
             <button
               type="button"
-              className="duplicate-library-project"
-              disabled={busy}
-              onClick={() => {
-                setName(files.file!.name)
-                files.requestLibrarySave()
-              }}
+              className="save-library-project"
+              disabled={busy || !project.patterns.length}
+              onClick={requestSave}
             >
-              Save as new…
+              {files.file?.libraryKey &&
+              files.file.libraryRoot === library?.folder
+                ? 'Save current project'
+                : 'Save current project here…'}
             </button>
-          )}
-        </div>
+            {files.file?.libraryKey && (
+              <button
+                type="button"
+                className="duplicate-library-project"
+                disabled={busy}
+                onClick={() => {
+                  setName(files.file!.name)
+                  files.requestLibrarySave()
+                }}
+              >
+                Save as new…
+              </button>
+            )}
+          </div>
+        )}
       </header>
       {files.naming && (
         <form
           className="project-name-form"
           onSubmit={(event) => {
             event.preventDefault()
+            setQuery('')
             void files.saveProject(false, files.naming?.close, name)
           }}
         >
@@ -143,14 +146,67 @@ export function ProjectLibraryPage({
           {error || listError}
         </p>
       )}
-      {!error && message && <p role="status">{message}</p>}
+      {!error && /^(Saved|Project renamed)/.test(message) && (
+        <p role="status">{message}</p>
+      )}
       {!library && !listError && <p>Loading projects…</p>}
-      {library?.projects.length === 0 && <p>No saved projects yet.</p>}
-      {!!library?.projects.length && (
+      {library && (
+        <div className="library-filters">
+          <input
+            type="search"
+            aria-label="Search projects"
+            placeholder="Search projects"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <select
+            aria-label="Sort projects"
+            value={sort}
+            onChange={(e) => setSort(e.target.value)}
+          >
+            <option value="recent">Recently edited</option>
+            <option value="name">Name (A to Z)</option>
+          </select>
+        </div>
+      )}
+      {library && !entries.length && (
+        <div className="library-empty">
+          <h2>
+            {library.projects.length
+              ? 'No matching projects'
+              : 'No saved projects yet'}
+          </h2>
+          {library.projects.length ? (
+            <button onClick={() => setQuery('')}>Clear search</button>
+          ) : (
+            <p>Save a project to this folder to see it here.</p>
+          )}
+        </div>
+      )}
+      {library && !!entries.length && (
         <ul className="library-list">
-          {library.projects.map((item) => (
+          {entries.map((item) => (
             <li key={item.key}>
-              <div>
+              <svg
+                className="project-icon"
+                width="42"
+                height="46"
+                viewBox="0 0 42 46"
+                fill="none"
+                stroke="currentColor"
+                aria-hidden="true"
+              >
+                <path
+                  d="M7 3H25L35 13V43H7Z"
+                  strokeWidth="1.5"
+                  fill="#eef4e7"
+                />
+                <path
+                  d="M25 3V13H35M12 35Q22 35 23 18L30 34Z"
+                  strokeDasharray="2.4 1.5"
+                />
+              </svg>
+              <div className="library-name">
                 <strong>{item.name}</strong>
                 <small>
                   {files.file?.libraryRoot === library.folder &&
@@ -158,7 +214,7 @@ export function ProjectLibraryPage({
                   files.file.libraryCreated === item.created
                     ? 'Current project · '
                     : ''}
-                  {new Date(item.modified).toLocaleString()}
+                  Edited {new Date(item.modified).toLocaleString()}
                 </small>
               </div>
               <div className="library-actions">
@@ -181,6 +237,7 @@ export function ProjectLibraryPage({
                   Rename…
                 </button>
                 <button
+                  className="remove-library-project"
                   aria-label={'Delete ' + item.name}
                   disabled={busy}
                   onClick={async () => {
@@ -247,13 +304,24 @@ export function ProjectLibraryPage({
         </ul>
       )}
       {library && (
-        <button
-          className="refresh-projects"
-          disabled={busy}
-          onClick={() => setRefresh((value) => value + 1)}
-        >
-          Refresh
-        </button>
+        <footer>
+          <span className="project-folder">{library.folder}</span>
+          <button
+            disabled={busy}
+            onClick={() =>
+              void api?.showProjectsFolder().catch((e) => w.setError(e.message))
+            }
+          >
+            Open folder
+          </button>
+          <button
+            className="refresh-projects"
+            disabled={busy}
+            onClick={() => setRefresh((value) => value + 1)}
+          >
+            Refresh
+          </button>
+        </footer>
       )}
     </main>
   )

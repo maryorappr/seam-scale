@@ -10,7 +10,12 @@ const {
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
-const { pdfBytes, readPattern, MAX_OUTPUT_BYTES } = require('./files.cjs')
+const {
+  pdfBytes,
+  pieceSvgText,
+  readPattern,
+  MAX_OUTPUT_BYTES,
+} = require('./files.cjs')
 const { readProject, atomicWrite } = require('./projects.cjs')
 const { loadPreferences, savePreferences } = require('./preferences.cjs')
 const { projectLibrary } = require('./project-library.cjs')
@@ -197,15 +202,38 @@ function registerFiles() {
   ipcMain.handle('project:open', async (event) => {
     requireMainFrame(event)
     const result = await dialog.showOpenDialog(mainWindow, {
-      title: 'Open Seam & Scale project',
+      title: 'New project or open file',
       properties: ['openFile'],
       filters: [
-        { name: 'Editable projects', extensions: [PROJECT_EXTENSION] },
+        {
+          name: 'Patterns and projects',
+          extensions: [
+            'pdf',
+            PROJECT_EXTENSION,
+            'seam',
+            LEGACY_EXTENSION,
+            'png',
+            'jpg',
+            'jpeg',
+          ],
+        },
+        {
+          name: 'Seam & Scale projects',
+          extensions: [PROJECT_EXTENSION, 'seam', LEGACY_EXTENSION],
+        },
+        { name: 'PDF patterns', extensions: ['pdf'] },
+        { name: 'Scans', extensions: ['png', 'jpg', 'jpeg'] },
         { name: 'All files', extensions: ['*'] },
       ],
     })
     if (result.canceled || !result.filePaths.length) return null
     const filename = result.filePaths[0]
+    if (
+      !['.' + PROJECT_EXTENSION, '.seam', '.' + LEGACY_EXTENSION].includes(
+        path.extname(filename).toLowerCase(),
+      )
+    )
+      return readPattern(filename)
     const bytes = await readProject(filename)
     return { ...rememberProject(filename), bytes }
   })
@@ -293,20 +321,11 @@ function registerFiles() {
     recoveryQueue = result.catch(() => {})
     return result
   })
-  ipcMain.handle('pattern:open', async (event) => {
+  ipcMain.handle('project:clear-recovery', (event) => {
     requireMainFrame(event)
-    const result = await dialog.showOpenDialog(mainWindow, {
-      title: 'Open sewing pattern',
-      properties: ['openFile'],
-      filters: [
-        {
-          name: 'Patterns and scans',
-          extensions: ['pdf', 'png', 'jpg', 'jpeg'],
-        },
-      ],
-    })
-    if (result.canceled || !result.filePaths.length) return null
-    return readPattern(result.filePaths[0])
+    const result = recoveryQueue.then(() => fs.rm(recovery(), { force: true }))
+    recoveryQueue = result.catch(() => {})
+    return result
   })
   ipcMain.handle('pattern:print', (event, bytes) => {
     requireMainFrame(event)
@@ -334,6 +353,28 @@ function registerFiles() {
     await fs.writeFile(destination, bytes)
     return { name: path.basename(destination) }
   })
+  ipcMain.handle('pattern:save-svg', async (event, value, filename) => {
+    requireMainFrame(event)
+    const svg = pieceSvgText(value)
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: 'Save Cricut SVG',
+      defaultPath:
+        typeof filename === 'string' &&
+        filename.length <= 160 &&
+        /^[\p{L}\p{M}\p{N} &()_.-]+\.svg$/iu.test(filename)
+          ? filename
+          : 'seam-and-scale-piece.svg',
+      filters: [{ name: 'Cricut SVG', extensions: ['svg'] }],
+      properties: ['showOverwriteConfirmation'],
+    })
+    if (result.canceled || !result.filePath) return null
+    const destination =
+      path.extname(result.filePath).toLowerCase() === '.svg'
+        ? result.filePath
+        : `${result.filePath}.svg`
+    await fs.writeFile(destination, svg)
+    return { name: path.basename(destination) }
+  })
 }
 
 function createMenu() {
@@ -352,8 +393,8 @@ function createMenu() {
             click: () => command('projects'),
           },
           {
-            label: 'Open project file…',
-            accelerator: 'CmdOrCtrl+Shift+O',
+            label: 'New project…',
+            accelerator: 'CmdOrCtrl+N',
             click: () => command('open-project'),
           },
           {
@@ -368,9 +409,14 @@ function createMenu() {
           },
           { type: 'separator' },
           {
-            label: 'Open Pattern…',
+            label: 'Open file…',
             accelerator: 'CmdOrCtrl+O',
             click: () => command('open'),
+          },
+          {
+            label: 'Close project',
+            accelerator: 'CmdOrCtrl+W',
+            click: () => command('close-project'),
           },
           {
             id: 'print-pattern',

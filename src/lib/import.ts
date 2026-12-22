@@ -15,7 +15,21 @@ import {
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
-const vectorPages = new WeakMap<Uint8Array, Promise<Segment[]>>()
+import { inkContours, simplify } from './contours'
+import { outlineBounds } from './piece-artwork'
+import { isPageFurniture } from './page-furniture'
+import type { CanvasPoint } from './measurement'
+type PageLines = {
+  width: number
+  height: number
+  solid: Segment[]
+  references: Segment[]
+  dashed: Segment[]
+  captions: { point: CanvasPoint; label: string }[]
+  text: CanvasPoint[][]
+  hasImage: boolean
+}
+const vectorPages = new WeakMap<Uint8Array, Promise<PageLines>>()
 const vectorPaint = new Set<number>([
   pdfjs.OPS.stroke,
   pdfjs.OPS.closeStroke,
@@ -34,54 +48,7 @@ function vectorPage(bytes: Uint8Array) {
     const task = pdfjs.getDocument({ data: bytes.slice() })
     try {
       const page = await (await task.promise).getPage(1)
-      const viewport = page.getViewport({ scale: 1 })
-      const { fnArray, argsArray } = await page.getOperatorList()
-      let matrix = new DOMMatrix(viewport.transform)
-      const saved: DOMMatrix[] = []
-      const lines: Segment[] = []
-      const limit = 24_000
-      for (let i = 0; i < fnArray.length && lines.length < limit; i++) {
-        const op = fnArray[i]
-        const args = argsArray[i]
-        if (
-          op === pdfjs.OPS.save ||
-          op === pdfjs.OPS.paintFormXObjectBegin ||
-          op === pdfjs.OPS.beginGroup
-        ) {
-          saved.push(matrix)
-          const transform =
-            op === pdfjs.OPS.beginGroup
-              ? args?.[0]?.matrix
-              : op === pdfjs.OPS.paintFormXObjectBegin
-                ? args?.[0]
-                : undefined
-          if (transform) matrix = matrix.multiply(new DOMMatrix(transform))
-        } else if (
-          op === pdfjs.OPS.restore ||
-          op === pdfjs.OPS.paintFormXObjectEnd ||
-          op === pdfjs.OPS.endGroup
-        ) {
-          matrix = saved.pop() ?? matrix
-        } else if (op === pdfjs.OPS.transform) {
-          matrix = matrix.multiply(new DOMMatrix(args))
-        } else if (
-          op === pdfjs.OPS.constructPath &&
-          vectorPaint.has(args?.[0])
-        ) {
-          const data = args[1]?.[0]
-          if (data instanceof Float32Array)
-            pathSegments(
-              data,
-              (x, y) => {
-                const p = matrix.transformPoint(new DOMPoint(x, y))
-                return { x: p.x / viewport.width, y: p.y / viewport.height }
-              },
-              lines,
-              limit,
-            )
-        }
-      }
-      return lines
+      return await readLinework(page)
     } finally {
       await task.destroy()
     }
@@ -91,23 +58,348 @@ function vectorPage(bytes: Uint8Array) {
   return promise
 }
 
-export async function patternVectorLines(pattern: Pattern) {
-  const result: Segment[] = []
-  if (pattern.rasterized) return result
-  const parts = pattern.parts ?? [{ ...pattern, x: 0, y: 0, page: 1 }]
-  const cuts = seamCuts(parts, pattern.assembly?.seams)
-  for (const part of parts) {
-    for (const [a, b] of await vectorPage(part.bytes)) {
-      if (result.length >= 48_000) return result
-      const map = (p: { x: number; y: number }) => ({
-        x: part.x + p.x * part.width,
-        y: part.y + p.y * part.height,
-      })
-      let visible = clipSegment([map(a), map(b)], part)
-      for (const cut of cuts.get(part.page) ?? [])
-        visible = visible.flatMap((line) => clipSegment(line, cut, true))
-      result.push(...visible)
+// Read drawing operators from the original page, independently of the bitmap
+// used for printing a normalized PDF. Work in the rotated crop-box viewport.
+type LayerConfig = Awaited<
+  ReturnType<pdfjs.PDFDocumentProxy['getOptionalContentConfig']>
+>
+async function readLinework(
+  page: pdfjs.PDFPageProxy,
+  layers?: LayerConfig,
+): Promise<PageLines> {
+  const viewport = page.getViewport({ scale: 1 })
+  const width = (viewport.width * 25.4) / 72,
+    height = (viewport.height * 25.4) / 72
+  const { fnArray, argsArray } = await page.getOperatorList()
+  let matrix = new DOMMatrix(viewport.transform)
+  const tests: CanvasPoint[] = []
+  const captions: PageLines['captions'] = []
+  if (!layers && fnArray.includes(pdfjs.OPS.showText)) {
+    for (const item of (await page.getTextContent()).items) {
+      if (!('str' in item)) continue
+      const p = matrix.transformPoint(
+        new DOMPoint(item.transform[4], item.transform[5]),
+      )
+      const point = { x: p.x / viewport.width, y: p.y / viewport.height }
+      if (
+        /(test|calibration|measure|check|scale)\s*(square|box|this)/i.test(
+          item.str,
+        )
+      )
+        tests.push(point)
+      const label = item.str
+        .trim()
+        .replace(/\s+[\p{Cc}(][A-Z0-9]+[\p{Cc})]$/u, '')
+      if (
+        /^[A-Z]{3,}(?: [A-Z]{2,}){0,4}$/.test(label) &&
+        !/^(?:NAP|STRETCH|GRAIN|GRAINLINE|FOLD|PLACE|CUT|SEAM|PATTERN|TEST|PRINT|SCALE|PAGE|GLUE)\b/.test(
+          label,
+        )
+      )
+        captions.push({
+          point,
+          label: label
+            .toLowerCase()
+            .replace(/\b[a-z]/g, (c) => c.toUpperCase()),
+        })
     }
+  }
+  const saved: { matrix: DOMMatrix; dash: boolean; pale: boolean }[] = []
+  let pale = false
+  const guides: Segment[] = []
+  const fills: Segment[][] = []
+  const squares: Segment[][] = []
+  let fillSize = 0
+  let smallFills = 0
+  let dash = false
+  const lines: Segment[] = []
+  const dashed: Segment[] = []
+  const references: Segment[] = []
+  let visible = true,
+    hasImage = false
+  const groups: boolean[] = []
+  const limit = 100_000
+  for (let i = 0; i < fnArray.length; i++) {
+    const op = fnArray[i]
+    const args = argsArray[i]
+    if (
+      op === pdfjs.OPS.beginMarkedContentProps ||
+      op === pdfjs.OPS.beginMarkedContent
+    ) {
+      groups.push(visible)
+      if (layers && args?.[0] === 'OC' && args[1])
+        visible = visible && layers.isVisible(args[1])
+    } else if (op === pdfjs.OPS.endMarkedContent) visible = groups.pop() ?? true
+    if (
+      visible &&
+      (op === pdfjs.OPS.paintImageXObject ||
+        op === pdfjs.OPS.paintInlineImageXObject)
+    )
+      hasImage = true
+    if (
+      op === pdfjs.OPS.save ||
+      op === pdfjs.OPS.paintFormXObjectBegin ||
+      op === pdfjs.OPS.beginGroup
+    ) {
+      saved.push({ matrix, dash, pale })
+      const transform =
+        op === pdfjs.OPS.beginGroup
+          ? args?.[0]?.matrix
+          : op === pdfjs.OPS.paintFormXObjectBegin
+            ? args?.[0]
+            : undefined
+      if (transform) matrix = matrix.multiply(new DOMMatrix(transform))
+    } else if (
+      op === pdfjs.OPS.restore ||
+      op === pdfjs.OPS.paintFormXObjectEnd ||
+      op === pdfjs.OPS.endGroup
+    ) {
+      const restored = saved.pop()
+      if (restored) {
+        matrix = restored.matrix
+        dash = restored.dash
+        pale = restored.pale
+      }
+    } else if (op === pdfjs.OPS.setStrokeRGBColor) {
+      const color = Number.parseInt(args[0].slice(1), 16)
+      const rgb = [color >> 16, (color >> 8) & 255, color & 255]
+      pale =
+        Math.min(...rgb) >= 170 && Math.max(...rgb) - Math.min(...rgb) <= 10
+    } else if (op === pdfjs.OPS.setDash) {
+      dash = !!args[0]?.length
+    } else if (op === pdfjs.OPS.setGState && Array.isArray(args?.[0])) {
+      for (const [key, value] of args[0])
+        if (key === 'D') dash = !!value[0]?.length
+    } else if (op === pdfjs.OPS.transform) {
+      matrix = matrix.multiply(new DOMMatrix(args))
+    } else if (
+      visible &&
+      op === pdfjs.OPS.constructPath &&
+      vectorPaint.has(args?.[0])
+    ) {
+      const data = args[1]?.[0]
+      if (data instanceof Float32Array) {
+        const path: Segment[] = []
+        pathSegments(
+          data,
+          (x, y) => {
+            const p = matrix.transformPoint(new DOMPoint(x, y))
+            return { x: p.x / viewport.width, y: p.y / viewport.height }
+          },
+          path,
+          limit,
+        )
+        if (!isPageFurniture(path, width, height, tests)) {
+          const fill =
+            args[0] === pdfjs.OPS.fill || args[0] === pdfjs.OPS.eoFill
+          if (path.length && (fill || path.length <= 8)) {
+            const box = outlineBounds(path.flat())
+            const w = box.width * width,
+              h = box.height * height
+            if (fill && Math.max(w, h) <= 10) {
+              if (Math.max(w, h) <= 4) smallFills++
+              fills.push(path)
+              fillSize += path.length
+              if (fillSize > 700000)
+                throw Error(
+                  'Too much filled artwork. Select a simpler pattern page.',
+                )
+              continue
+            }
+            // A print check may be a few percent off its nominal size.
+            if (
+              !dash &&
+              path.length <= 8 &&
+              Math.abs(w - h) < 0.5 &&
+              [25.4, 50.8, 100].some(
+                (size) => Math.abs(size - w) < size * 0.03,
+              ) &&
+              path.every(
+                ([a, b]) =>
+                  Math.abs(a.x - b.x) < 0.0005 || Math.abs(a.y - b.y) < 0.0005,
+              )
+            ) {
+              squares.push(path)
+              if (squares.length > 500)
+                throw Error('Too many square outlines on this page.')
+              continue
+            }
+          }
+          const target = dash ? dashed : pale && !fill ? guides : lines
+          for (const line of path) target.push(line)
+        } else if (tests.length && !isPageFurniture(path, width, height, [])) {
+          // Keep labelled test squares available to Trace, but never auto-cut them.
+          references.push(...path)
+        }
+      }
+      if (
+        lines.length >= limit ||
+        guides.length >= limit ||
+        dashed.length >= limit ||
+        references.length >= limit
+      )
+        throw Error('Too many vector segments. Select fewer pattern pages.')
+    }
+  }
+  let text: CanvasPoint[][] = []
+  if (fnArray.includes(pdfjs.OPS.showText)) {
+    const canvas = document.createElement('canvas')
+    const view = page.getViewport({
+      scale: Math.min(3, 3000 / Math.max(viewport.width, viewport.height)),
+    })
+    canvas.width = Math.ceil(view.width)
+    canvas.height = Math.ceil(view.height)
+    try {
+      await page.render({
+        canvas,
+        viewport: view,
+        optionalContentConfigPromise: layers
+          ? Promise.resolve(layers)
+          : undefined,
+        // The renderer can omit cached font dependencies, shifting indices
+        // relative to the earlier getOperatorList() result.
+        operationsFilter: (i, rendered) =>
+          ![
+            pdfjs.OPS.constructPath,
+            pdfjs.OPS.paintImageXObject,
+            pdfjs.OPS.paintInlineImageXObject,
+          ].includes(rendered.fnArray[i]),
+      }).promise
+      text = inkContours(
+        canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
+          .data,
+        canvas.width,
+        canvas.height,
+        1 / view.width,
+        1 / view.height,
+      )
+    } finally {
+      canvas.width = 0
+    }
+  }
+  // Some pattern PDFs convert every letter to a filled compound path.
+  // Keep glyphs out of the cutting graph, including their counters.
+  const outlinedText = smallFills >= 30 && lines.length > 0
+  if (outlinedText) {
+    for (const path of fills) {
+      let start = 0
+      for (let i = 0; i < path.length; i++) {
+        if (path[i + 1]?.[0] === path[i][1]) continue
+        const ring = simplify(
+          path
+            .slice(start, i + 1)
+            .map(([a]) => a)
+            .concat(path[i][1]),
+          0.025 / Math.max(width, height),
+        )
+        if (ring.length >= 3) text.push(ring)
+        start = i + 1
+      }
+    }
+  } else {
+    if (lines.length + fillSize + guides.length >= limit)
+      throw Error('Too many vector segments. Select fewer pattern pages.')
+    for (const path of fills) for (const line of path) lines.push(line)
+  }
+  for (const path of squares) {
+    const box = outlineBounds(path.flat())
+    const labelled =
+      outlinedText &&
+      fills.filter(
+        ([[p]]) =>
+          p.x > box.x &&
+          p.x < box.x + box.width &&
+          p.y > box.y &&
+          p.y < box.y + box.height,
+      ).length >= 12
+    const target = labelled ? references : lines
+    target.push(...path)
+  }
+  // Pale placement guides often touch a dark applique at its vertices.
+  // Leave them available for tracing without merging the two contours.
+  const guideTarget = outlinedText ? references : lines
+  for (const line of guides) guideTarget.push(line)
+  return {
+    width,
+    height,
+    solid: lines,
+    references,
+    dashed,
+    text,
+    hasImage,
+    captions,
+  }
+}
+
+export async function patternVectors(
+  pattern: Pattern,
+  pdf?: PdfSource | null,
+  visibility: Record<string, boolean> = {},
+) {
+  const parts = pattern.parts ?? [
+    { ...pattern, x: 0, y: 0, page: pattern.sourcePages?.[0] ?? 1 },
+  ]
+  const cuts = seamCuts(parts, pattern.assembly?.seams)
+  const result = []
+  for (const part of parts) {
+    // The embedded single-page PDF can be a flattened copy. Recover the
+    // original paths using the same layer visibility as the page preview.
+    const original =
+      pattern.rasterized &&
+      !pattern.scan &&
+      pattern.sourcePages?.includes(part.page)
+        ? await pdf?.linework?.(part.page, visibility)
+        : undefined
+    const source = original ?? (await vectorPage(part.bytes))
+    const trimX = original ? (source.width - part.width) / 2 : 0
+    const trimY = original ? (source.height - part.height) / 2 : 0
+    const map = (p: CanvasPoint) => ({
+      x: part.x + p.x * (part.width + 2 * trimX) - trimX,
+      y: part.y + p.y * (part.height + 2 * trimY) - trimY,
+    })
+    const hidden = cuts.get(part.page) ?? []
+    function project([a, b]: Segment) {
+      let visible = clipSegment([map(a), map(b)], part)
+      for (const cut of hidden)
+        visible = visible.flatMap((line) => clipSegment(line, cut, true))
+      return visible
+    }
+    const text = source.text
+      .map((r) => r.map(map))
+      .filter((ring) => {
+        const p = ring[0]
+        return (
+          p.x >= part.x &&
+          p.x <= part.x + part.width &&
+          p.y >= part.y &&
+          p.y <= part.y + part.height &&
+          !hidden.some(
+            (c) =>
+              p.x >= c.x &&
+              p.x < c.x + c.width &&
+              p.y >= c.y &&
+              p.y < c.y + c.height,
+          )
+        )
+      })
+    result.push({
+      part,
+      captions: source.captions
+        .map(({ point, label }) => ({ point: map(point), label }))
+        .filter(
+          ({ point: p }) =>
+            p.x >= part.x &&
+            p.y >= part.y &&
+            p.x <= part.x + part.width &&
+            p.y <= part.y + part.height,
+        ),
+      solid: source.solid.flatMap(project),
+      references: source.references.flatMap(project),
+      dashed: source.dashed.flatMap(project),
+      text,
+      raw: source.solid.map(([a, b]): Segment => [map(a), map(b)]),
+      hasImage: source.hasImage,
+    })
   }
   return result
 }
@@ -119,6 +411,10 @@ export type PdfSource = {
   hasLayers: boolean
   layers: { id: string; name: string; visible: boolean }[]
   needsFlattening: boolean
+  linework?: (
+    number: number,
+    visibility: Record<string, boolean>,
+  ) => Promise<PageLines>
   analyzeJoins: (
     pages: number[],
     visibility: Record<string, boolean>,
@@ -247,6 +543,7 @@ export async function openPdfSource(file: File): Promise<PdfSource> {
     const layers = await doc.getOptionalContentConfig()
     const needsFlattening = (await doc.getPermissions()) !== null
     const cache = new Map<string, Promise<string>>()
+    const linework = new Map<string, Promise<PageLines>>()
     let vector: Promise<PDFDocument> | undefined
     let queue: Promise<unknown> = Promise.resolve()
     return {
@@ -260,6 +557,32 @@ export async function openPdfSource(file: File): Promise<PdfSource> {
         visible: group.visible,
       })),
       needsFlattening,
+      linework(number, visibility) {
+        const key = number + ':' + JSON.stringify(visibility)
+        const cached = linework.get(key)
+        if (cached) return cached
+        const result = queue.then(async () => {
+          const page = await doc.getPage(number)
+          try {
+            const config = [...layers].length
+              ? await doc.getOptionalContentConfig()
+              : undefined
+            if (config)
+              for (const [id, visible] of Object.entries(visibility)) {
+                if (config.getGroup(id))
+                  config.setVisibility(id, visible, false)
+              }
+            return await readLinework(page, config)
+          } finally {
+            page.cleanup()
+          }
+        })
+        if (linework.size >= 32) linework.delete(linework.keys().next().value!)
+        linework.set(key, result)
+        result.catch(() => linework.delete(key))
+        queue = result.catch(() => {})
+        return result
+      },
       analyzeJoins(numbers, visibility) {
         const selected = validatePageSelection(numbers, doc.numPages)
         const result = queue.then(async () => {

@@ -89,7 +89,10 @@ async function run() {
   await until('!!document.querySelector(".pattern-canvas")')
   await evaluate('(()=>{window.confirm=()=>true})()')
   assert.equal(await evaluate('typeof window.require'), 'undefined')
-  assert.equal(await evaluate('typeof window.seamAndScale.openPdf'), 'function')
+  assert.equal(
+    await evaluate('typeof window.seamAndScale.openProject'),
+    'function',
+  )
   const prefs = contents.getLastWebPreferences()
   assert.equal(prefs.contextIsolation, true)
   assert.equal(prefs.nodeIntegration, false)

@@ -22,6 +22,7 @@
     "test:print-preview": "npm run build && node scripts/electron.mjs scripts/print-preview-smoke.cjs",
     "test:project": "npm run build && node scripts/electron.mjs scripts/project-smoke.cjs",
     "test:preferences": "npm run build && node scripts/electron.mjs scripts/preferences-smoke.cjs",
+    "test:packing": "npm run build && node scripts/electron.mjs scripts/packing-smoke.cjs",
     "test:reduction": "npm run build && node scripts/electron.mjs scripts/reduction-smoke.cjs",
     "test:alignment": "npm run build && node scripts/electron.mjs scripts/alignment-smoke.cjs"
   },

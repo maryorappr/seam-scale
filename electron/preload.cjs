@@ -5,9 +5,11 @@ contextBridge.exposeInMainWorld('seamAndScale', {
   loadPreferences: () => ipcRenderer.invoke('preferences:load'),
   savePreferences: (value) => ipcRenderer.invoke('preferences:save', value),
   printPdf: (bytes) => ipcRenderer.invoke('pattern:print', bytes),
-  openPdf: () => ipcRenderer.invoke('pattern:open'),
+  clearRecovery: () => ipcRenderer.invoke('project:clear-recovery'),
   savePdf: (bytes, sheetKey) =>
     ipcRenderer.invoke('pattern:save', bytes, sheetKey),
+  savePieceSvg: (svg, filename) =>
+    ipcRenderer.invoke('pattern:save-svg', svg, filename),
   chooseProjectsFolder: () => ipcRenderer.invoke('library:choose-folder'),
   renameLibraryProject: (key, created, name, id) =>
     ipcRenderer.invoke('library:rename', key, created, name, id),
@@ -34,6 +36,7 @@ contextBridge.exposeInMainWorld('seamAndScale', {
           'export',
           'print',
           'open-project',
+          'close-project',
           'projects',
           'save-project',
           'save-project-as',
