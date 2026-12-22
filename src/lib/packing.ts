@@ -51,14 +51,14 @@ function occupy(bin: Bin, used: Box) {
   )
 }
 
-function pack(boxes: Box[], probe: Layout, cols: number, rows: number) {
+function pack(boxes: Box[], probe: Layout, preferTurn: boolean) {
   const {
     printableWidth: w,
     printableHeight: h,
     settings: { overlap },
   } = probe
   const bins: Bin[] = []
-  const span = (n: number, size: number) => size + (n - 1) * (size - overlap)
+
   const count = (length: number, size: number) =>
     Math.max(1, Math.ceil((length - overlap - epsilon) / (size - overlap)))
   let total = 0
@@ -82,7 +82,7 @@ function pack(boxes: Box[], probe: Layout, cols: number, rows: number) {
             }
         }
     if (!best) {
-      const options = [false, true].map((rotated) => {
+      const options = [preferTurn, !preferTurn].map((rotated) => {
         const width = rotated ? box.height : box.width,
           height = rotated ? box.width : box.height
         const nx = count(width, w),
@@ -93,7 +93,7 @@ function pack(boxes: Box[], probe: Layout, cols: number, rows: number) {
           rotated,
           nx,
           ny,
-          fits: nx <= cols && ny <= rows,
+          fits: nx === 1 && ny === 1,
         }
       })
       const choice =
@@ -101,20 +101,20 @@ function pack(boxes: Box[], probe: Layout, cols: number, rows: number) {
         options.sort((a, b) => a.nx * a.ny - b.nx * b.ny)[0]
       const { width, height, rotated, nx, ny, fits } = choice
       const bin: Bin = {
-        cols: fits ? cols : nx,
-        rows: fits ? rows : ny,
+        cols: nx,
+        rows: ny,
         items: [],
         free: [],
       }
       total += bin.cols * bin.rows
       if (total > MAX_TILES) return
-      // Oversized artwork gets a dedicated grid in whole-piece mode.
+      // Oversized artwork gets a dedicated grid with no other pieces crossing its seams.
       if (fits)
         bin.free.push({
           x: 0,
           y: 0,
-          width: span(cols, w),
-          height: span(rows, h),
+          width: w,
+          height: h,
         })
       bins.push(bin)
       best = {
@@ -219,14 +219,14 @@ export function packedLayout(
   )
   boxes.sort((a, b) => b.width * b.height - a.width * a.height)
   let best: Layout | undefined
-  function tryGrid(p: Layout, cols: number, rows: number) {
+  function tryOrder(p: Layout, order: Box[], preferTurn = false) {
     if (best?.tiles.length === 1) return
-    const bins = pack(boxes, p, cols, rows)
+    const bins = pack(order, p, preferTurn)
     if (!bins) return
     const layout = arrange(p, bins)
     if (!best || layout.tiles.length < best.tiles.length) best = layout
   }
-  tryGrid(probe, 1, 1)
+  tryOrder(probe, boxes)
   if (optimize) {
     const other = { ...settings, landscape: true }
     const probes = [probe]
@@ -236,27 +236,17 @@ export function packedLayout(
         probe.printableWidth - 60
     )
       probes.push(makeLayout(1, 1, other))
+    // Search only whole-sheet arrangements. A multi-sheet bin can save
+    // paper by cutting a fitting piece, even when no cut is necessary.
+    const longest = (b: Box) => Math.max(b.width, b.height)
+    const byLength = [...boxes].sort((a, b) => longest(b) - longest(a))
     for (const p of probes) {
-      if (p !== probe) tryGrid(p, 1, 1)
-      // Also consider the tight original arrangement, including interlocking pieces.
-      const x = Math.min(...boxes.map((b) => b.x)),
-        y = Math.min(...boxes.map((b) => b.y))
-      const width = Math.max(...boxes.map(right)) - x,
-        height = Math.max(...boxes.map(bottom)) - y
-      const bins = pack([{ x, y, width, height }], p, 1, 1)
-      if (bins) {
-        const candidate = arrange(p, bins)
-        if (!best || candidate.tiles.length < best.tiles.length)
-          best = candidate
+      if (p !== probe) tryOrder(p, boxes)
+      tryOrder(p, boxes, true)
+      if (boxes.length <= 250) {
+        tryOrder(p, byLength)
+        tryOrder(p, byLength, true)
       }
-      // Bound interactive search on text-heavy sheets with many small marks.
-      const limit = boxes.length > 250 ? 3 : 12
-      for (
-        let n = 2;
-        n <= Math.min(limit, (best?.tiles.length ?? 201) - 1);
-        n++
-      )
-        for (let c = 1; c <= n; c++) if (n % c === 0) tryGrid(p, c, n / c)
     }
   }
   if (!best)

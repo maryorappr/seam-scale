@@ -202,7 +202,7 @@ export function WorkspaceSidebar({
                   <p className="hint">
                     {project.printLayout === 'whole'
                       ? 'Keep pieces whole on one sheet whenever they fit. Pieces can turn 90° to save space.'
-                      : 'Tries both paper orientations and may split pieces to save sheets.'}{' '}
+                      : 'Tries both paper orientations and different arrangements. Only oversized pieces are tiled.'}{' '}
                     Check the PDF preview for touching pieces and loose
                     markings.
                   </p>

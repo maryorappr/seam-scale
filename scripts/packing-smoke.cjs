@@ -63,13 +63,13 @@ async function run() {
   )
   await select('pages')
   await until(
-    'document.querySelector(".export-meta").innerText.includes("2 pattern sheets")',
+    'document.querySelector(".export-meta").innerText.includes("3 pattern sheets")',
   )
   await click('.preview-export')
   await until(
-    'document.querySelectorAll(".pdf-page-list>button").length===3 && !document.querySelector(".save-preview").disabled',
+    'document.querySelectorAll(".pdf-page-list>button").length===4 && !document.querySelector(".save-preview").disabled',
   )
-  for (const i of [2, 3]) {
+  for (const i of [2, 3, 4]) {
     await click('.pdf-page-list button:nth-child(' + i + ')')
     await until(
       `document.querySelector(".pdf-sheet:nth-child(${i}) canvas")?.width>0 && !document.querySelector(".save-preview").disabled`,
@@ -82,7 +82,7 @@ async function run() {
   await until('!document.querySelector(".pdf-preview")')
   assert.equal(
     (await PDFDocument.load(await fs.readFile(out))).getPageCount(),
-    3,
+    4,
   )
   await select('standard')
   await until(
@@ -90,15 +90,13 @@ async function run() {
   )
   // A wide offset piece must turn once, retaining both physical dimensions.
   const wide = await PDFDocument.create()
-  wide
-    .addPage([420 * P, 320 * P])
-    .drawRectangle({
-      x: 100 * P,
-      y: 90 * P,
-      width: 230 * P,
-      height: 80 * P,
-      color: rgb(0, 0, 1),
-    })
+  wide.addPage([420 * P, 320 * P]).drawRectangle({
+    x: 100 * P,
+    y: 90 * P,
+    width: 230 * P,
+    height: 80 * P,
+    color: rgb(0, 0, 1),
+  })
   file = path.join(profile, 'wide.pdf')
   await fs.writeFile(file, await wide.save())
   await click('.import')

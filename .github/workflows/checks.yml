@@ -57,6 +57,8 @@ jobs:
         run: node scripts/electron.mjs scripts/canvas-tools-smoke.cjs
       - name: Test joined pattern editing, diagram list and wand selection
         run: node scripts/electron.mjs scripts/piece-editor-smoke.cjs
+      - name: Check whole pieces, rotated dimensions and blank removal in rendered PDFs
+        run: node scripts/electron.mjs scripts/packing-smoke.cjs
       - name: PES import, resizing, hoop fit and export regression
         run: node scripts/electron.mjs scripts/embroidery-smoke.cjs
       - name: Build portable application

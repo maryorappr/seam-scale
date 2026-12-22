@@ -4,7 +4,7 @@ Resize sewing patterns and print them on your home printer.
 
 ## Download and open
 
-Get Seam & Scale from [GitHub Releases](https://github.com/maryorappr/stitchscale/releases). Look under **Assets** for your download.
+Get Seam & Scale from [GitHub Releases](https://github.com/maryorappr/seam-scale/releases/latest). Look under **Assets** for your download.
 
 - **Windows (64-bit)**. Double-click the `Windows-x64.exe` download.
 - **macOS 13 or later**. Choose `macOS-arm64.dmg` for an Apple silicon Mac or `macOS-x64.dmg` for an Intel Mac. Open the disk image and drag Seam & Scale into **Applications**. If macOS blocks the first launch, follow [Apple’s Open Anyway instructions](https://support.apple.com/en-us/102445).
@@ -23,7 +23,7 @@ In **Print → Print layout**, choose how to use Letter or A4 paper. The choice 
 
 - **Standard** keeps the existing page layout and tiling rules.
 - **Reduce whitespace** arranges pieces closer together. Each piece that fits inside the margins stays on one sheet, turning 90° if needed. Larger pieces use the specified print overlap.
-- **Optimize for fewer pages** compares portrait and landscape layouts. It can split pieces to save sheets.
+- **Optimize for fewer pages** compares portrait and landscape layouts. It tries different arrangements and splits only pieces too large for one sheet.
 
 Both options preserve the requested scale and work on each template independently. Join tiled source pages before arranging pieces. The Print tab shows the arrangement. Use **Preview PDF** to check loose markings, touching outlines and scans with dark backgrounds. These can be read as separate marks or as a single large piece. Return to **Standard** to preserve every original position.
 

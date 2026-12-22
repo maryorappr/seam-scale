@@ -26,7 +26,7 @@ it('keeps an offset piece whole after scaling and quarter-turns it if needed', a
   ).toBe('whole')
 })
 
-it('saves a sheet by splitting three large squares only in page mode', async () => {
+it('keeps three fitting squares intact even when splitting would save a sheet', async () => {
   const doc = {
     ...emptyDocument(),
     patterns: [{ ...(await demoPattern()), width: 900 }],
@@ -38,7 +38,7 @@ it('saves a sheet by splitting three large squares only in page mode', async () 
   expect(documentPrintPlan(doc, boxes).layouts[0].tiles).toHaveLength(3)
   const pages = documentPrintPlan({ ...doc, printLayout: 'pages' }, boxes)
     .layouts[0]
-  expect(pages.tiles).toHaveLength(2)
+  expect(pages.tiles).toHaveLength(3)
   expect(pages.placements).toHaveLength(3)
 })
 
@@ -161,32 +161,34 @@ it('never increases whole-mode sheet count and never splits a fitting piece acro
           regions,
         ]).layouts[0]
         expect(pages.tiles.length).toBeLessThanOrEqual(whole.tiles.length)
-        expect(new Set(whole.tiles.map((t) => t.label)).size).toBe(
-          whole.tiles.length,
-        )
-        expect(whole.placements).toHaveLength(regions.length)
-        for (const p of whole.placements!) {
-          const w = p.rotated ? p.height : p.width,
-            h = p.rotated ? p.width : p.height
-          const hits = whole.tiles.filter(
-            (t) =>
-              p.dx < t.x + t.width - 1e-6 &&
-              p.dy < t.y + t.height - 1e-6 &&
-              p.dx + w > t.x + 1e-6 &&
-              p.dy + h > t.y + 1e-6,
+        for (const layout of [whole, pages]) {
+          expect(new Set(layout.tiles.map((t) => t.label)).size).toBe(
+            layout.tiles.length,
           )
-          expect(hits.length).toBeGreaterThan(0)
-          const fits = (a: number, b: number) =>
-            a <= whole.printableWidth && b <= whole.printableHeight
-          if (fits(w, h) || fits(h, w)) expect(hits).toHaveLength(1)
-          for (const q of whole.placements!) {
-            if (p === q) continue
-            expect(
-              p.dx + w <= q.dx + 1e-6 ||
-                p.dy + h <= q.dy + 1e-6 ||
-                q.dx + (q.rotated ? q.height : q.width) <= p.dx + 1e-6 ||
-                q.dy + (q.rotated ? q.width : q.height) <= p.dy + 1e-6,
-            ).toBe(true)
+          expect(layout.placements).toHaveLength(regions.length)
+          for (const p of layout.placements!) {
+            const w = p.rotated ? p.height : p.width,
+              h = p.rotated ? p.width : p.height
+            const hits = layout.tiles.filter(
+              (t) =>
+                p.dx < t.x + t.width - 1e-6 &&
+                p.dy < t.y + t.height - 1e-6 &&
+                p.dx + w > t.x + 1e-6 &&
+                p.dy + h > t.y + 1e-6,
+            )
+            expect(hits.length).toBeGreaterThan(0)
+            const fits = (a: number, b: number) =>
+              a <= layout.printableWidth && b <= layout.printableHeight
+            if (fits(w, h) || fits(h, w)) expect(hits).toHaveLength(1)
+            for (const q of layout.placements!) {
+              if (p === q) continue
+              expect(
+                p.dx + w <= q.dx + 1e-6 ||
+                  p.dy + h <= q.dy + 1e-6 ||
+                  q.dx + (q.rotated ? q.height : q.width) <= p.dx + 1e-6 ||
+                  q.dy + (q.rotated ? q.width : q.height) <= p.dy + 1e-6,
+              ).toBe(true)
+            }
           }
         }
       }
