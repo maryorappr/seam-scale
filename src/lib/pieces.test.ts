@@ -38,3 +38,26 @@ it('maps a named piece crossing source pages into clipped fragments with positio
     ),
   ).toEqual([])
 })
+
+it('uses the first source page and clips a piece crossing the left boundary when parts are absent', () => {
+  const pattern = {
+    width: 100,
+    height: 100,
+    sourcePages: [16, 17],
+  } as Pattern
+  const piece: PatternPiece = {
+    id: 'edge',
+    name: 'Edge',
+    patternIndex: 0,
+    notes: '',
+    region: { x: -10, y: 20, width: 30, height: 40 },
+  }
+
+  expect(pieceFragments(piece, pattern)).toEqual([
+    {
+      sourcePage: 16,
+      sourceRegion: { x: 0, y: 20, width: 20, height: 40 },
+      piecePosition: { x: 10, y: 0 },
+    },
+  ])
+})
