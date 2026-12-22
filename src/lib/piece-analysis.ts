@@ -103,7 +103,13 @@ export function vectorOverlap(
           return []
         const slope = (b[across] - a[across]) / (b[axis] - a[axis])
         if (Math.abs(slope) < 0.05 || Math.abs(slope) > 10) return []
-        return [{ slope, intercept: a[across] + slope * (boundary - a[axis]) }]
+        return [
+          {
+            key: key([a, b]),
+            slope,
+            intercept: a[across] + slope * (boundary - a[axis]),
+          },
+        ]
       })
     const left = crossing(first),
       right = crossing(second)
@@ -115,7 +121,8 @@ export function vectorOverlap(
             Math.round(((a.intercept - b.intercept) / a.slope) * 100) / 100
           if (shift < 0.1 || shift >= span / 2) continue
           const support = votes.get(shift) ?? new Set()
-          support.add('crossing' + a.intercept.toFixed(1))
+          // A full path can also hit the clip edge. Give that stroke only one vote.
+          support.add(a.key)
           votes.set(shift, support)
         }
   }
@@ -475,8 +482,12 @@ export async function analyzePieces(
           captions.filter((c) => inside(c.point, outline)).map((c) => c.label),
         ),
       ]
-      if (names.length > 0 && names.length <= 2)
-        art.names!.set(outline, names.join(' '))
+      // Leave oversized labels unnamed so the workspace assigns a unique
+      // numbered name that the project reader can reopen.
+      if (names.length > 0 && names.length <= 2) {
+        const name = names.join(' ')
+        if (name.length <= 200) art.names!.set(outline, name)
+      }
     }
     art.outlines.push(...outlines)
     for (const line of marks) art.marks.push(line)
@@ -491,9 +502,17 @@ export function joinIndicators(ring: Point[], joins: Segment[]) {
   const points: Point[] = []
   for (const [a, b] of joins) {
     const axis = a.x === b.x ? 'x' : 'y'
+    // A corner or a flat side on the seam is not a crossing. Count a
+    // run of on-seam vertices once, only if it exits on the other page.
+    const side = (p: Point) =>
+      Math.abs(p[axis] - a[axis]) < 1e-6 ? 0 : Math.sign(p[axis] - a[axis])
+    const last = ring.findLast((p) => side(p))
+    if (!last) continue
+    let prior = side(last)
     for (const [p, q] of edges(ring)) {
-      if (p[axis] < a[axis] === q[axis] < a[axis]) continue
-      const t = (a[axis] - p[axis]) / (q[axis] - p[axis])
+      if (side(p)) prior = side(p)
+      if (!side(q) || prior === side(q)) continue
+      const t = side(p) ? (a[axis] - p[axis]) / (q[axis] - p[axis]) : 0
       const x = p.x + t * (q.x - p.x),
         y = p.y + t * (q.y - p.y)
       if (
