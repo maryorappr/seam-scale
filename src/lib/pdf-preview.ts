@@ -8,6 +8,7 @@ import {
 } from './piece-composition'
 import type { PatternPiece } from './document'
 import { artworkBoxes } from './artwork-boxes'
+import { outlineBounds } from './piece-artwork'
 import { printArtwork } from './print-artwork'
 import type { Pattern } from './pattern'
 import { materializePattern } from './pattern'
@@ -131,19 +132,15 @@ export async function findArtwork(pattern: Pattern, pieces: PatternPiece[]) {
         known.push(piece.region)
         continue
       }
-      // Fill the traced shape only in the detection image. An enclosing
-      // rectangle would fuse neighboring pieces nested in its concavities.
+      // Keep each outline's identity, even if adjacent strokes share pixels.
       const placement = piecePlacement(piece)
       const transform = pieceChangesArtwork(piece)
         ? pieceTransform(placement)
         : null
-      ctx.beginPath()
-      for (const point of placement.outline) {
-        const { x, y } = transform ? piecePoint(point, transform) : point
-        ctx.lineTo(x * ppm, y * ppm)
-      }
-      ctx.fillStyle = 'black'
-      ctx.fill()
+      const outline = transform
+        ? placement.outline.map((point) => piecePoint(point, transform))
+        : placement.outline
+      known.push({ ...outlineBounds(outline), outline })
     }
     return artworkBoxes(
       ctx.getImageData(0, 0, canvas.width, canvas.height).data,

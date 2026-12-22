@@ -1,8 +1,53 @@
 import { artworkBoxes } from './artwork-boxes'
+import { edges } from './contours'
+import { detectLines } from './piece-analysis'
+import { outlineBounds } from './piece-artwork'
 import { expect, it } from 'vitest'
 import { emptyDocument } from './document'
 import { demoPattern } from './pattern'
 import { documentPrintPlan, encodeProject, decodeProject } from './project-file'
+
+it.each([0, 0.5])(
+  'keeps detected squares separate across a %s mm gap',
+  async (gap) => {
+    const starts = [10, 140 + gap]
+    const lines = starts.flatMap((a) =>
+      edges([
+        { x: a, y: a },
+        { x: a + 130, y: a },
+        { x: a + 130, y: a + 130 },
+        { x: a, y: a + 130 },
+      ]),
+    )
+    const rings = detectLines(lines, 300, 300)
+    expect(rings).toHaveLength(2)
+    const pixels = new Uint8ClampedArray(1800 * 1800 * 4).fill(255)
+    for (const a of starts) {
+      for (let i = a * 6; i < (a + 130) * 6; i++) {
+        for (const j of [a * 6, (a + 130) * 6 - 1]) {
+          pixels[(i * 1800 + j) * 4] = 0
+          pixels[(j * 1800 + i) * 4] = 0
+        }
+      }
+    }
+    const known = rings.map((outline) => ({
+      ...outlineBounds(outline),
+      outline,
+    }))
+    const regions = artworkBoxes(pixels, 1800, 1800, 6, known)
+    expect(regions).toHaveLength(2)
+    const pattern = { ...(await demoPattern()), width: 300, height: 300 }
+    for (const printLayout of ['whole', 'pages'] as const) {
+      const doc = { ...emptyDocument(), patterns: [pattern], printLayout }
+      const [plan] = documentPrintPlan(doc, [regions]).layouts
+      expect(plan.tiles).toHaveLength(2)
+      expect(plan.placements?.map((p) => [p.width, p.height])).toEqual([
+        [130, 130],
+        [130, 130],
+      ])
+    }
+  },
+)
 
 it('keeps an offset piece whole after scaling and quarter-turns it if needed', async () => {
   const pattern = await demoPattern()

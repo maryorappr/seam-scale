@@ -1,4 +1,42 @@
 import type { Box } from './packing'
+import type { CanvasPoint } from './measurement'
+
+type Region = Box & { outline?: CanvasPoint[] }
+
+// Fill the interior of each traced polygon with its own label. Scan across
+// cell centers so two shapes meeting at a vertex don't share a cell.
+function labelRegion(
+  b: Region,
+  id: number,
+  cells: Int32Array,
+  cols: number,
+  rows: number,
+  unit: number,
+) {
+  const column = (x: number) =>
+    Math.max(0, Math.min(cols - 2, Math.ceil(x / unit - 0.5)))
+  const start = Math.max(0, Math.ceil(b.y / unit - 0.5))
+  const end = Math.min(rows - 2, Math.ceil((b.y + b.height) / unit - 0.5))
+  const ring = b.outline
+  for (let row = start; row < end; row++) {
+    const offset = (row + 1) * cols + 1
+    if (!ring) {
+      cells.fill(id, offset + column(b.x), offset + column(b.x + b.width))
+      continue
+    }
+    const y = (row + 0.5) * unit
+    const cuts: number[] = []
+    let a = ring[ring.length - 1]
+    for (const p of ring) {
+      if (a.y > y !== p.y > y)
+        cuts.push(a.x + ((y - a.y) * (p.x - a.x)) / (p.y - a.y))
+      a = p
+    }
+    cuts.sort((a, b) => a - b)
+    for (let i = 1; i < cuts.length; i += 2)
+      cells.fill(id, offset + column(cuts[i - 1]), offset + column(cuts[i]))
+  }
+}
 
 // Use the raster only to locate artwork. Keep all PDF strokes, images and
 // text in the original form when placing each crop.
@@ -7,7 +45,7 @@ export function artworkBoxes(
   width: number,
   height: number,
   ppm: number,
-  known: Box[],
+  known: Region[],
 ) {
   const step = Math.max(1, Math.round(ppm))
   // A white border gives exterior flood fill a starting point even when ink
@@ -22,18 +60,10 @@ export function artworkBoxes(
     for (let x = 0, i = y * width * 4; x < width; x++, i += 4)
       if (visible(i)) cells[row + Math.floor(x / step)] = -1
   }
-  // Explicit regions keep disconnected marks together.
-  for (const b of known) {
-    const x = Math.max(0, Math.floor((b.x * ppm) / step)),
-      end = Math.min(cols - 2, Math.ceil(((b.x + b.width) * ppm) / step))
-    if (x >= end) continue
-    for (
-      let y = Math.max(0, Math.floor((b.y * ppm) / step));
-      y < Math.min(rows - 2, ((b.y + b.height) * ppm) / step);
-      y++
-    )
-      cells.fill(-1, (y + 1) * cols + x + 1, (y + 1) * cols + end + 1)
-  }
+  const boxes: Box[] = known.map((b, i) => {
+    labelRegion(b, i + 1, cells, cols, rows, step / ppm)
+    return { x: b.x, y: b.y, width: b.width, height: b.height }
+  })
   // Four-connected background leaves the inside of even a diagonal
   // outline attached to its enclosing piece.
   const stack = [0]
@@ -48,7 +78,53 @@ export function artworkBoxes(
       }
   }
   const neighbors = [...adjacent, -cols - 1, -cols + 1, cols - 1, cols + 1]
-  const boxes: Box[] = []
+  // Grow all known regions simultaneously into touching ink. Include the
+  // outer halves of strokes in the crop without joining distinct labels.
+  if (known.length) {
+    for (let i = 0; i < cells.length; i++) {
+      if (cells[i] > 0 && neighbors.some((delta) => cells[i + delta] === -1))
+        stack.push(i)
+    }
+    for (let i = 0; i < stack.length; i++) {
+      const index = stack[i]
+      for (const delta of neighbors) {
+        const next = index + delta
+        if (cells[next] !== -1) continue
+        cells[next] = cells[index]
+        stack.push(next)
+      }
+    }
+    stack.length = 0
+    for (let index = 0; index < cells.length; index++) {
+      const id = cells[index]
+      if (id <= 0) continue
+      const b = boxes[id - 1]
+      const x = ((index % cols) - 1) * step,
+        y = (Math.floor(index / cols) - 1) * step
+      if (
+        x >= b.x * ppm &&
+        y >= b.y * ppm &&
+        x + step <= (b.x + b.width) * ppm &&
+        y + step <= (b.y + b.height) * ppm
+      )
+        continue
+      const right = b.x + b.width,
+        bottom = b.y + b.height
+      let l = b.x,
+        t = b.y,
+        r = right,
+        d = bottom
+      for (let j = y; j < Math.min(y + step, height); j++)
+        for (let k = x; k < Math.min(x + step, width); k++) {
+          if (!visible((j * width + k) * 4)) continue
+          l = Math.min(l, k / ppm)
+          t = Math.min(t, j / ppm)
+          r = Math.max(r, (k + 1) / ppm)
+          d = Math.max(d, (j + 1) / ppm)
+        }
+      Object.assign(b, { x: l, y: t, width: r - l, height: d - t })
+    }
+  }
   for (let start = 0; start < cells.length; start++) {
     if (cells[start] !== -1) continue
     const id = boxes.length + 1

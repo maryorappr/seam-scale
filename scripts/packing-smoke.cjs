@@ -124,6 +124,33 @@ async function run() {
   console.log(
     'Rotated PDF passed. Measured 80 by 230 mm in the rendered sheet.',
   )
+  const touching = await PDFDocument.create()
+  const pair = touching.addPage([300 * P, 300 * P])
+  for (const offset of [10, 140]) {
+    pair.drawRectangle({
+      x: offset * P,
+      y: (170 - offset) * P,
+      width: 130 * P,
+      height: 130 * P,
+      borderColor: rgb(0, 0, 0),
+      borderWidth: 0.2 * P,
+    })
+  }
+  file = path.join(profile, 'touching.pdf')
+  await fs.writeFile(file, await touching.save())
+  await click('.import')
+  await until(
+    'document.querySelector(".source strong").textContent==="touching.pdf"',
+  )
+  await click('#tab-pieces')
+  await until('document.querySelectorAll(".piece-row").length===2')
+  await click('#tab-print')
+  for (const mode of ['whole', 'pages']) {
+    await select(mode)
+    await until(
+      'document.querySelectorAll(".packed-piece").length===2 && document.querySelector(".export-meta").innerText.includes("2 pattern sheets")',
+    )
+  }
   console.log(
     'Packed PDF passed. Scaled artwork, both modes, blank detection, rendered ink and saved sheet count.',
   )
