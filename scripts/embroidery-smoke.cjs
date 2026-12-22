@@ -75,6 +75,7 @@ async function run() {
   await setField(hoopWidth, 10)
   await setField('.embroidery-hoop label:last-child input', 5)
   assert.match(await hoopStatus(), /exceed this field/)
+  assert.equal(await js("document.querySelector('.save-pes').disabled"), true)
   await setField(hoopWidth, 12)
   assert.match(await hoopStatus(), /fit when centered/)
   await js(`{
@@ -131,6 +132,7 @@ async function run() {
   assert.match(await hoopStatus(), /exceed this field/)
   await setField(hoopWidth, '')
   assert.match(await hoopStatus(), /usable width and height/)
+  assert.equal(await js("document.querySelector('.save-pes').disabled"), true)
   assert.equal(await js("!!document.querySelector('.hoop-limits')"), false)
   await setField(hoopWidth, 12)
   await js(`{
@@ -187,6 +189,16 @@ async function run() {
     )) !== 'travel.pes'
   )
     await new Promise((resolve) => setTimeout(resolve, 50))
+  // This jump is encodable in PES, but the entered field cannot contain it.
+  assert.equal(
+    await js("!!document.querySelector('.embroidery [role=alert]')"),
+    false,
+  )
+  assert.equal(await js("document.querySelector('.save-pes').disabled"), true)
+  assert.match(await hoopStatus(), /travel exceeds/i)
+  await js("document.querySelector('.fit-embroidery-hoop').click()")
+  assert.match(await hoopStatus(), /fit when centered/)
+  assert.equal(await js("document.querySelector('.save-pes').disabled"), false)
   await setField('.embroidery input[type=number]', 150)
   assert.match(
     await js("document.querySelector('.embroidery [role=alert]').innerText"),
@@ -194,7 +206,44 @@ async function run() {
   )
   assert.equal(await js("document.querySelector('.save-pes').disabled"), true)
   assert.equal(await js("!!document.querySelector('.embroidery canvas')"), true)
+  assert.match(await hoopStatus(), /travel exceeds/i)
+  await js(`{
+    const input=document.querySelector('.embroidery input[type=file]')
+    const design=new Uint8Array(550+9+456)
+    design.set(new TextEncoder().encode('#PES0001'))
+    design[8]=22
+    design.set([76,65,58],22)
+    design.set([6,38],56)
+    design[71]=5
+    design.set([25,0,0,49,255,240],536)
+    design.set([40,0,0x90,60,0x90,0,40,0,255],550)
+    const files=new DataTransfer()
+    files.items.add(new File([design],'pair.pes'))
+    input.files=files.files
+    input.dispatchEvent(new Event('change',{bubbles:true}))
+  }`)
+  while (!(await js("!!document.querySelector('.pes-passes select')")))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  assert.match(await hoopStatus(), /exceed this field/)
+  await js(`{
+    const motif=document.querySelector('.pes-passes select')
+    motif.value='1'
+    motif.dispatchEvent(new Event('change',{bubbles:true}))
+  }`)
   assert.match(await hoopStatus(), /fit when centered/)
+  assert.deepEqual(
+    await js(
+      "[...document.querySelectorAll('.pes-pass-list input')].map(input => input.checked)",
+    ),
+    [false, true],
+  )
+  const part = await savePes('motif.pes')
+  assert.equal(part.suggestedName, 'pair-part-2-100pct.pes')
+  assert.equal(part.data.readUInt16LE(22 + 520), 40)
+  assert.deepEqual(
+    [...part.data.subarray(550, 561)],
+    [0x9f, 0xec, 0x90, 0, 40, 0, 0xa0, 0, 0xa0, 0, 255],
+  )
   console.log(
     'PES import recovery, orientation-specific hoop maxima, rotated download, recalculation, density and underlay passed',
   )

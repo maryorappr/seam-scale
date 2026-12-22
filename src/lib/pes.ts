@@ -118,12 +118,18 @@ export function writePes(
 ) {
   const { minX, maxX, minY, maxY, changes, stitchBounds } = inspectMoves(moves)
   if (
+    moves.length > maxMoves ||
     !stitchBounds ||
     maxX - minX > 65535 ||
     maxY - minY > 65535 ||
     changes !== design.header[48]
   )
     invalid()
+  if (
+    stitchBounds.minX === stitchBounds.maxX &&
+    stitchBounds.minY === stitchBounds.maxY
+  )
+    throw new Error('All stitches land on one point. Increase the scale.')
   const data: number[] = []
   function axis(delta: number, flag: number) {
     if (delta < -2048 || delta > 2047)

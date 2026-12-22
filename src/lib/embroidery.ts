@@ -128,6 +128,23 @@ export function inspectMoves(moves: readonly Move[]) {
   }
 }
 
+// The preview centers the stitches. Include the origin and every travel
+// command without shifting that center to the middle of an asymmetric jump.
+export function commandField(stats: Bounds & { stitchBounds: Bounds | null }) {
+  const sewn = stats.stitchBounds
+  if (!sewn) return null
+  const centerX = (sewn.minX + sewn.maxX) / 2
+  const centerY = (sewn.minY + sewn.maxY) / 2
+  const halfWidth = Math.max(centerX - stats.minX, stats.maxX - centerX)
+  const halfHeight = Math.max(centerY - stats.minY, stats.maxY - centerY)
+  return {
+    minX: centerX - halfWidth,
+    maxX: centerX + halfWidth,
+    minY: centerY - halfHeight,
+    maxY: centerY + halfHeight,
+  }
+}
+
 export function centeredHoopFit(
   bounds: Bounds,
   widthMm: number,
