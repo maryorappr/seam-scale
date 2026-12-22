@@ -15,6 +15,7 @@ import { MM_TO_PT as P } from './layout'
 import { gridGeometry, seamCuts } from './grid'
 import { materializePattern } from './pattern'
 import { nearestVectorPoint, pathSegments, type Segment } from './vector-lines'
+import { pieceFragments } from './pieces'
 
 it('meets the measured distance and preserves independent axis proportions', () => {
   const a = { x: 2, y: 5 }
@@ -149,3 +150,125 @@ it('clips and saves a polygon spanning two source pages with independent size me
   expect(formOps.some((ins) => ins.includes('1 0 0 rg'))).toBe(true)
   expect(formOps.some((ins) => ins.includes('0 0 1 rg'))).toBe(true)
 })
+
+it('clips a single outline across four source pages with literal fragment offsets', async () => {
+  const pdf = await PDFDocument.create()
+  for (let i = 0; i < 4; i++)
+    pdf.addPage([100 * P, 100 * P]).drawText(String(i))
+  const [prepared] = await preparePages(await pdf.save(), [1, 2, 3, 4], {
+    mode: 'grid',
+    columns: 2,
+    trim: 0,
+    overlap: 0,
+  })
+  const pattern = { ...prepared, name: 'Four pages', preview: '' }
+  const piece = {
+    id: 'four',
+    name: 'Four',
+    patternIndex: 0,
+    notes: '',
+    region: { x: 80, y: 80, width: 40, height: 40 },
+  }
+  expect(pieceFragments(piece, pattern)).toEqual([
+    {
+      sourcePage: 1,
+      sourceRegion: {
+        x: 80,
+        y: 80,
+        width: expect.closeTo(20, 9),
+        height: expect.closeTo(20, 9),
+      },
+      piecePosition: { x: 0, y: 0 },
+    },
+    {
+      sourcePage: 2,
+      sourceRegion: {
+        x: 0,
+        y: 80,
+        width: expect.closeTo(20, 9),
+        height: expect.closeTo(20, 9),
+      },
+      piecePosition: { x: expect.closeTo(20, 9), y: 0 },
+    },
+    {
+      sourcePage: 3,
+      sourceRegion: {
+        x: 80,
+        y: 0,
+        width: expect.closeTo(20, 9),
+        height: expect.closeTo(20, 9),
+      },
+      piecePosition: { x: 0, y: expect.closeTo(20, 9) },
+    },
+    {
+      sourcePage: 4,
+      sourceRegion: {
+        x: 0,
+        y: 0,
+        width: expect.closeTo(20, 9),
+        height: expect.closeTo(20, 9),
+      },
+      piecePosition: { x: expect.closeTo(20, 9), y: expect.closeTo(20, 9) },
+    },
+  ])
+})
+
+it('accepts concave outlines but rejects zero-area, duplicate, nonfinite and crossing outlines', () => {
+  const region = { x: 0, y: 0, width: 10, height: 10 }
+  const concave = [
+    { x: 0, y: 0 },
+    { x: 10, y: 0 },
+    { x: 5, y: 5 },
+    { x: 10, y: 10 },
+    { x: 0, y: 10 },
+  ]
+  expect(validOutline(concave, region)).toBe(true)
+  for (const points of [
+    [],
+    concave.slice(0, 2),
+    [
+      { x: 0, y: 0 },
+      { x: 5, y: 5 },
+      { x: 10, y: 10 },
+    ],
+    [concave[0], concave[0], ...concave.slice(1)],
+    [{ x: NaN, y: 0 }, ...concave.slice(1)],
+    [
+      { x: 0, y: 0 },
+      { x: 10, y: 10 },
+      { x: 10, y: 0 },
+      { x: 0, y: 10 },
+    ],
+  ])
+    expect(validOutline(points, region)).toBe(false)
+})
+
+it.each(['x', 'y'] as const)(
+  'splits a %s overlap once after negative-origin registration',
+  (axis) => {
+    const cells = [1, 2].map((page) => ({
+      page,
+      width: 100,
+      height: 100,
+      bytes: new Uint8Array(),
+    }))
+    const options = {
+      mode: 'grid' as const,
+      columns: axis === 'x' ? 2 : 1,
+      trim: 0,
+      overlap: 20,
+      offsets: { 1: { x: -10, y: -10 }, 2: { x: -10, y: -10 } },
+    }
+    const { parts } = gridGeometry(cells, options)
+    const cuts = seamCuts(parts, [{ first: 1, second: 2, axis }])
+    expect(parts[0].x).toBe(0)
+    expect(parts[0].y).toBe(0)
+    const first = cuts.get(1)![0],
+      second = cuts.get(2)![0]
+    expect(first[axis]).toBe(90)
+    expect(second[axis]).toBe(80)
+    const span = axis === 'x' ? 'width' : 'height'
+    expect(first[span]).toBe(10)
+    expect(second[span]).toBe(10)
+  },
+)

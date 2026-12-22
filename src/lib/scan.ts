@@ -32,14 +32,21 @@ export function rotatedScanBounds(
 
 export function scanProposal(
   scan: Scan,
-  [a, b]: CanvasPoint[],
+  points: CanvasPoint[],
   target: number | undefined,
 ): ScanTransform {
+  if (
+    points.length !== 2 ||
+    points.some((p) => !p || !Number.isFinite(p.x) || !Number.isFinite(p.y))
+  )
+    throw new Error('Choose two different points on the scan.')
+  const [a, b] = points
   const dx = b.x - a.x
   const dy = b.y - a.y
   const distance = Math.hypot(dx, dy)
-  if (distance < 0.01)
+  if (!Number.isFinite(distance) || distance < 0.01)
     throw new Error('Choose two different points on the scan.')
+  scanSize(scan, scan)
   let transform: ScanTransform
   if (target !== undefined) {
     if (!Number.isFinite(target) || target <= 0)
@@ -65,6 +72,17 @@ export function scanProposal(
 }
 
 export function scanSize(scan: Scan, transform: ScanTransform) {
+  if (
+    !Number.isFinite(scan.width) ||
+    !Number.isFinite(scan.height) ||
+    scan.width <= 0 ||
+    scan.height <= 0 ||
+    !Number.isFinite(transform.factor) ||
+    transform.factor <= 0 ||
+    !Number.isFinite(transform.angle) ||
+    Math.abs(transform.angle) > 180
+  )
+    throw new Error('The scan dimensions are outside the supported range.')
   const bounds = rotatedScanBounds(
     scan.width * transform.factor,
     scan.height * transform.factor,

@@ -12,7 +12,7 @@ const { start } = require('../electron/main.cjs')
 const timeout = setTimeout(() => {
   console.error('Canvas tools timed out')
   app.exit(1)
-}, 90000)
+}, 180000)
 
 async function run() {
   const pdf = await PDFDocument.create()
@@ -32,6 +32,7 @@ async function run() {
   mark(first, 30, 40, rgb(0, 1, 0))
   const input = path.join(profile, 'two-pages.pdf')
   const output = path.join(profile, 'piece.pdf')
+  const sheetOutput = path.join(profile, 'selected-sheet.pdf')
   const project = path.join(
     profile,
     'Projects',
@@ -40,13 +41,16 @@ async function run() {
   )
   await fs.writeFile(input, await pdf.save())
   let inputFile = input
+  let cancelOpen = false
+  let cancelSave = false
+  let savePath = output
   dialog.showOpenDialog = async () => ({
-    canceled: false,
-    filePaths: [inputFile],
+    canceled: cancelOpen,
+    filePaths: cancelOpen ? [] : [inputFile],
   })
   dialog.showSaveDialog = async () => ({
-    canceled: false,
-    filePath: output,
+    canceled: cancelSave,
+    filePath: cancelSave ? undefined : savePath,
   })
   const win = await start({ show: false })
   const web = win.webContents
@@ -80,12 +84,50 @@ async function run() {
     js(
       `(()=>{const e=document.querySelector(${JSON.stringify(selector)});Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,${JSON.stringify(String(value))});e.dispatchEvent(new Event('input',{bubbles:true}))})()`,
     )
-  await until('!!document.querySelector(".pattern-canvas")')
+  await until(
+    '!!document.querySelector(".pattern-canvas") && !document.querySelector(".import").disabled',
+  )
+  await js('window.confirm = () => true')
+  cancelOpen = true
+  await click('.import')
+  await until(
+    'document.querySelector(".status").textContent.includes("Open canceled") && !document.querySelector(".import").disabled',
+  )
+  cancelOpen = false
   await click('.import')
   await until('!!document.querySelector(".page-selector[open]")')
   await click('.select-tail')
   await click('.selector-apply')
   await until('document.querySelectorAll(".source-page").length===2')
+  const sourceName = await js(
+    'document.querySelector(".source strong").textContent',
+  )
+  const sourceDimensions = await js(
+    'document.querySelector(".pattern-readout span").textContent',
+  )
+  inputFile = path.join(profile, 'invalid.png')
+  await fs.writeFile(inputFile, 'not a PNG')
+  await click('.import')
+  await until(
+    'document.querySelector("[role=alert]")?.textContent.includes("valid PNG or JPEG") && !document.querySelector(".import").disabled',
+  )
+  assert.equal(
+    await js('document.querySelector(".source strong").textContent'),
+    sourceName,
+  )
+  assert.equal(
+    await js('document.querySelector(".pattern-readout span").textContent'),
+    sourceDimensions,
+  )
+  assert.equal(await js('document.querySelectorAll(".source-page").length'), 2)
+  inputFile = input
+  await click('.import')
+  await until('!!document.querySelector(".page-selector[open]")')
+  await click('.selector-cancel')
+  await until(
+    '!document.querySelector(".page-selector") && !document.querySelector(".import").disabled',
+  )
+  assert.equal(await js('document.querySelectorAll(".source-page").length'), 2)
   const canvasWidth = () =>
     js(
       'document.querySelector(".pattern-canvas").getBoundingClientRect().width',
@@ -114,9 +156,9 @@ async function run() {
   })()`)
   await button('Pan')
   await click('.fit-canvas')
-  const pick = (x, y, s = 1) =>
+  const pick = (x, y, s = 1, altKey = false) =>
     js(
-      `(()=>{const canvas=document.querySelector('.pattern-canvas');const p=new DOMPoint(10+${x * s},10+${y * s}).matrixTransform(canvas.getScreenCTM());document.querySelector('.point-picker rect').dispatchEvent(new MouseEvent('click',{clientX:p.x,clientY:p.y,bubbles:true}))})()`,
+      `(()=>{const canvas=document.querySelector('.pattern-canvas');const p=new DOMPoint(10+${x * s},10+${y * s}).matrixTransform(canvas.getScreenCTM());document.querySelector('.point-picker rect').dispatchEvent(new MouseEvent('click',{clientX:p.x,clientY:p.y,bubbles:true,altKey:${altKey}}))})()`,
     )
   await button('Align pages by marks')
   await pick(112, 50)
@@ -143,6 +185,29 @@ async function run() {
   await button('Resize by distance')
   await until('!!document.querySelector("#panel-1:not([hidden]) .canvas-tool")')
   await pick(30, 40)
+  await pick(30, 40)
+  await inputValue('[aria-label="Target distance"]', 90)
+  await until(
+    'document.querySelector(".canvas-tool [role=status]").textContent.includes("distinct")',
+  )
+  assert.equal(
+    await js('document.querySelector(".canvas-tool form button").disabled'),
+    true,
+  )
+  await button('Undo point')
+  await pick(90, 40)
+  await inputValue('[aria-label="Target distance"]', 0)
+  await until(
+    'document.querySelector(".canvas-tool [role=status]").textContent.includes("positive")',
+  )
+  assert.equal(await js('document.querySelector("#scale").value'), '100')
+  await js(
+    `document.querySelector('[aria-label="Target distance"]').dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))`,
+  )
+  await until('!document.querySelector(".canvas-tool")')
+  assert.equal(await js('document.querySelector("#scale").value'), '100')
+  await button('Resize by distance')
+  await pick(30, 40)
   await pick(90, 40)
   await inputValue('[aria-label="Target distance"]', 90)
   await button('Resize pattern')
@@ -164,6 +229,15 @@ async function run() {
     'document.querySelector(".point-picker polyline").getAttribute("points").split(",").map(Number)',
   )
   assert.ok(Math.abs(snapped[1] - 42.5) < 0.01)
+  await button('Undo point')
+  await pick(89, 43, 1, true)
+  const free = await js(
+    'document.querySelector(".point-picker polyline").getAttribute("points").split(",").map(Number)',
+  )
+  assert.ok(
+    Math.abs(free[1] - 43) < 0.01,
+    'Alt places a free point instead of snapping',
+  )
   await button('Undo point')
   await pick(78, 20)
   await pick(162, 20)
@@ -316,6 +390,14 @@ async function run() {
   assert.notEqual(await placementTransform(), rotated)
   await click('.redo-project')
   assert.equal(await placementTransform(), rotated)
+  await js(
+    `document.querySelector("${rotationHandle}").dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true, bubbles: true }))`,
+  )
+  await until(
+    `Number(document.querySelector("${rotationHandle}").getAttribute("aria-valuenow")) === 105`,
+  )
+  await click('.undo-project')
+  assert.equal(await placementTransform(), rotated)
   await click('.save-piece')
   await until(
     'document.querySelector(".status").textContent.includes("Saved piece.pdf")',
@@ -362,6 +444,32 @@ async function run() {
     newBlue: [0, 0, 255],
     reference: [0, 255, 0],
   })
+  cancelSave = true
+  await click('.save-sheet')
+  await until(
+    'document.querySelector(".status").textContent.includes("Save canceled") && !document.querySelector(".save-sheet").disabled',
+  )
+  assert.equal(await js('!!document.querySelector(".pdf-preview[open]")'), true)
+  cancelSave = false
+  savePath = path.join(profile, 'missing-directory', 'cannot-save.pdf')
+  await click('.save-sheet')
+  await until(
+    'document.querySelector(".pdf-preview [role=alert]")?.textContent.includes("ENOENT") && !document.querySelector(".save-sheet").disabled',
+  )
+  assert.equal(
+    await js('document.querySelector(".save-preview").disabled'),
+    false,
+  )
+  savePath = sheetOutput
+  await click('.save-sheet')
+  await until(
+    'document.querySelector(".pdf-preview footer [role=status]").textContent.includes("Saved ") && !document.querySelector(".save-sheet").disabled',
+  )
+  const selectedSheet = await PDFDocument.load(await fs.readFile(sheetOutput))
+  assert.equal(selectedSheet.getPageCount(), 1)
+  assert.ok(Math.abs(selectedSheet.getPage(0).getWidth() / P - 215.9) < 0.001)
+  assert.ok(Math.abs(selectedSheet.getPage(0).getHeight() / P - 279.4) < 0.001)
+  savePath = output
   await click('.save-preview')
   await until('!document.querySelector(".pdf-preview")')
   assert.ok(
@@ -473,8 +581,100 @@ async function run() {
       dimensions,
     )
   }
+  for (const orientation of [2, 6]) {
+    const jpeg = Buffer.from(
+      await js(`(() => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 80
+      canvas.height = 40
+      const context = canvas.getContext('2d')
+      context.fillStyle = 'red'
+      context.fillRect(0, 0, 40, 40)
+      context.fillStyle = 'blue'
+      context.fillRect(40, 0, 40, 40)
+      return canvas.toDataURL('image/jpeg', 1).split(',')[1]
+    })()`),
+      'base64',
+    )
+    // Synthetic big-endian EXIF IFD containing only the orientation tag.
+    const exif = Buffer.from([
+      255,
+      225,
+      0,
+      34,
+      69,
+      120,
+      105,
+      102,
+      0,
+      0,
+      77,
+      77,
+      0,
+      42,
+      0,
+      0,
+      0,
+      8,
+      0,
+      1,
+      1,
+      18,
+      0,
+      3,
+      0,
+      0,
+      0,
+      1,
+      0,
+      orientation,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+    ])
+    inputFile = path.join(profile, `orientation-${orientation}.jpg`)
+    await fs.writeFile(
+      inputFile,
+      Buffer.concat([jpeg.subarray(0, 2), exif, jpeg.subarray(2)]),
+    )
+    await click('#tab-pattern')
+    await click('.import')
+    await until(
+      `document.querySelector('.source strong')?.textContent === 'orientation-${orientation}.jpg' && !document.querySelector('.import').disabled`,
+    )
+    const result = await js(`(async () => {
+      const preview = document.querySelector('.pattern-canvas image')
+      const image = new Image()
+      image.src = preview.getAttribute('href')
+      await image.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = image.naturalWidth
+      canvas.height = image.naturalHeight
+      const context = canvas.getContext('2d')
+      context.drawImage(image, 0, 0)
+      const sample = (x, y) => [...context.getImageData(Math.round(x * canvas.width), Math.round(y * canvas.height), 1, 1).data].slice(0, 3)
+      return {
+        width: Number(preview.getAttribute('width')) * 96 / 25.4,
+        height: Number(preview.getAttribute('height')) * 96 / 25.4,
+        first: sample(0.25, 0.25), second: sample(0.75, 0.75),
+      }
+    })()`)
+    assert.ok(Math.abs(result.width - (orientation === 6 ? 40 : 80)) < 0.001)
+    assert.ok(Math.abs(result.height - (orientation === 6 ? 80 : 40)) < 0.001)
+    assert.ok(
+      (orientation === 2 ? showsBlue : showsRed)(result.first),
+      `EXIF ${orientation} first mark: ${result.first}`,
+    )
+    assert.ok(
+      (orientation === 2 ? showsRed : showsBlue)(result.second),
+      `EXIF ${orientation} second mark: ${result.second}`,
+    )
+  }
   console.log(
-    'Canvas tools passed, including vector snapping, overlap joins, and reopening calibrated, straightened PNG and JPEG scans.',
+    'Canvas tools passed, including cancellation, invalid inputs, save recovery, keyboard rotation, vector snapping/free Alt placement, overlap joins, and reopening calibrated PNG/JPEG scans with EXIF orientation.',
   )
 }
 

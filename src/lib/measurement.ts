@@ -18,8 +18,15 @@ export function scaleToDistance(
   targetMm: number,
 ) {
   const { scale, scaleY = scale } = settings
+  if (
+    [a.x, a.y, b.x, b.y, scale, scaleY].some((n) => !Number.isFinite(n)) ||
+    scale <= 0 ||
+    scaleY <= 0
+  )
+    throw Error('Choose finite points and positive width and height scales.')
   const current = pointDistance(a, b, scale, scaleY)
-  if (current < 0.001) throw Error('Choose two distinct points.')
+  if (!Number.isFinite(current) || current < 0.001)
+    throw Error('Choose two distinct points.')
   if (!Number.isFinite(targetMm) || targetMm <= 0)
     throw Error('Enter a positive target distance.')
   const multiplier = targetMm / current
