@@ -92,6 +92,29 @@ it('measures a rotated outline rather than the corners of its original crop', ()
   expect(Number(match[2])).toBeCloseTo((75 / Math.SQRT2) * 0.8, 8)
 })
 
+it('keeps independent template origins apart and excludes deleted shapes', () => {
+  const second = {
+    ...piece,
+    id: 'second',
+    patternIndex: 1,
+    position: { x: 600, y: 70 },
+    scalePercent: 100,
+  }
+  const { svg, count, width } = patternSvg(
+    {
+      ...emptyDocument(),
+      patterns: [pattern, pattern],
+      pieces: [piece, second, { ...piece, id: 'removed', removed: true }],
+    },
+    [],
+    { outline: true, seam: false, markings: false },
+  )
+  expect(count).toBe(2)
+  expect(width).toBeCloseTo(76.2 + 10 + 101.6, 8)
+  expect(svg.match(/<path /g)).toHaveLength(2)
+  expect(svg).toContain('M 86.2 0 L 187.8 0')
+})
+
 it('requires a valid trace and scale', () => {
   expect(() =>
     exportPieceSvg({ ...piece, outline: undefined }, emptyDocument()),

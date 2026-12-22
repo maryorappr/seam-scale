@@ -298,7 +298,7 @@ function App() {
             </button>
           </nav>
         )}
-        <ProjectToolbar workspace={workspace} />
+        <ProjectToolbar workspace={workspace} selectedPiece={selectedPiece} />
       </header>
       {workspace.projectFiles.libraryOpen && (
         <ProjectLibraryPage workspace={workspace} />

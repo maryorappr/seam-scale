@@ -1,10 +1,13 @@
 import type { useWorkspace } from '../hooks/useWorkspace'
+import type { PatternPiece } from '../lib/document'
 import { EmbroideryTool } from './EmbroideryTool'
 
 export function ProjectToolbar({
   workspace,
+  selectedPiece,
 }: {
   workspace: ReturnType<typeof useWorkspace>
+  selectedPiece?: PatternPiece
 }) {
   const { project, projectFiles, busy, selection, pdfPreview } = workspace
   const disabled =
@@ -72,7 +75,17 @@ export function ProjectToolbar({
           Close project
         </button>
       )}
-      <EmbroideryTool disabled={disabled} />
+      <EmbroideryTool
+        disabled={disabled}
+        piece={
+          selectedPiece && !projectFiles.libraryOpen
+            ? {
+                name: selectedPiece.name,
+                percent: selectedPiece.scalePercent ?? 100,
+              }
+            : undefined
+        }
+      />
       <button
         className="new-project import"
         disabled={disabled}

@@ -456,6 +456,14 @@ async function run() {
       '(()=>{const b=document.querySelector(".piece-highlight polygon").getBBox();return [b.width,b.height]})()',
     )
   const originalSize = await selectedBounds()
+  await js(require('./load-line-pes.cjs'))
+  await until('!!document.querySelector(".pes-piece input")')
+  await click('.pes-piece input')
+  const pesScale = 'document.querySelector(".embroidery input[type=number]")'
+  await until(pesScale + '.disabled && ' + pesScale + '.value === "150"')
+  await click('.pes-piece input')
+  await until('!' + pesScale + '.disabled && ' + pesScale + '.value === "150"')
+  await click('.embroidery-title button')
   let cutSvg
   async function review() {
     await click('.export-formats')

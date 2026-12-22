@@ -49,6 +49,10 @@ Use **Check size with a 2 in square** to save a separate reference at the curren
 
 ## Resize embroidery
 
+Select a piece in **Pieces** and apply its scale before opening **Embroidery**. Choose **Follow selected piece scale** to use that percentage for the PES design. Uncheck it to adjust the embroidery separately. The PES file stays separate from the saved pattern project.
+
+For designs with multiple passes, review the highlighted motif and adjust which passes belong together before exporting. A selected motif is centered on export. Check the listed offset if you need to reproduce its original placement.
+
 Open **Embroidery** and choose a PES file. Enter your machine’s usable stitch field in millimetres to compare maximum scales at **Original (0°)** and **90° clockwise**. The geometric limits are percentages of the original design size. Use **Orientation** to turn the preview and the exported stitches. Enter a scale directly or choose **Fit to hoop** to apply the geometric limit and adjust it if the regenerated stitches extend past the field.
 
 The dashed rectangle shows the usable field with the stitches centered. Check the fit status and design dimensions before choosing **Save PES copy**. Stitch regeneration is experimental. Review the inferred sections and test on scrap fabric before sewing your project.
