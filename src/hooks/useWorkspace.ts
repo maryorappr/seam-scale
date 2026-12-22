@@ -1,10 +1,10 @@
-import { shouldKeepTrimmedSheets } from '../lib/document'
+import { emptyDocument, shouldKeepTrimmedSheets } from '../lib/document'
 import { usePreferences } from './usePreferences'
 import type { Preferences } from '../lib/preferences'
 import { useProjectFiles } from './useProjectFiles'
 import { documentLayouts } from '../lib/project-file'
 import { useProjectDocument } from './useProjectDocument'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAlignment } from './useAlignment'
 import { useSheets } from './useSheets'
 import type { Layout } from '../lib/layout'
@@ -30,15 +30,38 @@ import {
 import type { PatternPiece } from '../lib/document'
 import { fromMm } from '../lib/units'
 import { importScan, scanProposal, transformScan } from '../lib/scan'
+import { type patternSvg, mmLabel } from '../lib/pattern-svg'
+import {
+  analyzePieces,
+  joinPattern,
+  type PieceArt,
+} from '../lib/piece-analysis'
+import { samePieceOutline } from '../lib/contours'
+import { followsPageFrame } from '../lib/page-furniture'
+
+function downloadFile(contents: Blob, filename: string) {
+  const url = URL.createObjectURL(contents)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.append(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
 
 export function useWorkspace() {
   const project = useProjectDocument()
   const preferences = usePreferences()
+  const [joiningPages, setJoiningPages] = useState(false)
+  const [reviewingSvg, setReviewingSvg] = useState(false)
   const [preferencesOpen, setPreferencesOpen] = useState(false)
-  const [showPieces, setShowPieces] = useState(false)
-  const [activeTab, setActiveTab] = useState<'Pattern' | 'Size' | 'Print'>(
-    'Pattern',
-  )
+  const [analysis, setAnalysis] = useState<
+    { pattern: Pattern; art: PieceArt }[]
+  >([])
+  const [activeTab, setActiveTab] = useState<
+    'Pattern' | 'Size' | 'Pieces' | 'Print'
+  >('Pattern')
   const {
     patterns,
     source,
@@ -89,16 +112,71 @@ export function useWorkspace() {
   const [busy, setBusy] = useState(true)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
-  const input = useRef<HTMLInputElement>(null)
+
+  const artwork = useMemo(() => analysis.map((entry) => entry.art), [analysis])
+  const pieceArt = analysis.find((item) => item.pattern === pattern)?.art
+  // Undo and library restores can bring back a different page geometry.
+  // Rebuild overlays without creating another undo entry.
+  useEffect(() => {
+    if (busy || activeTab !== 'Pieces' || !pattern || pieceArt) return
+    let cancelled = false
+    analyzePieces(
+      pattern,
+      pattern.autoJoin ?? true,
+      source,
+      project.layerVisibility,
+    )
+      .then((art) => {
+        if (!cancelled)
+          setAnalysis((previous) => [
+            ...previous.filter(
+              (item) =>
+                patterns.includes(item.pattern) && item.pattern !== pattern,
+            ),
+            { pattern, art },
+          ])
+      })
+      .catch(() => {
+        if (!cancelled)
+          setError('Could not read the artwork. Trace the piece manually.')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [
+    busy,
+    activeTab,
+    pattern,
+    patterns,
+    pieceArt,
+    source,
+    project.layerVisibility,
+  ])
 
   const projectFiles = useProjectFiles({
     project,
     busy,
     initialDefaults: preferences.ready ? preferences.value.defaults : null,
-    blocked: !!selection || !!pdfPreview || preferencesOpen,
+    blocked:
+      joiningPages ||
+      reviewingSvg ||
+      !!selection ||
+      !!pdfPreview ||
+      preferencesOpen,
     setBusy,
     setError,
     setMessage,
+    onPattern: load,
+    onOpen: () => {
+      setHighlightPages(undefined)
+      setSnapPages(undefined)
+      setZoom(100)
+      setActiveTab('Pattern')
+      setActivePattern(0)
+      setAnalysis([])
+      setSelectedPieceId(null)
+      setPieceScaleDraft(null)
+    },
     registerSource: (doc) => sources.current.add(doc),
   })
   useEffect(() => {
@@ -154,7 +232,7 @@ export function useWorkspace() {
     next: Pattern[],
     visibility: Record<string, boolean> = {},
   ) {
-    project.update({
+    const patch = {
       source: doc,
       selectedPages: pages,
       assembly: {
@@ -173,13 +251,14 @@ export function useWorkspace() {
         source !== doc ? preferences.value.defaults : project.document,
         options,
       ),
-    })
-    if (source !== doc) {
-      projectFiles.startNewProject()
-      setHighlightPages(undefined)
-      setSnapPages(undefined)
     }
-    setShowPieces(false)
+    if (source !== doc) {
+      project.reset({ ...emptyDocument(), ...patch })
+      project.markSaved(null)
+      projectFiles.startNewProject()
+    } else project.update(patch)
+    setAnalysis([])
+    setActiveTab('Pattern')
     setActivePattern(0)
     setSelection(null)
     setMessage(
@@ -210,9 +289,10 @@ export function useWorkspace() {
           keepSheets: false,
           retileAt100: true,
         }
-        project.update(patch)
+        project.reset({ ...emptyDocument(), ...patch })
+        project.markSaved(null)
         projectFiles.startNewProject()
-        setShowPieces(false)
+        setAnalysis([])
         setActivePattern(0)
         setActiveTab('Pattern')
         setHighlightPages(undefined)
@@ -292,11 +372,18 @@ export function useWorkspace() {
     if (selection && selection.source !== source) closeSource(selection.source)
     setSelection(null)
     setError('')
-    setMessage('Page selection canceled. Your previous pattern is still open.')
+    setMessage('Page selection canceled.')
   }
 
   async function reflow(options: Assembly) {
     if (!pattern?.parts || busy) return false
+    if (
+      pattern.autoJoin !== undefined ||
+      pattern.beforeJoin ||
+      options.seams?.length ||
+      pattern.assembly?.seams?.length
+    )
+      return (await detectPieces(false, false, options)) ?? false
     setBusy(true)
     setError('')
     try {
@@ -315,19 +402,23 @@ export function useWorkspace() {
       if (
         project.pieces.some(
           (piece) =>
+            !piece.detected &&
             piece.patternIndex === activePattern &&
             (piece.region.x + piece.region.width > next.width ||
               piece.region.y + piece.region.height > next.height),
         )
       )
         throw new Error(
-          'That arrangement would put a piece outside the canvas. Open Size > Resize individual piece to adjust or remove it.',
+          'That arrangement would put a piece outside the canvas. Open Pieces to adjust or forget its outline.',
         )
       const patch = {
         patterns: patterns.map((item, i) =>
           i === activePattern ? { ...item, ...next } : item,
         ),
         assembly: options,
+        pieces: project.pieces.filter(
+          (p) => p.patternIndex !== activePattern || !p.detected,
+        ),
       }
       documentLayouts({ ...project.document, ...patch })
       project.update(patch)
@@ -427,17 +518,23 @@ export function useWorkspace() {
     try {
       const transform = scanProposal(pattern.scan, points, target)
       const next = await transformScan(pattern, transform)
+      const changed =
+        transform.factor !== pattern.scan.factor ||
+        transform.angle !== pattern.scan.angle
       if (
-        project.pieces.length &&
-        (transform.factor !== pattern.scan.factor ||
-          transform.angle !== pattern.scan.angle)
-      )
-        throw new Error(
-          'Remove traced pieces before changing the scan geometry.',
+        changed &&
+        project.pieces.some((piece) => !piece.detected) &&
+        !window.confirm(
+          'Changing the scan geometry will reset edited pieces. You can undo this change. Continue?',
         )
+      )
+        return false
       const { hydratePatternPreviews } = await import('../lib/import')
       const patch = {
-        patterns: await hydratePatternPreviews([next]),
+        patterns: await hydratePatternPreviews([
+          changed ? { ...next, autoJoin: undefined } : next,
+        ]),
+        pieces: changed ? [] : project.pieces,
         excludedTiles: [],
         includedTiles: [],
       }
@@ -458,12 +555,33 @@ export function useWorkspace() {
   }
 
   function addTracedPiece(points: CanvasPoint[]) {
-    if (!pattern || busy || project.pieces.length >= 1000) return false
+    if (!pattern || busy) return false
     const region = outlineBounds(points)
     if (!validOutline(points, region)) {
       setError(
         'Draw a closed outline with at least three points and no crossing edges.',
       )
+      return false
+    }
+    const match = project.pieces.find(
+      (p) =>
+        p.patternIndex === activePattern &&
+        p.outline &&
+        samePieceOutline(p.outline, points),
+    )
+    if (match) {
+      if (match.removed && !updatePiece(match, { ...match, removed: false }))
+        return false
+      setPieceScaleDraft(null)
+      setSelectedPieceId(match.id)
+      setError('')
+      setMessage(
+        'Selected ' + match.name + '. Use Edit outline to correct its points.',
+      )
+      return true
+    }
+    if (project.pieces.length >= 1000) {
+      setError('A project can hold up to 1,000 pieces.')
       return false
     }
     const id = crypto.randomUUID()
@@ -477,12 +595,13 @@ export function useWorkspace() {
           notes: '',
           region,
           outline: points,
+          resizeInPattern: true,
         },
       ],
     })
     setError('')
     setSelectedPieceId(id)
-    setShowPieces(true)
+    setActiveTab('Pieces')
     return true
   }
 
@@ -501,6 +620,7 @@ export function useWorkspace() {
         heightScale: scale,
         linked: true,
         keepSheets: false,
+        printLayout: 'standard',
       })
       await saveGenerated(await exportPatterns([extracted], plans))
     } catch (e) {
@@ -510,7 +630,237 @@ export function useWorkspace() {
     }
   }
 
+  async function openPieces() {
+    setActiveTab('Pieces')
+    if (
+      !busy &&
+      pattern &&
+      (analysis.length !== patterns.length ||
+        patterns.some((p, i) => analysis[i]?.pattern !== p))
+    )
+      await detectPieces()
+  }
+
+  async function detectPieces(
+    join?: boolean,
+    forExport = false,
+    placement?: Assembly | 'restore',
+  ) {
+    if (busy || !pattern) return
+    setBusy(true)
+    setError('')
+    setMessage('Finding closed outlines and checking page joins…')
+    try {
+      const next: Pattern[] = []
+      const pieces: PatternPiece[] = []
+      const results: { pattern: Pattern; art: PieceArt }[] = []
+      for (const [index, input] of patterns.entries()) {
+        const existing = project.pieces.filter((p) => p.patternIndex === index)
+        const auto = join ?? input.autoJoin ?? true
+        const discover =
+          join !== undefined ||
+          ((forExport || !existing.length) && input.autoJoin === undefined) ||
+          existing.some(
+            (p) =>
+              p.detected &&
+              p.outline &&
+              followsPageFrame(p.outline, input.width, input.height),
+          )
+        let retained = discover ? existing.filter((p) => !p.detected) : existing
+        let candidate = input
+        if (
+          discover &&
+          input.parts &&
+          !(forExport && retained.length) &&
+          (placement ||
+            input.beforeJoin ||
+            !retained.length ||
+            join !== input.autoJoin)
+        ) {
+          const base = input.beforeJoin ?? input.assembly ?? assembly
+          const manual =
+            placement && placement !== 'restore' ? placement : undefined
+          const options =
+            manual ??
+            (!auto && input.autoJoin === false && !placement
+              ? (input.assembly ?? base)
+              : base)
+          const grid = gridGeometry(input.parts, options)
+          const original = {
+            ...input,
+            assembly: options,
+            parts: grid.parts,
+            width: grid.width,
+            height: grid.height,
+          }
+          candidate = auto
+            ? await joinPattern(
+                original,
+                options,
+                source,
+                project.layerVisibility,
+              )
+            : original
+          const moving = candidate.parts?.some((part, i) => {
+            const old = input.parts![i]
+            return (
+              Math.abs(part.x - old.x) > 0.001 ||
+              Math.abs(part.y - old.y) > 0.001
+            )
+          })
+          if (moving && retained.length) {
+            if (
+              !window.confirm(
+                'Changing the page positions will reset edited pieces on this grid. You can undo this change. Continue?',
+              )
+            ) {
+              setMessage('Kept current pieces and page positions.')
+              return
+            }
+            retained = []
+          }
+          candidate = {
+            ...candidate,
+            beforeJoin: candidate.assembly === base ? undefined : base,
+          }
+        }
+        const art =
+          (!discover &&
+            analysis.find((entry) => entry.pattern === input)?.art) ||
+          (await analyzePieces(
+            candidate,
+            auto,
+            source,
+            project.layerVisibility,
+          ))
+        if (discover) {
+          candidate = { ...candidate, autoJoin: auto }
+          const additions = art.outlines.filter(
+            (ring) =>
+              !retained.some(
+                (p) => p.outline && samePieceOutline(ring, p.outline),
+              ),
+          )
+          const taken = new Set(retained.map((p) => p.name))
+          let number = 1
+          for (const outline of additions) {
+            let name = art.names?.get(outline)
+            if (!name || taken.has(name)) {
+              while (taken.has('Piece ' + number)) number++
+              name = 'Piece ' + number++
+            }
+            taken.add(name)
+            pieces.push({
+              id: crypto.randomUUID(),
+              patternIndex: index,
+              name,
+              region: outlineBounds(outline),
+              outline,
+              notes: '',
+              detected: true,
+              resizeInPattern: true,
+            })
+          }
+        }
+        pieces.push(...retained)
+        next.push(candidate)
+        results.push({ pattern: candidate, art })
+      }
+      if (pieces.length > 1000)
+        throw Error('More than 1,000 pieces found. Select fewer pages.')
+      if (next.some((item, i) => item !== patterns[i])) {
+        const patch = {
+          patterns: next,
+          pieces,
+          assembly: next[0].assembly ?? assembly,
+        }
+        documentLayouts({ ...project.document, ...patch })
+        project.update(patch)
+        setSelectedPieceId(null)
+        setPieceScaleDraft(null)
+      }
+      setAnalysis(results)
+      if (forExport) setReviewingSvg(true)
+      if (placement) setJoiningPages(false)
+      const count = pieces.filter((p) => !p.removed && p.outline).length
+      setMessage(
+        count
+          ? count +
+              (count === 1 ? ' outline.' : ' outlines.') +
+              ' Select a piece on the canvas or in the list to adjust it.'
+          : 'No closed pieces found. Check page alignment or trace an outline.',
+      )
+      return true
+    } catch (e) {
+      setMessage('Manual tracing is available.')
+      setError(e instanceof Error ? e.message : 'Could not identify pieces.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const svgDocument =
+    pieceScaleDraft &&
+    pieceScaleDraft.piece.id === selectedPieceId &&
+    pieceScaleDraft.piece.patternIndex === activePattern
+      ? {
+          ...project.document,
+          pieces: project.pieces.map((p) =>
+            p === pieceScaleDraft.piece
+              ? { ...p, scalePercent: pieceScaleDraft.scalePercent }
+              : p,
+          ),
+        }
+      : project.document
+  function reviewSvg() {
+    if (busy || !pattern) return
+    setActiveTab('Pieces')
+    void detectPieces(undefined, true)
+  }
+  async function savePatternSvg(
+    { svg, filename, width, height, count }: ReturnType<typeof patternSvg>,
+    reference = false,
+  ) {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    setMessage('Saving SVG...')
+    try {
+      if (window.seamAndScale) {
+        const saved = await window.seamAndScale.savePieceSvg(svg, filename)
+        if (!saved) {
+          setMessage('SVG save canceled.')
+          return
+        }
+      } else downloadFile(new Blob([svg], { type: 'image/svg+xml' }), filename)
+      if (reference) {
+        setMessage(
+          'Saved reference SVG. Import it separately to check the size.',
+        )
+        return
+      }
+      setReviewingSvg(false)
+      setMessage(
+        'Saved ' +
+          count +
+          (count === 1 ? ' piece for Cricut at ' : ' pieces for Cricut at ') +
+          mmLabel(width) +
+          ' × ' +
+          mmLabel(height) +
+          ' mm.',
+      )
+    } catch (e) {
+      setMessage('')
+      setError(
+        e instanceof Error ? e.message : 'Could not save the Cricut SVG.',
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
   function updatePiece(original: PatternPiece, replacement?: PatternPiece) {
+    if (replacement) replacement = { ...replacement, detected: false }
     const pieces = replacement
       ? project.pieces.map((piece) =>
           piece.id === original.id ? replacement : piece,
@@ -523,7 +873,9 @@ export function useWorkspace() {
     const rotated = (original.rotation ?? 0) !== (replacement?.rotation ?? 0)
     const artworkChanged =
       (pieceChangesArtwork(original) || pieceChangesArtwork(replacement)) &&
-      (original.resizeInPattern !== replacement?.resizeInPattern ||
+      (original.removed !== replacement?.removed ||
+        original.outline !== replacement?.outline ||
+        original.resizeInPattern !== replacement?.resizeInPattern ||
         original.scalePercent !== replacement?.scalePercent ||
         original.region !== replacement?.region ||
         moved ||
@@ -543,10 +895,10 @@ export function useWorkspace() {
       documentLayouts({ ...project.document, ...patch })
       project.update(patch)
       setPieceScaleDraft(null)
-      if (!replacement) setSelectedPieceId(null)
+      if (!replacement || replacement.removed) setSelectedPieceId(null)
       setError('')
       setMessage(
-        replacement
+        replacement && !replacement.removed
           ? rotated
             ? `Rotated ${replacement.name} to ${replacement.rotation ?? 0}°. The full PDF uses this angle.`
             : moved
@@ -554,8 +906,10 @@ export function useWorkspace() {
               : `${replacement.name} is included in the pattern at ${replacement.scalePercent ?? 100}%.`
           : 'Piece removed.',
       )
+      return true
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not update this piece.')
+      return false
     }
   }
 
@@ -614,18 +968,12 @@ export function useWorkspace() {
       )
       return !!saved
     }
-    const url = URL.createObjectURL(
+    downloadFile(
       new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }),
+      sheetKey
+        ? 'seam-and-scale-sheet-' + sheetKey.replace(':', '-') + '.pdf'
+        : 'seam-and-scale-pattern.pdf',
     )
-    const link = document.createElement('a')
-    link.href = url
-    link.download = sheetKey
-      ? 'seam-and-scale-sheet-' + sheetKey.replace(':', '-') + '.pdf'
-      : 'seam-and-scale-pattern.pdf'
-    document.body.append(link)
-    link.click()
-    link.remove()
-    window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
     setMessage('PDF exported. Print at 100% / Actual Size.')
     return true
   }
@@ -748,42 +1096,13 @@ export function useWorkspace() {
     }
   }
 
-  async function open() {
-    if (
-      project.dirty &&
-      !window.confirm(
-        'Replace the current unsaved project? Cancel to save it first. Undo can restore it during this session.',
-      )
-    )
-      return
-    if (!window.seamAndScale) {
-      input.current?.click()
-      return
-    }
-    setBusy(true)
-    setError('')
-    setMessage('Choose a PDF, PNG, or JPEG…')
-    try {
-      const selected = await window.seamAndScale.openPdf()
-      if (selected) {
-        await load(new File([new Uint8Array(selected.bytes)], selected.name))
-      } else {
-        setMessage('Open canceled. Your pattern is still open.')
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not open this pattern.')
-      setMessage('')
-    } finally {
-      setBusy(false)
-    }
-  }
-
   useEffect(() =>
     window.seamAndScale?.onCommand((command) => {
-      if (busy || selection || preferencesOpen) return
+      if (busy || joiningPages || reviewingSvg || selection || preferencesOpen)
+        return
       if (
         projectFiles.libraryOpen &&
-        ['print', 'export', 'open', 'pieces'].includes(command)
+        ['print', 'export', 'pieces'].includes(command)
       )
         return
       if (command === 'print') {
@@ -793,19 +1112,19 @@ export function useWorkspace() {
       if (pdfPreview) return
       if (command === 'preferences') setPreferencesOpen(true)
       if (command === 'pieces') {
-        setActiveTab('Size')
-        setShowPieces(true)
+        void openPieces()
       }
       if (command === 'undo') project.undo()
       if (command === 'redo') project.redo()
       if (command === 'projects')
         projectFiles.showLibrary(!projectFiles.libraryOpen)
-      if (command === 'open-project') void projectFiles.openProject()
+      if (command === 'close-project') void projectFiles.closeProject()
+      if (command === 'open-project' || command === 'open')
+        void projectFiles.openProject()
       if (command === 'save-project') void projectFiles.saveProject()
       if (command === 'save-project-as') void projectFiles.saveProject(true)
       if (command === 'save-project-and-close')
         void projectFiles.saveProject(false, true)
-      if (command === 'open') void open()
       if (command === 'export') void download()
     }),
   )
@@ -813,12 +1132,32 @@ export function useWorkspace() {
   return {
     project,
     projectFiles,
+    joiningPages,
+    openPageJoin: () => {
+      setError('')
+      setJoiningPages(true)
+    },
+    cancelPageJoin: () => {
+      setError('')
+      setJoiningPages(false)
+    },
+    applyPageJoin: (placement: Assembly | 'restore') =>
+      detectPieces(false, false, placement),
     preferences,
     preferencesOpen,
     setPreferencesOpen,
     savePreferences,
-    showPieces,
-    setShowPieces,
+    svgDocument,
+    reviewingSvg,
+    reviewSvg,
+    closeSvg: () => {
+      setReviewingSvg(false)
+      setError('')
+    },
+    artwork,
+    openPieces,
+    detectPieces,
+    pieceArt,
     activeTab,
     setActiveTab,
     selectedPieceId,
@@ -857,7 +1196,6 @@ export function useWorkspace() {
     message,
     error,
     setError,
-    input,
     layouts,
     layout,
     layoutError,
@@ -865,8 +1203,6 @@ export function useWorkspace() {
     mapCount,
     sheets,
     alignment,
-    load,
-    open,
     applySelection,
     cancelSelection,
     reflow,
@@ -883,6 +1219,7 @@ export function useWorkspace() {
     sourcePageAt,
     addTracedPiece,
     savePiecePdf,
+    savePatternSvg,
     updatePiece,
     movePiece,
     rotatePiece,

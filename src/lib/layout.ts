@@ -21,6 +21,7 @@ export type Settings = {
   overlap: number
 }
 export type Tile = {
+  group?: { col: number; row: number; rows: number; cols: number }
   cells?: Tile[]
   cutLines?: { x1: number; y1: number; x2: number; y2: number }[]
   sourcePage?: number
@@ -33,6 +34,7 @@ export type Tile = {
   height: number
 }
 export type Layout = {
+  placements?: import('./packing').Placement[]
   reducedSheets?: boolean
   originalPages?: boolean
   sourceSheets?: boolean

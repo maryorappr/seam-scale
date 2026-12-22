@@ -3,6 +3,43 @@ const path = require('node:path')
 
 const MAX_INPUT_BYTES = 25 * 1024 * 1024
 const MAX_OUTPUT_BYTES = 100 * 1024 * 1024
+const decimal = '\\d{1,8}(?:\\.\\d{1,9})?'
+const pair = `${decimal} ${decimal}`
+const header = new RegExp(
+  `^<svg xmlns="http://www\\.w3\\.org/2000/svg" width="(${decimal})mm" height="(${decimal})mm" viewBox="0 0 \\1 \\2">$`,
+)
+const group =
+  /^<g id="outline" fill="#[0-9a-f]{6}" stroke="none">$|^<g id="(?:seam|markings)" fill="none" stroke="#[0-9a-f]{6}" stroke-width="0\.1">$/
+const stroke = new RegExp(`^M ${pair}(?: L ${pair})+(?: Z)?$`)
+
+function generatedSvg(value) {
+  const lines = value.trimEnd().split('\n')
+  if (!header.test(lines.shift()) || lines.pop() !== '</svg>') return false
+  let open = false,
+    count = 0
+  for (const line of lines) {
+    if (!open && group.test(line)) open = true
+    else if (open && line === '</g>') open = false
+    else if (open && line.startsWith('<path d="') && line.endsWith('"/>')) {
+      const paths = line.slice(9, -3).split(/ (?=M )/)
+      if (paths.length > 64 || paths.some((path) => !stroke.test(path)))
+        return false
+      count++
+    } else return false
+  }
+  return !open && count > 0 && count <= 5000
+}
+
+function pieceSvgText(value) {
+  // Accept only numeric paths and the three generated layer groups.
+  if (
+    typeof value !== 'string' ||
+    value.length > 16 * 1024 * 1024 ||
+    !generatedSvg(value)
+  )
+    throw new Error('Choose a valid traced-piece SVG.')
+  return value
+}
 
 function pdfBytes(value, maxBytes) {
   if (
@@ -56,6 +93,7 @@ module.exports = {
   MAX_INPUT_BYTES,
   MAX_OUTPUT_BYTES,
   pdfBytes,
+  pieceSvgText,
   readPdf,
   readPattern,
 }

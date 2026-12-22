@@ -24,12 +24,14 @@ export function tileGuides(tile: Tile, layout: Layout): GuideLine[] {
   const vertical = new Set([0, w])
   const horizontal = new Set([0, h])
   if (overlapX > 0) {
-    if (tile.col > 0) vertical.add(overlapX)
-    if (tile.col < layout.cols - 1) vertical.add(w - overlapX)
+    if ((tile.group?.col ?? tile.col) > 0) vertical.add(overlapX)
+    if ((tile.group?.col ?? tile.col) < (tile.group?.cols ?? layout.cols) - 1)
+      vertical.add(w - overlapX)
   }
   if (overlapY > 0) {
-    if (tile.row > 0) horizontal.add(overlapY)
-    if (tile.row < layout.rows - 1) horizontal.add(h - overlapY)
+    if ((tile.group?.row ?? tile.row) > 0) horizontal.add(overlapY)
+    if ((tile.group?.row ?? tile.row) < (tile.group?.rows ?? layout.rows) - 1)
+      horizontal.add(h - overlapY)
   }
   if (style === 'dashed')
     return [

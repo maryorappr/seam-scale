@@ -67,11 +67,22 @@ it('splits overlap across the seam, preserves it through reopen, and tiles the j
       scale: '50',
       selectedPages: [1, 2],
       assembly,
-      patterns: [{ ...prepared, assembly, name: 'Joined', preview: '' }],
+      patterns: [
+        {
+          ...prepared,
+          assembly,
+          autoJoin: true,
+          beforeJoin: { mode: 'grid', columns: 2, trim: 0, overlap: 0 },
+          name: 'Joined',
+          preview: '',
+        },
+      ],
     }),
   )
   const pattern = document.patterns[0]
   expect(pattern.width).toBeCloseTo(220)
+  expect(pattern.beforeJoin?.overlap).toBe(0)
+  expect(pattern.autoJoin).toBe(true)
   expect(pattern.assembly?.seams).toEqual(assembly.seams)
   const { parts } = gridGeometry(pattern.parts!, assembly)
   const cuts = seamCuts(parts, assembly.seams)

@@ -34,6 +34,27 @@ export function clipSegment(
   return visible
 }
 
+// Give a nearby sharp corner priority over a projection a few pixels along its side.
+export function outlineCorners(lines: Segment[]) {
+  const result: CanvasPoint[] = []
+  // edges() preserves vertex references, including the last edge of each ring.
+  const next = new Map(lines)
+  for (const [a, b] of lines) {
+    const c = next.get(b)
+    if (!c) continue
+    const dx = b.x - a.x,
+      dy = b.y - a.y,
+      ex = c.x - b.x,
+      ey = c.y - b.y
+    if (
+      dx * ex + dy * ey <
+      Math.cos(Math.PI / 6) * Math.hypot(dx, dy) * Math.hypot(ex, ey)
+    )
+      result.push(b)
+  }
+  return result
+}
+
 export function nearestVectorPoint(
   point: CanvasPoint,
   lines: Segment[],

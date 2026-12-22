@@ -14,6 +14,8 @@ export type CanvasTool = {
   target: string
   unit: Unit
   snapLines?: boolean
+  editId?: string
+  steps?: number[]
 }
 
 type Props = {
@@ -22,6 +24,7 @@ type Props = {
   busy: boolean
   sourcePageAt: (point: CanvasPoint) => number | undefined
   onChange: (patch: Partial<CanvasTool>) => void
+  onUndo: () => void
   onClose: () => void
   onMeasure: (a: CanvasPoint, b: CanvasPoint, mm: number) => boolean
   onTrace: (points: CanvasPoint[]) => boolean
@@ -37,6 +40,7 @@ export function CanvasToolPanel({
   busy,
   sourcePageAt,
   onChange,
+  onUndo,
   onClose,
   onMeasure,
   onTrace,
@@ -107,11 +111,20 @@ export function CanvasToolPanel({
         if (event.key === 'Escape') onClose()
       }}
     >
+      <p
+        id="canvas-point-keys"
+        className={mode === 'trace' ? 'visually-hidden' : 'hint'}
+      >
+        Tab to the point picker. Use arrow keys to move and Enter to pick. Hold
+        Shift for larger steps or Ctrl for finer steps.
+      </p>
       {mode === 'trace' && (
         <>
           <span>
-            Click around the piece, then close the outline. {points.length}{' '}
-            points.
+            Click along an edge or drag to trace. Drag a point to correct it or
+            right-click to remove it.{' '}
+            {tool.editId && 'Double-click an edge to insert a point.'}{' '}
+            {points.length} points.
           </span>
           {vectorStatus && (
             <label>
@@ -122,7 +135,7 @@ export function CanvasToolPanel({
                   onChange({ snapLines: event.target.checked })
                 }
               />
-              Snap to vector lines
+              Snap to outline
               <span className="hint" role="status">
                 {vectorStatus}
               </span>
@@ -134,7 +147,7 @@ export function CanvasToolPanel({
               if (onTrace(points)) onClose()
             }}
           >
-            Close outline
+            {tool.editId ? 'Apply outline' : 'Close outline'}
           </button>
         </>
       )}
@@ -251,10 +264,7 @@ export function CanvasToolPanel({
           <button disabled={busy || !proposal}>Resize pattern</button>
         </form>
       )}
-      <button
-        disabled={busy || !points.length}
-        onClick={() => onChange({ points: points.slice(0, -1) })}
-      >
+      <button disabled={busy || !points.length} onClick={onUndo}>
         Undo point
       </button>
       <button disabled={busy} onClick={onClose}>

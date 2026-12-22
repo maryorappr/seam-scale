@@ -16,11 +16,17 @@ import { materializePattern, type Pattern } from './pattern'
 export const MAX_OUTLINE_POINTS = 256
 
 export function outlineBounds(points: CanvasPoint[]) {
-  const xs = points.map((p) => p.x)
-  const ys = points.map((p) => p.y)
-  const x = Math.min(...xs)
-  const y = Math.min(...ys)
-  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y }
+  let x = Infinity,
+    y = Infinity,
+    right = -Infinity,
+    bottom = -Infinity
+  for (const p of points) {
+    x = Math.min(x, p.x)
+    y = Math.min(y, p.y)
+    right = Math.max(right, p.x)
+    bottom = Math.max(bottom, p.y)
+  }
+  return { x, y, width: right - x, height: bottom - y }
 }
 
 function cross(a: CanvasPoint, b: CanvasPoint, p: CanvasPoint) {

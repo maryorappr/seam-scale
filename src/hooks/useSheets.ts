@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import { withResizedPieces } from '../lib/piece-composition'
+import type { Box } from '../lib/packing'
 import type { Pattern } from '../lib/pattern'
 import type { Layout } from '../lib/layout'
 import type { WorkspaceDocument } from '../lib/document'
@@ -25,9 +27,58 @@ function makeBlankCheck(
 }
 export function useSheets(document: WorkspaceDocument) {
   const { skipBlank, excludedTiles, includedTiles } = document
+  const { patterns: sources, pieces, printLayout } = document
+  const packed = printLayout !== 'standard'
+  const input = useMemo(
+    () =>
+      packed
+        ? sources.map((source, i) => {
+            const local = pieces.filter((p) => p.patternIndex === i)
+            return { pattern: withResizedPieces(source, local), local }
+          })
+        : null,
+    [packed, sources, pieces],
+  )
+  const [analysis, setAnalysis] = useState<{
+    input: typeof input
+    regions?: Box[][]
+    error?: string
+  }>()
+  useEffect(() => {
+    if (!input) return
+    let active = true
+    async function scan() {
+      const { findArtwork } = await import('../lib/pdf-preview')
+      const regions: Box[][] = []
+      for (const { pattern, local } of input!) {
+        if (!active) return
+        regions.push(await findArtwork(pattern, local))
+      }
+      if (active) setAnalysis({ input, regions })
+    }
+    void scan().catch((e) => {
+      if (active)
+        setAnalysis({
+          input,
+          error:
+            e instanceof Error
+              ? e.message
+              : 'Cannot arrange artwork. Choose Standard layout.',
+        })
+    })
+    return () => {
+      active = false
+    }
+  }, [input])
+  const result = analysis?.input === input ? analysis : undefined
   const { patterns, layouts, layoutError } = useMemo(() => {
     try {
-      return { ...documentPrintPlan(document), layoutError: '' }
+      if (input && !result?.regions)
+        return { patterns: [], layouts: [], layoutError: result?.error ?? '' }
+      return {
+        ...documentPrintPlan(document, result?.regions),
+        layoutError: '',
+      }
     } catch (e) {
       return {
         layouts: [],
@@ -36,7 +87,7 @@ export function useSheets(document: WorkspaceDocument) {
           e instanceof Error ? e.message : 'Check your layout settings.',
       }
     }
-  }, [document])
+  }, [document, input, result])
   const check = useMemo(
     () => makeBlankCheck(patterns, layouts, skipBlank),
     [patterns, layouts, skipBlank],

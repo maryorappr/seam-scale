@@ -11,25 +11,29 @@ import { PrintFields, ExportActions } from './PrintControls'
 import { PieceEditor } from './PieceEditor'
 import { OverlapJoins } from './OverlapJoins'
 
-const tabs = ['Pattern', 'Size', 'Print'] as const
+const tabs = ['Pattern', 'Size', 'Pieces', 'Print'] as const
+const panelId = { Pattern: 0, Size: 1, Print: 2, Pieces: 3 }
 export function WorkspaceSidebar({
   workspace: w,
+  tracing,
   onTabChange,
   alignmentControl,
   scanControl,
   distanceControl,
   pieceControl,
-  onClosePiece,
+  onEditOutline,
 }: {
   workspace: ReturnType<typeof useWorkspace>
+  tracing: boolean
   onTabChange: (tab: (typeof tabs)[number]) => void
   alignmentControl: ReactNode
   scanControl: ReactNode
   distanceControl: ReactNode
   pieceControl: ReactNode
-  onClosePiece: () => void
+  onEditOutline: () => void
 }) {
   const { pattern, assembly, busy, project } = w
+  const piecesOpen = w.activeTab === 'Pieces'
   const allowOriginal =
     !!pattern &&
     hasOriginalPages(w.sheets.patterns[w.activePattern] ?? pattern, assembly) &&
@@ -38,7 +42,7 @@ export function WorkspaceSidebar({
   function choosePaper(value: Paper | 'original') {
     project.update(
       value === 'original'
-        ? { retileAt100: false, keepSheets: false }
+        ? { retileAt100: false, keepSheets: false, printLayout: 'standard' }
         : { paper: value, retileAt100: true, keepSheets: false },
     )
   }
@@ -53,9 +57,10 @@ export function WorkspaceSidebar({
           <button
             key={label}
             role="tab"
+            disabled={busy}
             id={'tab-' + label.toLowerCase()}
             aria-selected={w.activeTab === label}
-            aria-controls={'panel-' + i}
+            aria-controls={'panel-' + panelId[label]}
             tabIndex={w.activeTab === label ? 0 : -1}
             onClick={() => onTabChange(label)}
             onKeyDown={(e) => {
@@ -77,11 +82,11 @@ export function WorkspaceSidebar({
           </button>
         ))}
       </div>
-      {tabs.map((label, i) => (
+      {tabs.map((label) => (
         <div
           key={label}
           role="tabpanel"
-          id={'panel-' + i}
+          id={'panel-' + panelId[label]}
           aria-labelledby={'tab-' + label.toLowerCase()}
           hidden={w.activeTab !== label}
           className="settings-panel"
@@ -97,7 +102,19 @@ export function WorkspaceSidebar({
                   assembly.mode === 'grid' &&
                   pattern.parts.length > 1 && (
                     <>
-                      <AlignmentTools workspace={w} />
+                      {!pattern.beforeJoin && <AlignmentTools workspace={w} />}
+                      <section className="page-join-actions">
+                        <button onClick={w.openPageJoin}>
+                          Join pages manually
+                        </button>
+                        {pattern.beforeJoin && (
+                          <button
+                            onClick={() => void w.applyPageJoin('restore')}
+                          >
+                            Undo joins
+                          </button>
+                        )}
+                      </section>
                       <section aria-label="Manual page alignment">
                         {alignmentControl}
                       </section>
@@ -135,20 +152,22 @@ export function WorkspaceSidebar({
                 <section>
                   <button
                     className="toggle-piece-editor"
-                    aria-expanded={w.showPieces}
-                    disabled={!pattern}
-                    onClick={() => {
-                      if (w.showPieces) onClosePiece()
-                      w.setShowPieces(!w.showPieces)
-                    }}
+                    disabled={busy || !pattern}
+                    onClick={() => onTabChange('Pieces')}
                   >
-                    Resize individual piece
+                    Resize individual piece →
                   </button>
-                  {w.showPieces && (
-                    <PieceEditor workspace={w} traceControl={pieceControl} />
-                  )}
                 </section>
               </>
+            )}
+            {label === 'Pieces' && piecesOpen && (
+              <section>
+                <PieceEditor
+                  workspace={w}
+                  traceControl={pieceControl}
+                  onEditOutline={onEditOutline}
+                />
+              </section>
             )}
             {label === 'Print' && (
               <section>
@@ -162,7 +181,34 @@ export function WorkspaceSidebar({
                     Print…
                   </button>
                 )}
+                <div className="field">
+                  <label htmlFor="print-layout">Print layout</label>
+                  <select
+                    id="print-layout"
+                    value={project.printLayout}
+                    onChange={(e) =>
+                      project.update({
+                        printLayout: e.target
+                          .value as typeof project.printLayout,
+                      })
+                    }
+                  >
+                    <option value="standard">Standard</option>
+                    <option value="whole">Reduce whitespace</option>
+                    <option value="pages">Optimize for fewer pages</option>
+                  </select>
+                </div>
+                {project.printLayout !== 'standard' && (
+                  <p className="hint">
+                    {project.printLayout === 'whole'
+                      ? 'Keep pieces whole on one sheet whenever they fit. Pieces can turn 90° to save space.'
+                      : 'Tries both paper orientations and may split pieces to save sheets.'}{' '}
+                    Check the PDF preview for touching pieces and loose
+                    markings.
+                  </p>
+                )}
                 <PrintFields
+                  automatic={project.printLayout === 'pages'}
                   layout={w.layout}
                   choosePaper={allowOriginal ? choosePaper : undefined}
                   settings={project.document}
@@ -173,7 +219,7 @@ export function WorkspaceSidebar({
           </fieldset>
         </div>
       ))}
-      <ExportActions workspace={w} />
+      <ExportActions workspace={w} tracing={tracing} />
     </aside>
   )
 }

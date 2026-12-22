@@ -1,0 +1,128 @@
+.embroidery {
+  width: min(810px, 94vw);
+  border: 1px solid #ced6c4;
+  border-radius: 14px;
+  padding: 24px;
+  background: #fcfcf7;
+  color: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.embroidery::backdrop {
+  background: #1d352e70;
+}
+.embroidery-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.embroidery p {
+  margin: 12px 0;
+}
+.embroidery label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+  margin: 16px 0;
+}
+.embroidery input {
+  padding: 8px;
+  background: white;
+  border: 1px solid #cedbc2;
+  border-radius: 6px;
+  font-weight: 400;
+}
+.embroidery-body {
+  display: grid;
+  grid-template-columns: minmax(220px, 2fr) 3fr;
+  gap: 24px;
+  overflow-wrap: anywhere;
+}
+.embroidery figure {
+  margin: 0;
+}
+.embroidery canvas {
+  width: 100%;
+  background: white;
+  border: 1px solid #d8ddcf;
+  border-radius: 8px;
+}
+.embroidery figcaption {
+  font-size: 12px;
+  color: #526a50;
+}
+.embroidery [role='alert'] {
+  color: #8c492d;
+}
+.project-toolbar .embroidery .save-pes {
+  background: #255d46;
+  color: white;
+  padding: 10px 16px;
+  font-size: 14px;
+  margin-bottom: 6px;
+}
+@media (max-width: 660px) {
+  .embroidery-body {
+    grid-template-columns: 1fr;
+  }
+}
+.embroidery {
+  width: min(980px, 94vw);
+  max-height: 92vh;
+  overflow: auto;
+}
+.embroidery figure {
+  position: sticky;
+  top: 0;
+  align-self: start;
+}
+.embroidery select {
+  padding: 8px;
+  background: white;
+  border: 1px solid #cedbc2;
+  border-radius: 6px;
+  font-weight: 400;
+}
+.stitch-controls {
+  border-block: 1px solid #d8ddcf;
+  padding-bottom: 12px;
+}
+.embroidery-hoop {
+  min-width: 0;
+  margin: 12px 0;
+  border: 1px solid #d8ddcf;
+  border-radius: 6px;
+}
+.embroidery-hoop .hoop-limits {
+  display: grid;
+  gap: 2px;
+}
+.embroidery-hoop .fit-embroidery-hoop {
+  margin-bottom: 8px;
+}
+.stitch-controls button {
+  margin-top: 10px;
+}
+.stitch-fields,
+.hoop-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 10px 0;
+}
+.stitch-fields label,
+.hoop-fields label {
+  margin: 0;
+  font-size: 12px;
+}
+.stitch-fields input,
+.stitch-fields select,
+.hoop-fields input {
+  width: 100%;
+}
+@media (max-width: 660px) {
+  .embroidery figure {
+    position: static;
+  }
+}

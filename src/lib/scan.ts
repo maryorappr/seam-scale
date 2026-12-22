@@ -140,7 +140,11 @@ export async function importScan(file: File): Promise<Pattern> {
     new Blob([bytes], {
       type: png ? 'image/png' : 'image/jpeg',
     }),
-  )
+  ).catch(() => {
+    throw new Error(
+      'Could not decode this PNG or JPEG scan. Open a complete image file.',
+    )
+  })
   try {
     if (bitmap.width * bitmap.height > 40_000_000)
       throw new Error('Choose a scan with at most 40 megapixels.')

@@ -9,7 +9,7 @@ import {
 import { MM_TO_PT as P } from './layout'
 import type { Layout } from './layout'
 import type { Pattern } from './pattern'
-import { materializePattern } from './pattern'
+import { printArtwork } from './print-artwork'
 import { formatPageRange } from './pages'
 import { tileGuides, guideGray } from './guides'
 import { measurement } from './units'
@@ -54,7 +54,7 @@ export async function exportPattern(
     }
     return result.save()
   }
-  pattern = await materializePattern(pattern)
+  pattern = await printArtwork(pattern, layout)
   const doc = await PDFDocument.create()
   doc.setTitle('Seam & Scale - tiled pattern')
   doc.setCreator('Seam & Scale')
@@ -249,10 +249,10 @@ export async function exportPattern(
   }
   for (const tile of layout.tiles) {
     if (excluded.has(tile.label)) continue
-    const sx = tile.x / scale
-    const sy = tile.y / scaleY
-    const sw = tile.width / scale
-    const sh = tile.height / scaleY
+    const sx = tile.x / (layout.placements ? 1 : scale)
+    const sy = tile.y / (layout.placements ? 1 : scaleY)
+    const sw = tile.width / (layout.placements ? 1 : scale)
+    const sh = tile.height / (layout.placements ? 1 : scaleY)
     const embedded = await doc.embedPage(original, {
       left: sx * P,
       bottom: (pattern.height - sy - sh) * P,

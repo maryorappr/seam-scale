@@ -15,6 +15,8 @@ type Props = {
   setBusy: (value: boolean) => void
   setError: (value: string) => void
   setMessage: (value: string) => void
+  onPattern: (file: File) => Promise<void>
+  onOpen: () => void
   registerSource: (source: PdfSource) => void
 }
 export function useProjectFiles({
@@ -25,6 +27,8 @@ export function useProjectFiles({
   setBusy,
   setError,
   setMessage,
+  onPattern,
+  onOpen,
   registerSource,
 }: Props) {
   const [file, setFile] = useState<ProjectFile | null>(null)
@@ -34,6 +38,7 @@ export function useProjectFiles({
   const [recoveryStatus, setRecoveryStatus] = useState('')
   const picker = useRef<HTMLInputElement>(null)
   const opening = useRef(false)
+  const closing = useRef(false)
   const libraryKey = file?.libraryKey
   const libraryCreated = file?.libraryCreated
   const latest = useRef({
@@ -91,10 +96,8 @@ export function useProjectFiles({
           return
         }
         project.reset(document)
-        if (recoveredFile) {
-          setFile(recoveredFile)
-          project.markSaved(null)
-        }
+        if (recoveredFile) setFile(recoveredFile)
+        if (recovery) project.markSaved(null)
         if (recovery)
           setMessage(
             'Recovered your previous session. Save a project file to keep a portable copy.',
@@ -135,6 +138,7 @@ export function useProjectFiles({
       return
     const snapshot = latest.current
     const timer = setTimeout(() => {
+      if (closing.current) return
       setRecoveryStatus('Saving recovery copy…')
       autosaveQueue.current = autosaveQueue.current
         .catch(() => {})
@@ -164,7 +168,7 @@ export function useProjectFiles({
     setLibraryOpen(true)
   }
   function showLibrary(open: boolean) {
-    if (busy || blocked) return
+    if (busy || blocked || (!open && !project.patterns.length)) return
     setError('')
     setNaming(null)
     setLibraryOpen(open)
@@ -174,7 +178,7 @@ export function useProjectFiles({
     close = false,
     libraryName?: string,
   ) {
-    if (busy || blocked) return false
+    if (busy || blocked || !project.patterns.length) return false
     if (window.seamAndScale && !file && !saveAs && libraryName === undefined) {
       requestLibrarySave(close)
       return false
@@ -230,6 +234,7 @@ export function useProjectFiles({
     try {
       const restored = await restore(bytes)
       project.reset(restored.document)
+      onOpen()
       setFile(selected ?? null)
       setLibraryOpen(false)
       setNaming(null)
@@ -244,15 +249,56 @@ export function useProjectFiles({
       setBusy(false)
     }
   }
-  async function openProject(key?: string) {
-    if (busy || blocked || opening.current) return
+  async function closeProject() {
+    if (busy || blocked || !project.patterns.length || !window.seamAndScale)
+      return
     if (
       project.dirty &&
       !window.confirm(
-        'Replace the current unsaved project? Cancel to save it first.',
+        'Discard unsaved changes and close this project? Cancel to save it first.',
       )
     )
       return
+    closing.current = true
+    setBusy(true)
+    try {
+      await autosaveQueue.current
+      await window.seamAndScale.clearRecovery()
+      project.reset({ ...emptyDocument(), ...initialDefaults })
+      onOpen()
+      setFile(null)
+      setRecoveryStatus('')
+      setNaming(null)
+      setLibraryOpen(true)
+      setError('')
+      setMessage('')
+    } catch {
+      setError('Could not clear the recovery copy. The project is still open.')
+    } finally {
+      closing.current = false
+      setBusy(false)
+    }
+  }
+  function confirmReplace() {
+    return (
+      !project.dirty ||
+      window.confirm(
+        'Discard unsaved changes and open this file? Cancel to save first.',
+      )
+    )
+  }
+  async function openFile(input: File) {
+    if (busy || blocked || !confirmReplace()) return
+    try {
+      if (/\.(seamproject|seam|stitchscale)$/i.test(input.name))
+        await loadProject(new Uint8Array(await input.arrayBuffer()))
+      else await onPattern(input)
+    } catch {
+      setError('Could not read this file.')
+    }
+  }
+  async function openProject(key?: string) {
+    if (busy || blocked || opening.current) return
     if (!window.seamAndScale) {
       picker.current?.click()
       return
@@ -265,7 +311,15 @@ export function useProjectFiles({
         key === undefined
           ? await window.seamAndScale.openProject()
           : await window.seamAndScale.openLibraryProject(key)
-      if (selected) await loadProject(selected.bytes, selected)
+      if (!selected) {
+        setMessage('Open canceled.')
+        return
+      }
+      if (!confirmReplace()) return
+      const { bytes, ...metadata } = selected
+      if ('id' in metadata && typeof metadata.id === 'string')
+        await loadProject(bytes, { ...metadata, id: metadata.id })
+      else await onPattern(new File([new Uint8Array(bytes)], selected.name))
     } catch (error) {
       setError(
         error instanceof Error ? error.message : 'Could not open the project.',
@@ -326,12 +380,19 @@ export function useProjectFiles({
     naming,
     cancelNaming: () => setNaming(null),
     requestLibrarySave,
-    startNewProject: () => setFile(null),
+    startNewProject: () => {
+      onOpen()
+      setNaming(null)
+      setRecoveryStatus('')
+      setLibraryOpen(false)
+      setFile(null)
+    },
     ready,
     recoveryStatus,
     picker,
     saveProject,
-    loadProject,
+    closeProject,
+    openFile,
     openProject,
   }
 }

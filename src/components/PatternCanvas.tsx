@@ -1,5 +1,8 @@
-import { useId, useRef, useState } from 'react'
-import type { PointerEvent as ReactPointerEvent } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
+import type {
+  KeyboardEvent as ReactKeyboardEvent,
+  PointerEvent as ReactPointerEvent,
+} from 'react'
 import type { Pattern } from '../lib/pattern'
 import type { CanvasPoint } from '../lib/measurement'
 import type { Layout } from '../lib/layout'
@@ -13,9 +16,12 @@ import {
   type PiecePlacement,
 } from '../lib/piece-composition'
 import { PieceRotationHandle } from './PieceRotationHandle'
+import { joinIndicators } from '../lib/piece-analysis'
+import { MAX_OUTLINE_POINTS } from '../lib/piece-artwork'
+import { pointDistance } from '../lib/measurement'
 import { seamCuts } from '../lib/grid'
-import { nearestVectorPoint, type Segment } from '../lib/vector-lines'
-
+import type { Segment } from '../lib/vector-lines'
+import type { TraceGuide } from '../lib/trace-guide'
 import type { HighlightColors } from '../lib/preferences'
 type Props = {
   colors: HighlightColors
@@ -23,6 +29,9 @@ type Props = {
   layout: Layout
   zoom: number
   highlightPages: boolean
+  pieces?: PatternPiece[]
+  joins?: Segment[]
+  onSelectPiece: (id: string) => void
   selectedPiece?: PatternPiece
   pieceEdits?: PiecePlacement[]
   editing: boolean
@@ -32,7 +41,13 @@ type Props = {
   picker?: {
     points: CanvasPoint[]
     onPick: (p: CanvasPoint) => void
-    lines?: Segment[]
+    onUndo: () => void
+    onCancel: () => void
+    guide?: TraceGuide
+    editingOutline?: boolean
+    closing?: CanvasPoint[]
+    onEdit?: (points: CanvasPoint[]) => void
+    onStroke?: (points: CanvasPoint[], radius: number) => void
   }
   onMove: (page: number, dx: number, dy: number) => void
   onMovePiece?: (position: CanvasPoint) => void
@@ -59,6 +74,9 @@ export function PatternCanvas({
   highlightPages,
   colors,
   selectedPiece,
+  pieces,
+  joins,
+  onSelectPiece,
   pieceEdits,
   editing,
   busy,
@@ -73,6 +91,19 @@ export function PatternCanvas({
   const dragRef = useRef<Drag | null>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
   const [lineSnap, setLineSnap] = useState<CanvasPoint>()
+  const [keyCursor, setKeyCursor] = useState<CanvasPoint>()
+  const keyMarker = useRef<SVGPathElement>(null)
+  const pen = useRef<{
+    id: number
+    startX: number
+    startY: number
+    drawing: boolean
+    preview: CanvasPoint[]
+    points: CanvasPoint[]
+    step: number
+  } | null>(null)
+  const suppressClick = useRef(false)
+  const [stroke, setStroke] = useState<CanvasPoint[]>([])
   const pieceDrag = useRef<PieceDrag | null>(null)
   const [piecePreview, setPiecePreview] = useState<{
     edit: PiecePlacement
@@ -81,6 +112,23 @@ export function PatternCanvas({
   const artworkId = useId()
   const sx = layout.settings.scale
   const sy = layout.settings.scaleY ?? sx
+  const sourceWidth = layout.placements
+    ? Math.max(
+        pattern.width * sx,
+        ...layout.placements.map((p) => p.x + p.width),
+      )
+    : layout.width
+  const sourceHeight = layout.placements
+    ? Math.max(
+        pattern.height * sy,
+        ...layout.placements.map((p) => p.y + p.height),
+      )
+    : layout.height
+  const cursor = keyCursor ??
+    picker?.points.at(-1) ?? {
+      x: pattern.width / 2,
+      y: pattern.height / 2,
+    }
   const originalEdits = drag ? [] : (pieceEdits ?? [])
   const previewPlacement =
     piecePreview?.edit.id === selectedPiece?.id
@@ -103,19 +151,18 @@ export function PatternCanvas({
     pattern.parts ?? [],
     drag ? undefined : pattern.assembly?.seams,
   )
+  // Let pieces fill the work area. Page highlighting restores the print context.
+  const tiles =
+    (pieces || picker?.onEdit) && !highlightPages ? [] : layout.tiles
   const viewWidth =
     Math.max(
       layout.width,
-      ...layout.tiles.map(
-        (t) => t.x + (t.cells ? t.width : layout.printableWidth),
-      ),
+      ...tiles.map((t) => t.x + (t.cells ? t.width : layout.printableWidth)),
     ) + 20
   const viewHeight =
     Math.max(
       layout.height,
-      ...layout.tiles.map(
-        (t) => t.y + (t.cells ? t.height : layout.printableHeight),
-      ),
+      ...tiles.map((t) => t.y + (t.cells ? t.height : layout.printableHeight)),
     ) + 20
   function point(event: { clientX: number; clientY: number }, inset = 0) {
     const matrix = svg.current?.getScreenCTM()
@@ -127,13 +174,65 @@ export function PatternCanvas({
   }
   function snapAt(p: CanvasPoint) {
     const matrix = svg.current?.getScreenCTM()
-    if (!picker?.lines || !matrix) return undefined
-    return nearestVectorPoint(
+    if (!picker?.guide || !matrix) return
+    return picker.guide.snap(
       p,
-      picker.lines,
       sx * Math.hypot(matrix.a, matrix.b),
       sy * Math.hypot(matrix.c, matrix.d),
+      pen.current?.points.at(-1) ?? picker.points.at(-1),
     )
+  }
+  useLayoutEffect(() => {
+    keyMarker.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [keyCursor, zoom])
+
+  function pickFromKeyboard(event: ReactKeyboardEvent<SVGRectElement>) {
+    if (!picker || busy) return
+    const direction = {
+      ArrowLeft: [-1, 0],
+      ArrowRight: [1, 0],
+      ArrowUp: [0, -1],
+      ArrowDown: [0, 1],
+    }[event.key]
+    if (direction) {
+      event.preventDefault()
+      const step = event.ctrlKey ? 0.1 : event.shiftKey ? 10 : 1
+      setKeyCursor({
+        x: Math.min(pattern.width, Math.max(0, cursor.x + direction[0] * step)),
+        y: Math.min(
+          pattern.height,
+          Math.max(0, cursor.y + direction[1] * step),
+        ),
+      })
+    } else if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      picker.onPick((event.altKey ? undefined : snapAt(cursor)) ?? cursor)
+    } else if (event.key === 'Backspace') {
+      event.preventDefault()
+      picker.onUndo()
+    } else if (event.key === 'Escape') {
+      event.preventDefault()
+      picker.onCancel()
+    }
+  }
+  function tracePoint(event: {
+    clientX: number
+    clientY: number
+    altKey: boolean
+  }) {
+    const p = point(event, 10)
+    const snapped = (!event.altKey && snapAt(p)) || p
+    if (
+      snapped.x >= 0 &&
+      snapped.x <= pattern.width &&
+      snapped.y >= 0 &&
+      snapped.y <= pattern.height
+    )
+      return snapped
+    return {
+      x: Math.max(0, Math.min(pattern.width, snapped.x)),
+      y: Math.max(0, Math.min(pattern.height, snapped.y)),
+    }
   }
   function move(event: ReactPointerEvent<SVGGElement>) {
     if (!dragRef.current) return
@@ -171,7 +270,7 @@ export function PatternCanvas({
     <svg
       ref={svg}
       className={`pattern-canvas ${editing ? 'editing-pages' : ''}`}
-      role="img"
+      role={picker ? 'group' : 'img'}
       aria-label={`Pattern ${measurement(layout.width, layout.settings.unit ?? 'mm')} by ${measurement(layout.height, layout.settings.unit ?? 'mm')}, ${layout.rows} print rows by ${layout.cols} print columns`}
       viewBox={`0 0 ${viewWidth} ${viewHeight}`}
       style={{
@@ -189,10 +288,10 @@ export function PatternCanvas({
             maskUnits="userSpaceOnUse"
             x={0}
             y={0}
-            width={layout.width}
-            height={layout.height}
+            width={sourceWidth}
+            height={sourceHeight}
           >
-            <rect width={layout.width} height={layout.height} fill="white" />
+            <rect width={sourceWidth} height={sourceHeight} fill="white" />
             {edits.map(({ id, outline }) => (
               <polygon key={id} points={polygonPoints(outline)} fill="black" />
             ))}
@@ -213,179 +312,224 @@ export function PatternCanvas({
       <rect width={viewWidth} height={viewHeight} fill="url(#dots)" />
       <g transform="translate(10 10)">
         <rect width={layout.width} height={layout.height} fill="white" />
-        <g mask={edits.length ? `url(#${artworkId}-original)` : undefined}>
-          <g id={artworkId}>
-            {pattern.parts ? (
-              pattern.parts.map((part) => {
-                const offset =
-                  drag?.page === part.page ? drag : { dx: 0, dy: 0 }
-                const x = (part.x + offset.dx) * sx
-                const y = (part.y + offset.dy) * sy
-                return (
-                  <g
-                    key={part.page}
-                    className={`source-page ${drag?.page === part.page ? 'dragging' : ''}`}
-                    data-page={part.page}
-                    role={editing ? 'button' : undefined}
-                    tabIndex={editing && !busy ? 0 : undefined}
-                    aria-label={`Move PDF page ${part.page}`}
-                    transform={`translate(${x} ${y})`}
-                    onPointerDown={(event) => {
-                      if (!editing || busy || event.button !== 0) return
-                      event.preventDefault()
-                      const p = point(event)
-                      dragRef.current = {
-                        page: part.page,
-                        startX: p.x,
-                        startY: p.y,
-                        dx: 0,
-                        dy: 0,
-                      }
-                      setDrag(dragRef.current)
-                      event.currentTarget.setPointerCapture(event.pointerId)
-                    }}
-                    onPointerMove={move}
-                    onPointerUp={(event) => {
-                      if (!dragRef.current) return
-                      move(event)
-                      const current = dragRef.current!
-                      dragRef.current = null
-                      setDrag(null)
-                      event.currentTarget.releasePointerCapture(event.pointerId)
-                      if (current.dx || current.dy)
-                        onMove(current.page, current.dx, current.dy)
-                    }}
-                    onPointerCancel={() => {
-                      dragRef.current = null
-                      setDrag(null)
-                    }}
-                    onKeyDown={(event) => {
-                      if (!editing || busy || !event.key.startsWith('Arrow'))
-                        return
-                      event.preventDefault()
-                      const stepX = snap
-                        ? part.width - sourceOverlap
-                        : event.shiftKey
-                          ? 10
-                          : 1
-                      const stepY = snap
-                        ? part.height - sourceOverlap
-                        : event.shiftKey
-                          ? 10
-                          : 1
-                      onMove(
-                        part.page,
-                        event.key === 'ArrowLeft'
-                          ? -stepX
-                          : event.key === 'ArrowRight'
-                            ? stepX
-                            : 0,
-                        event.key === 'ArrowUp'
-                          ? -stepY
-                          : event.key === 'ArrowDown'
-                            ? stepY
-                            : 0,
-                      )
-                    }}
-                  >
-                    <image
-                      href={part.preview}
-                      mask={
-                        cuts.has(part.page)
-                          ? `url(#${artworkId}-seam-${part.page})`
-                          : undefined
-                      }
-                      width={part.width * sx}
-                      height={part.height * sy}
-                      preserveAspectRatio="none"
-                    />
-                    {cuts.has(part.page) && (
-                      <mask
-                        id={`${artworkId}-seam-${part.page}`}
-                        maskUnits="userSpaceOnUse"
-                        x={0}
-                        y={0}
-                        width={part.width * sx}
-                        height={part.height * sy}
+        <g display={layout.placements ? 'none' : undefined}>
+          <g id={artworkId + '-source'}>
+            <g mask={edits.length ? `url(#${artworkId}-original)` : undefined}>
+              <g id={artworkId}>
+                {pattern.parts ? (
+                  pattern.parts.map((part) => {
+                    const offset =
+                      drag?.page === part.page ? drag : { dx: 0, dy: 0 }
+                    const x = (part.x + offset.dx) * sx
+                    const y = (part.y + offset.dy) * sy
+                    return (
+                      <g
+                        key={part.page}
+                        className={`source-page ${drag?.page === part.page ? 'dragging' : ''}`}
+                        data-page={part.page}
+                        role={editing ? 'button' : undefined}
+                        tabIndex={editing && !busy ? 0 : undefined}
+                        aria-label={`Move PDF page ${part.page}`}
+                        transform={`translate(${x} ${y})`}
+                        onPointerDown={(event) => {
+                          if (!editing || busy || event.button !== 0) return
+                          event.preventDefault()
+                          const p = point(event)
+                          dragRef.current = {
+                            page: part.page,
+                            startX: p.x,
+                            startY: p.y,
+                            dx: 0,
+                            dy: 0,
+                          }
+                          setDrag(dragRef.current)
+                          event.currentTarget.setPointerCapture(event.pointerId)
+                        }}
+                        onPointerMove={move}
+                        onPointerUp={(event) => {
+                          if (!dragRef.current) return
+                          move(event)
+                          const current = dragRef.current!
+                          dragRef.current = null
+                          setDrag(null)
+                          event.currentTarget.releasePointerCapture(
+                            event.pointerId,
+                          )
+                          if (current.dx || current.dy)
+                            onMove(current.page, current.dx, current.dy)
+                        }}
+                        onPointerCancel={() => {
+                          dragRef.current = null
+                          setDrag(null)
+                        }}
+                        onKeyDown={(event) => {
+                          if (
+                            !editing ||
+                            busy ||
+                            !event.key.startsWith('Arrow')
+                          )
+                            return
+                          event.preventDefault()
+                          const stepX = snap
+                            ? part.width - sourceOverlap
+                            : event.shiftKey
+                              ? 10
+                              : 1
+                          const stepY = snap
+                            ? part.height - sourceOverlap
+                            : event.shiftKey
+                              ? 10
+                              : 1
+                          onMove(
+                            part.page,
+                            event.key === 'ArrowLeft'
+                              ? -stepX
+                              : event.key === 'ArrowRight'
+                                ? stepX
+                                : 0,
+                            event.key === 'ArrowUp'
+                              ? -stepY
+                              : event.key === 'ArrowDown'
+                                ? stepY
+                                : 0,
+                          )
+                        }}
                       >
-                        <rect
+                        <image
+                          href={part.preview}
+                          mask={
+                            cuts.has(part.page)
+                              ? `url(#${artworkId}-seam-${part.page})`
+                              : undefined
+                          }
                           width={part.width * sx}
                           height={part.height * sy}
-                          fill="white"
+                          preserveAspectRatio="none"
                         />
-                        {cuts.get(part.page)!.map((cut, index) => (
-                          <rect
-                            key={index}
-                            x={(cut.x - part.x) * sx}
-                            y={(cut.y - part.y) * sy}
-                            width={cut.width * sx}
-                            height={cut.height * sy}
-                            fill="black"
-                          />
-                        ))}
-                      </mask>
-                    )}
-                    {editing && (
-                      <>
-                        <rect
-                          className="source-page-outline"
-                          width={part.width * sx}
-                          height={part.height * sy}
-                          fill="transparent"
-                          stroke="#7c9c88"
-                          strokeWidth="0.3"
-                          vectorEffect="non-scaling-stroke"
-                        />
-                        <rect
-                          width="22"
-                          height="6"
-                          x="1"
-                          y="1"
-                          rx="1"
-                          fill="#eff5e9"
-                          opacity="0.92"
-                        />
-                        <text x="3" y="5" fontSize="3.1" fill="#446b51">
-                          PDF {part.page} · drag
-                        </text>
-                        <title>
-                          Drag to move page {part.page}. Arrow keys move a page;
-                          turn off Snap for fine positioning.
-                        </title>
-                      </>
-                    )}
-                  </g>
-                )
-              })
-            ) : (
-              <image
-                href={pattern.preview}
-                width={pattern.width * sx}
-                height={pattern.height * sy}
-                preserveAspectRatio="none"
-              />
-            )}
+                        {cuts.has(part.page) && (
+                          <mask
+                            id={`${artworkId}-seam-${part.page}`}
+                            maskUnits="userSpaceOnUse"
+                            x={0}
+                            y={0}
+                            width={part.width * sx}
+                            height={part.height * sy}
+                          >
+                            <rect
+                              width={part.width * sx}
+                              height={part.height * sy}
+                              fill="white"
+                            />
+                            {cuts.get(part.page)!.map((cut, index) => (
+                              <rect
+                                key={index}
+                                x={(cut.x - part.x) * sx}
+                                y={(cut.y - part.y) * sy}
+                                width={cut.width * sx}
+                                height={cut.height * sy}
+                                fill="black"
+                              />
+                            ))}
+                          </mask>
+                        )}
+                        {editing && (
+                          <>
+                            <rect
+                              className="source-page-outline"
+                              width={part.width * sx}
+                              height={part.height * sy}
+                              fill="transparent"
+                              stroke="#7c9c88"
+                              strokeWidth="0.3"
+                              vectorEffect="non-scaling-stroke"
+                            />
+                            <rect
+                              width="22"
+                              height="6"
+                              x="1"
+                              y="1"
+                              rx="1"
+                              fill="#eff5e9"
+                              opacity="0.92"
+                            />
+                            <text x="3" y="5" fontSize="3.1" fill="#446b51">
+                              PDF {part.page} · drag
+                            </text>
+                            <title>
+                              Drag to move page {part.page}. Arrow keys move a
+                              page; turn off Snap for fine positioning.
+                            </title>
+                          </>
+                        )}
+                      </g>
+                    )
+                  })
+                ) : (
+                  <image
+                    href={pattern.preview}
+                    width={pattern.width * sx}
+                    height={pattern.height * sy}
+                    preserveAspectRatio="none"
+                  />
+                )}
+              </g>
+            </g>
+            {edits.map((edit, i) => {
+              if (edit.removed) return null
+              const { a, b, c, d, x, y } = pieceTransform(edit)
+              return (
+                <g
+                  key={edit.id}
+                  className="resized-pattern-piece"
+                  clipPath={`url(#${artworkId}-piece-${i})`}
+                  pointerEvents="none"
+                  style={{ mixBlendMode: 'multiply' }}
+                >
+                  <use
+                    href={`#${artworkId}`}
+                    transform={`matrix(${a} ${(b * sy) / sx} ${(c * sx) / sy} ${d} ${x * sx} ${y * sy})`}
+                  />
+                </g>
+              )
+            })}
           </g>
         </g>
-        {edits.map((edit, i) => {
-          const { a, b, c, d, x, y } = pieceTransform(edit)
-          return (
+        {layout.placements?.map(
+          ({ x, y, width, height, dx, dy, rotated, mask }, i) => (
             <g
-              key={edit.id}
-              className="resized-pattern-piece"
-              clipPath={`url(#${artworkId}-piece-${i})`}
-              pointerEvents="none"
-              style={{ mixBlendMode: 'multiply' }}
+              key={i}
+              className="packed-piece"
+              transform={
+                rotated
+                  ? `translate(${dx + height} ${dy}) rotate(90)`
+                  : `translate(${dx} ${dy})`
+              }
             >
-              <use
-                href={`#${artworkId}`}
-                transform={`matrix(${a} ${(b * sy) / sx} ${(c * sx) / sy} ${d} ${x * sx} ${y * sy})`}
-              />
+              <svg
+                width={width}
+                height={height}
+                viewBox={`${x} ${y} ${width} ${height}`}
+                overflow="hidden"
+              >
+                {mask && (
+                  <clipPath id={artworkId + '-crop-' + i}>
+                    {mask.map((rect, j) => (
+                      <rect key={j} {...rect} />
+                    ))}
+                  </clipPath>
+                )}
+                <use
+                  href={'#' + artworkId + '-source'}
+                  clipPath={
+                    mask ? 'url(#' + artworkId + '-crop-' + i + ')' : undefined
+                  }
+                />
+              </svg>
             </g>
-          )
-        })}
+          ),
+        )}
         <g pointerEvents="none">
-          {layout.tiles.map((tile) => (
+          {tiles.map((tile) => (
             <g key={tile.label}>
               <rect
                 x={tile.x}
@@ -435,6 +579,58 @@ export function PatternCanvas({
             </g>
           ))}
         </g>
+        {pieces?.map((piece) => {
+          if (!piece.outline) return null
+          const matrix = pieceTransform(
+            edits.find((e) => e.id === piece.id) ?? piecePlacement(piece),
+          )
+          const mapped = (p: CanvasPoint) => piecePoint(p, matrix)
+          return (
+            <g key={piece.id}>
+              {piece !== selectedPiece && (
+                <polygon
+                  className="piece-target"
+                  points={polygonPoints(piece.outline.map(mapped))}
+                  fill={colors.namedPieces}
+                  fillOpacity=".055"
+                  stroke={colors.namedPieces}
+                  strokeWidth="1.5"
+                  vectorEffect="non-scaling-stroke"
+                  role="button"
+                  tabIndex={0}
+                  aria-label={'Select ' + piece.name}
+                  onClick={() => {
+                    if (!busy) onSelectPiece(piece.id)
+                  }}
+                  onKeyDown={(event) => {
+                    if (!busy && (event.key === 'Enter' || event.key === ' ')) {
+                      event.preventDefault()
+                      onSelectPiece(piece.id)
+                    }
+                  }}
+                >
+                  <title>{piece.name}</title>
+                </polygon>
+              )}
+              {joinIndicators(piece.outline, joins ?? []).map((p, i) => {
+                const marker = mapped(p)
+                return (
+                  <circle
+                    key={i}
+                    className="join-marker"
+                    cx={marker.x * sx}
+                    cy={marker.y * sy}
+                    r="2"
+                    stroke="#9c5205"
+                    fill="#ffca5e"
+                    vectorEffect="non-scaling-stroke"
+                    pointerEvents="none"
+                  />
+                )
+              })}
+            </g>
+          )
+        })}
         {selectedPiece && selectedPlacement && pieceAnchor && (
           <g
             className={`piece-highlight${onMovePiece ? ' movable-piece' : ''}${piecePreview?.moving ? ' dragging-piece' : ''}`}
@@ -561,25 +757,27 @@ export function PatternCanvas({
         )}
         {highlightPages && (
           <g className="page-highlights" pointerEvents="none">
-            {pattern.parts?.map((part) => {
-              const offset = drag?.page === part.page ? drag : { dx: 0, dy: 0 }
-              return (
-                <rect
-                  key={part.page}
-                  className="source-boundary-highlight"
-                  x={(part.x + offset.dx) * sx}
-                  y={(part.y + offset.dy) * sy}
-                  width={part.width * sx}
-                  height={part.height * sy}
-                  fill="none"
-                  stroke={colors.sourcePages}
-                  strokeWidth="2"
-                  strokeDasharray="7 4"
-                  vectorEffect="non-scaling-stroke"
-                />
-              )
-            })}
-            {layout.tiles.map((tile) => (
+            {!layout.placements &&
+              pattern.parts?.map((part) => {
+                const offset =
+                  drag?.page === part.page ? drag : { dx: 0, dy: 0 }
+                return (
+                  <rect
+                    key={part.page}
+                    className="source-boundary-highlight"
+                    x={(part.x + offset.dx) * sx}
+                    y={(part.y + offset.dy) * sy}
+                    width={part.width * sx}
+                    height={part.height * sy}
+                    fill="none"
+                    stroke={colors.sourcePages}
+                    strokeWidth="2"
+                    strokeDasharray="7 4"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                )
+              })}
+            {tiles.map((tile) => (
               <g key={tile.label}>
                 <rect
                   className="print-boundary-highlight"
@@ -627,37 +825,160 @@ export function PatternCanvas({
               strokeWidth="2"
               vectorEffect="non-scaling-stroke"
             />
-            {picker.points.map((p, i) => (
-              <g key={i} transform={`translate(${p.x * sx} ${p.y * sy})`}>
-                <path
-                  d="M-1.8 0H1.8M0-1.8V1.8"
+            {!picker.onEdit &&
+              picker.points.map((p, i) => (
+                <g key={i} transform={`translate(${p.x * sx} ${p.y * sy})`}>
+                  <path
+                    d="M-1.8 0H1.8M0-1.8V1.8"
+                    fill="none"
+                    stroke={colors.namedPieces}
+                    strokeWidth="2"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                  <text x="2" y="-2" fontSize="4">
+                    {i + 1}
+                  </text>
+                </g>
+              ))}
+            {picker.guide &&
+              lineSnap &&
+              !picker.editingOutline &&
+              !stroke.length &&
+              picker.points.length > 0 && (
+                <polyline
+                  points={polygonPoints([
+                    picker.points.at(-1)!,
+                    ...picker.guide.between(picker.points.at(-1), lineSnap),
+                    lineSnap,
+                  ])}
                   fill="none"
-                  stroke={colors.namedPieces}
+                  stroke="#bc6005"
                   strokeWidth="2"
+                  strokeDasharray="5 3"
                   vectorEffect="non-scaling-stroke"
+                  pointerEvents="none"
                 />
-                <text x="2" y="-2" fontSize="4">
-                  {i + 1}
-                </text>
-              </g>
-            ))}
-            {picker.lines && lineSnap && (
+              )}
+            {picker.guide && lineSnap && (
               <circle
                 cx={lineSnap.x * sx}
                 cy={lineSnap.y * sy}
                 r="1.5"
                 vectorEffect="non-scaling-stroke"
-                stroke={colors.namedPieces}
+                strokeWidth="3"
+                stroke="#bc6005"
                 fill="white"
                 pointerEvents="none"
               />
             )}
+            <path
+              ref={keyMarker}
+              className="keyboard-point-cursor"
+              d="M-3 0h6M0 -3v6"
+              transform={`translate(${cursor.x * sx} ${cursor.y * sy})`}
+              fill="none"
+              stroke={colors.namedPieces}
+              strokeWidth="3"
+              vectorEffect="non-scaling-stroke"
+              pointerEvents="none"
+            />
             <rect
-              width={layout.width}
-              height={layout.height}
+              width={pattern.width * sx}
+              height={pattern.height * sy}
               fill="transparent"
+              role="application"
+              aria-label="Canvas point picker"
+              aria-describedby="canvas-point-keys"
+              tabIndex={busy ? -1 : 0}
+              onFocus={() =>
+                setKeyCursor(
+                  picker.points.at(-1) ?? {
+                    x: pattern.width / 2,
+                    y: pattern.height / 2,
+                  },
+                )
+              }
+              onBlur={() => setKeyCursor(undefined)}
+              onKeyDown={pickFromKeyboard}
+              onPointerDown={(event) => {
+                suppressClick.current = false
+                if (
+                  !picker.onStroke ||
+                  busy ||
+                  event.button !== 0 ||
+                  !event.isPrimary
+                )
+                  return
+                const step =
+                  2 / ((svg.current?.getScreenCTM()?.a ?? 1) * Math.max(sx, sy))
+                pen.current = {
+                  id: event.pointerId,
+                  startX: event.clientX,
+                  startY: event.clientY,
+                  drawing: false,
+                  preview: [],
+                  points: [tracePoint(event)],
+                  step,
+                }
+                event.currentTarget.setPointerCapture(event.pointerId)
+              }}
+              onPointerUp={(event) => {
+                const current = pen.current
+                if (!current || current.id !== event.pointerId) return
+                const last = tracePoint(event)
+                pen.current = null
+                setStroke([])
+                if (
+                  !current.drawing &&
+                  Math.hypot(
+                    event.clientX - current.startX,
+                    event.clientY - current.startY,
+                  ) < 4
+                )
+                  return
+                if (pointDistance(last, current.points.at(-1)!) > 0.001)
+                  current.points.push(last)
+                if (current.points.length > 1) {
+                  suppressClick.current = true
+                  picker.onStroke?.(current.points, 6 * current.step)
+                }
+              }}
+              onLostPointerCapture={() => {
+                pen.current = null
+                setStroke([])
+              }}
               onPointerMove={(event) => {
-                if (picker.lines)
+                const current = pen.current
+                if (current?.id === event.pointerId) {
+                  if (
+                    !current.drawing &&
+                    Math.hypot(
+                      event.clientX - current.startX,
+                      event.clientY - current.startY,
+                    ) < 4
+                  )
+                    return
+                  current.drawing = true
+                  const p = tracePoint(event)
+                  if (
+                    pointDistance(p, current.points.at(-1)!) >= current.step &&
+                    current.points.length < 5000
+                  ) {
+                    current.points.push(p)
+                    if (picker.guide) {
+                      const from =
+                        current.preview.at(-1) ?? picker.points.at(-1)
+                      const segment = current.preview.length
+                        ? [p]
+                        : current.points
+                      current.preview.push(
+                        ...picker.guide.follow(from, segment),
+                      )
+                      setStroke(current.preview.slice())
+                    } else setStroke(current.points.slice())
+                  }
+                }
+                if (picker.guide)
                   setLineSnap(
                     event.altKey ? undefined : snapAt(point(event, 10)),
                   )
@@ -665,10 +986,106 @@ export function PatternCanvas({
               onPointerLeave={() => setLineSnap(undefined)}
               onClick={(event) => {
                 if (busy) return
-                const p = point(event, 10)
-                picker.onPick((event.altKey ? undefined : snapAt(p)) ?? p)
+                if (suppressClick.current) {
+                  suppressClick.current = false
+                  return
+                }
+                picker.onPick(tracePoint(event))
               }}
             />
+            {picker.onEdit && (
+              <>
+                {stroke.length > 0 && (
+                  <polyline
+                    points={polygonPoints(stroke)}
+                    fill="none"
+                    stroke={colors.namedPieces}
+                    strokeWidth="2"
+                    vectorEffect="non-scaling-stroke"
+                    pointerEvents="none"
+                  />
+                )}
+                {picker.points.length >= 3 && (
+                  <polygon
+                    points={polygonPoints([
+                      ...picker.points,
+                      ...(picker.closing ?? []),
+                    ])}
+                    stroke={colors.namedPieces}
+                    fill="none"
+                    strokeWidth="1.5"
+                    vectorEffect="non-scaling-stroke"
+                    pointerEvents="none"
+                  />
+                )}
+                {picker.points.map((p, i) => {
+                  const q = picker.points[(i + 1) % picker.points.length]
+                  return (
+                    <g key={i}>
+                      {picker.editingOutline && picker.points.length >= 3 && (
+                        <line
+                          x1={p.x * sx}
+                          y1={p.y * sy}
+                          x2={q.x * sx}
+                          y2={q.y * sy}
+                          stroke="transparent"
+                          strokeWidth="8"
+                          vectorEffect="non-scaling-stroke"
+                          onDoubleClick={(event) => {
+                            if (
+                              !busy &&
+                              picker.points.length < MAX_OUTLINE_POINTS
+                            )
+                              picker.onEdit?.([
+                                ...picker.points.slice(0, i + 1),
+                                tracePoint(event),
+                                ...picker.points.slice(i + 1),
+                              ])
+                          }}
+                        />
+                      )}
+                    </g>
+                  )
+                })}
+                {picker.points.map((p, i) =>
+                  !picker.editingOutline &&
+                  picker.guide?.interpolated(p) ? null : (
+                    <circle
+                      key={i}
+                      className="trace-node"
+                      cx={p.x * sx}
+                      cy={p.y * sy}
+                      r="1.3"
+                      stroke={colors.namedPieces}
+                      fill="white"
+                      vectorEffect="non-scaling-stroke"
+                      onPointerDown={(event) => {
+                        if (!busy && event.button === 0)
+                          event.currentTarget.setPointerCapture(event.pointerId)
+                      }}
+                      onPointerMove={(event) => {
+                        if (
+                          !busy &&
+                          event.currentTarget.hasPointerCapture(event.pointerId)
+                        )
+                          picker.onEdit?.(
+                            picker.points.map((old, j) =>
+                              j === i ? tracePoint(event) : old,
+                            ),
+                          )
+                      }}
+                      onContextMenu={(event) => {
+                        event.preventDefault()
+                        if (!busy)
+                          picker.onEdit?.(
+                            picker.points.filter((_, j) => i !== j),
+                          )
+                      }}
+                    />
+                  ),
+                )}
+              </>
+            )}
           </g>
         )}
       </g>

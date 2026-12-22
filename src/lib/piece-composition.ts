@@ -18,6 +18,7 @@ import type { CanvasPoint } from './measurement'
 import type { Pattern } from './pattern'
 
 export type PiecePlacement = {
+  removed?: boolean
   id: string
   region: PatternPiece['region']
   position: CanvasPoint
@@ -30,6 +31,7 @@ export function piecePlacement(piece: PatternPiece): PiecePlacement {
   const { x, y, width, height } = piece.region
   return {
     id: piece.id,
+    removed: piece.removed,
     region: piece.region,
     position: piece.position ?? { x, y },
     outline: piece.outline ?? [
@@ -45,12 +47,13 @@ export function piecePlacement(piece: PatternPiece): PiecePlacement {
 
 export function pieceChangesArtwork(piece?: PatternPiece) {
   return (
-    !!piece?.resizeInPattern &&
-    ((piece.scalePercent ?? 100) !== 100 ||
-      !!piece.rotation ||
-      (!!piece.position &&
-        (piece.position.x !== piece.region.x ||
-          piece.position.y !== piece.region.y)))
+    !!piece?.removed ||
+    (!!piece?.resizeInPattern &&
+      ((piece.scalePercent ?? 100) !== 100 ||
+        !!piece.rotation ||
+        (!!piece.position &&
+          (piece.position.x !== piece.region.x ||
+            piece.position.y !== piece.region.y))))
   )
 }
 
@@ -111,6 +114,7 @@ export function withResizedPieces(pattern: Pattern, pieces: PatternPiece[]) {
   const pieceEdits = pieces.filter(pieceChangesArtwork).map(piecePlacement)
   let { width, height } = pattern
   for (const edit of pieceEdits) {
+    if (edit.removed) continue
     const bounds = pieceTransform(edit)
     width = Math.max(width, edit.position.x + bounds.width)
     height = Math.max(height, edit.position.y + bounds.height)
@@ -146,6 +150,7 @@ export async function composeResizedPieces(
   page.pushOperators(popGraphicsState())
 
   for (const edit of edits) {
+    if (edit.removed) continue
     const matrix = pieceTransform(edit)
     page.pushOperators(
       pushGraphicsState(),

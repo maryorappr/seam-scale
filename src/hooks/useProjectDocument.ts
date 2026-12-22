@@ -58,6 +58,11 @@ export function useProjectDocument() {
               'linked',
               'paper',
               'landscape',
+              'printLayout',
+              ...(next.printLayout !== 'standard' ? (['pieces'] as const) : []),
+              ...(next.printLayout === 'pages'
+                ? (['calibrationSize', 'includeCalibration'] as const)
+                : []),
               'margin',
               'overlap',
               'keepSheets',

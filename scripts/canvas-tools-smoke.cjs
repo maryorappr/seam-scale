@@ -30,9 +30,12 @@ async function run() {
   mark(first, 88, 40, rgb(1, 0, 0))
   mark(second, 20, 50, rgb(0, 0, 1))
   mark(first, 30, 40, rgb(0, 1, 0))
+  mark(first, 113.5, 86, rgb(1, 0, 0))
+  mark(second, 6.5, 94, rgb(0, 0, 1))
   const input = path.join(profile, 'two-pages.pdf')
   const output = path.join(profile, 'piece.pdf')
   const sheetOutput = path.join(profile, 'selected-sheet.pdf')
+  const svgOutput = path.join(profile, 'cut-outline')
   const project = path.join(
     profile,
     'Projects',
@@ -48,10 +51,18 @@ async function run() {
     canceled: cancelOpen,
     filePaths: cancelOpen ? [] : [inputFile],
   })
-  dialog.showSaveDialog = async () => ({
-    canceled: cancelSave,
-    filePath: cancelSave ? undefined : savePath,
-  })
+  let cancelSvg = false
+  let svgSaveCount = 0
+  dialog.showSaveDialog = async (_window, options) => {
+    if (options.title === 'Save Cricut SVG') {
+      assert.equal(options.filters[0].extensions[0], 'svg')
+      assert.match(options.defaultPath, /^Pattern - .+ mm\.svg$/)
+      return cancelSvg
+        ? { canceled: true }
+        : { canceled: false, filePath: `${svgOutput}-${++svgSaveCount}` }
+    }
+    return { canceled: cancelSave, filePath: cancelSave ? undefined : savePath }
+  }
   const win = await start({ show: false })
   const web = win.webContents
   web.setBackgroundThrottling(false)
@@ -195,6 +206,36 @@ async function run() {
   await click('#tab-size')
   await button('Resize by distance')
   await until('!!document.querySelector("#panel-1:not([hidden]) .canvas-tool")')
+  const keyPick = (key, modifiers = {}) =>
+    js(`(() => {
+      const picker = document.querySelector('[aria-label="Canvas point picker"]')
+      picker.dispatchEvent(new KeyboardEvent('keydown', {
+        key: ${JSON.stringify(key)}, bubbles: true, ...${JSON.stringify(modifiers)},
+      }))
+    })()`)
+  const selectedPoints = () =>
+    js(
+      'document.querySelector(".point-picker polyline").getAttribute("points")',
+    )
+  await js(
+    'document.querySelector(\'[aria-label="Canvas point picker"]\').focus()',
+  )
+  await until(
+    'document.activeElement.getAttribute("aria-label") === "Canvas point picker"',
+  )
+  await keyPick('Enter')
+  assert.equal(await selectedPoints(), '120,55')
+  await keyPick('ArrowRight', { shiftKey: true })
+  await keyPick('Enter')
+  assert.equal(await selectedPoints(), '120,55 130,55')
+  await keyPick('Backspace')
+  assert.equal(await selectedPoints(), '120,55')
+  await keyPick('Escape')
+  assert.equal(
+    await js('document.activeElement.textContent'),
+    'Resize by distance',
+  )
+  await button('Resize by distance')
   await pick(30, 40)
   await pick(30, 40)
   await inputValue('[aria-label="Target distance"]', 90)
@@ -230,10 +271,12 @@ async function run() {
   await click('.undo-project')
   assert.equal(await js('document.querySelector("#scale").value'), '100')
   await click('.toggle-piece-editor')
-  await until('!!document.querySelector(".piece-editor")')
+  await until(
+    '!!document.querySelector(".piece-editor") && !document.querySelector(".import").disabled',
+  )
   await button('Trace piece')
   await until(
-    'document.querySelector(".canvas-tool .hint")?.textContent.includes("Hold Alt")',
+    'document.querySelector(".canvas-tool label .hint")?.textContent.includes("Hold Alt")',
   )
   await pick(89, 44)
   const snapped = await js(
@@ -261,12 +304,10 @@ async function run() {
     await js('document.querySelector(".piece-form .hint").textContent'),
     /1, 2/,
   )
-  const picker = '[aria-label="Pattern piece"]'
+  const picker = '.piece-row'
   assert.equal(
-    await js(
-      `document.querySelector(${JSON.stringify(picker)}).options[0].textContent`,
-    ),
-    'Select a piece',
+    await js('document.querySelector(".piece-row strong").textContent'),
+    'Piece 1',
   )
   await inputValue('[aria-label="Piece scale"]', 150)
   await until(
@@ -410,6 +451,64 @@ async function run() {
   )
   await click('.undo-project')
   assert.equal(await placementTransform(), rotated)
+  const selectedBounds = () =>
+    js(
+      '(()=>{const b=document.querySelector(".piece-highlight polygon").getBBox();return [b.width,b.height]})()',
+    )
+  const originalSize = await selectedBounds()
+  let cutSvg
+  async function review() {
+    await click('.export-formats')
+    await click('.export-svg')
+    await until('!!document.querySelector(".svg-preview[open]")')
+  }
+  {
+    await review()
+    cancelSvg = true
+    await click('.save-piece-svg')
+    await until(
+      'document.querySelector(".status").textContent === "SVG save canceled."',
+    )
+    await assert.rejects(fs.stat(svgOutput + '-1.svg'), { code: 'ENOENT' })
+    cancelSvg = false
+  }
+  async function saveCutSvg() {
+    if (!(await js('!!document.querySelector(".svg-preview")'))) await review()
+    const next = svgSaveCount + 1
+    await click('.save-piece-svg')
+    await until(
+      `!document.querySelector(".svg-preview") && document.querySelector(".status").textContent.includes("for Cricut at")`,
+    )
+    return fs.readFile(`${svgOutput}-${next}.svg`, 'utf8')
+  }
+  {
+    cutSvg = await saveCutSvg()
+    const svgBounds = await js(`(() => {
+    const svg = new DOMParser().parseFromString(${JSON.stringify(cutSvg)}, 'image/svg+xml').documentElement
+    document.body.append(svg)
+    try {
+      const path = svg.querySelector('path')
+      const { x, y, width, height } = path.getBBox()
+      const expected = document.querySelector('.piece-highlight polygon').getBBox()
+      return {
+        count: svg.children.length,
+        closed: path.getAttribute('d').endsWith(' Z'),
+        size: [svg.width.baseVal.value, svg.height.baseVal.value].map(px => px * 25.4 / 96),
+        bounds: [x, y, width, height],
+        expected: [expected.width, expected.height],
+      }
+    } finally {
+      svg.remove()
+    }
+  })()`)
+    assert.equal(svgBounds.count, 1)
+    assert.equal(svgBounds.closed, true)
+    assert.deepEqual(svgBounds.bounds.slice(0, 2), [0, 0])
+    for (const [axis, size] of svgBounds.expected.entries()) {
+      assert.ok(Math.abs(svgBounds.size[axis] - size) < 0.0001)
+      assert.ok(Math.abs(svgBounds.bounds[axis + 2] - size) < 0.0001)
+    }
+  }
   await click('.save-piece')
   await until(
     'document.querySelector(".status").textContent.includes("Saved piece.pdf")',
@@ -417,6 +516,7 @@ async function run() {
   const piece = await PDFDocument.load(await fs.readFile(output))
   assert.equal(piece.getPageCount(), 2)
   assert.equal(await js('document.querySelector("#scale").value'), '100')
+  await click('#tab-print')
   await click('.preview-export')
   await until(
     '!!document.querySelector(".pdf-preview[open]") && !document.querySelector(".save-preview").disabled',
@@ -510,14 +610,36 @@ async function run() {
   if (!(await js('!!document.querySelector(".piece-editor")'))) {
     Menu.getApplicationMenu().getMenuItemById('pieces').click()
   }
-  await until('!!document.querySelector(' + JSON.stringify(picker) + ')')
-  await js(
-    `(() => { const e = document.querySelector(${JSON.stringify(picker)}); e.value = e.options[1].value; e.dispatchEvent(new Event('change', { bubbles: true })); })()`,
+  await until(
+    '!!document.querySelector(".piece-row") && !document.querySelector(".import").disabled',
   )
+  await click(picker)
   await until(
     'document.querySelector(\'[aria-label="Piece scale"]\')?.value === "150" && !!document.querySelector(".piece-highlight polygon") && !!document.querySelector(".resized-pattern-piece use")',
   )
   assert.equal(await placementTransform(), rotated)
+  assert.equal(await saveCutSvg(), cutSvg)
+  await click('#link-dimensions')
+  await inputValue('#scale', 80)
+  await inputValue('[aria-label="Piece scale"]', 120)
+  const [shownWidth, shownHeight] = await selectedBounds()
+  assert.ok(Math.abs(shownWidth - originalSize[0] * 0.64) < 0.001)
+  assert.ok(Math.abs(shownHeight - originalSize[1] * 0.8) < 0.001)
+  {
+    const resizedSvg = await saveCutSvg()
+    const [widthMm, heightMm] = resizedSvg
+      .match(/width="([\d.]+)mm" height="([\d.]+)mm"/)
+      .slice(1)
+      .map(Number)
+    assert.ok(Math.abs(widthMm - originalSize[0] * 0.64) < 0.0001)
+    assert.ok(Math.abs(heightMm - originalSize[1] * 0.8) < 0.0001)
+  }
+  await inputValue('[aria-label="Piece scale"]', 150)
+  await click('.undo-project')
+  await click('.undo-project')
+  await until(
+    '!document.querySelector(".project-toolbar strong").textContent.includes("Unsaved changes")',
+  )
   for (const format of ['png', 'jpeg']) {
     inputFile = path.join(profile, 'scan.' + format)
     const image = await js(`(() => {
@@ -531,6 +653,8 @@ async function run() {
       context.moveTo(40, 40)
       context.lineTo(360, 120)
       context.stroke()
+      context.lineWidth = 3
+      context.strokeRect(60,160,170,90)
       return canvas.toDataURL('image/${format}').split(',')[1]
     })()`)
     await fs.writeFile(inputFile, Buffer.from(image, 'base64'))
@@ -592,6 +716,21 @@ async function run() {
       await js('document.querySelector(".pattern-readout span").textContent'),
       dimensions,
     )
+    await click('#tab-pieces')
+    await until(
+      '!document.querySelector(".import").disabled && !!document.querySelector(".piece-target")',
+    )
+    const scanWidth = await js(
+      'document.querySelector(".piece-row svg").viewBox.baseVal.width',
+    )
+    const expectedWidth =
+      (mmPerPixel * (173 * 320 + 93 * 80)) / Math.hypot(320, 80)
+    assert.ok(
+      Math.abs(scanWidth - expectedWidth) < 1.5,
+      format + ' scan dimension',
+    )
+    await click('.undo-project')
+    await click('#tab-pattern')
   }
   for (const orientation of [2, 6]) {
     const jpeg = Buffer.from(
@@ -685,8 +824,102 @@ async function run() {
       `EXIF ${orientation} second mark: ${result.second}`,
     )
   }
+  const scanDimensions = await js(
+    'document.querySelector(".pattern-readout span").textContent',
+  )
+  const badImage = path.join(profile, 'invalid.png')
+  await fs.writeFile(badImage, Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+  inputFile = badImage
+  await click('.import')
+  await until(
+    'document.querySelector(".preview .error")?.textContent.includes("decode")',
+  )
+  assert.equal(
+    await js('document.querySelector(".pattern-readout span").textContent'),
+    scanDimensions,
+  )
+
+  const oversized = path.join(profile, 'oversized.pdf')
+  await fs.writeFile(oversized, '%PDF-1.7')
+  await fs.truncate(oversized, 25 * 1024 * 1024 + 1)
+  inputFile = oversized
+  await click('.import')
+  await until(
+    'document.querySelector(".preview .error")?.textContent.includes("25 MB")',
+  )
+  assert.equal(
+    await js('document.querySelector(".pattern-readout span").textContent'),
+    scanDimensions,
+  )
+
+  const large = await PDFDocument.create()
+  large.addPage([915 * P, 1220 * P]).drawRectangle({
+    x: 25 * P,
+    y: 25 * P,
+    width: 865 * P,
+    height: 1170 * P,
+    borderWidth: P,
+    borderColor: rgb(0, 0, 0),
+  })
+  inputFile = path.join(profile, 'large-format.pdf')
+  await fs.writeFile(inputFile, await large.save())
+  await click('.import')
+  await until(
+    'document.querySelector(".source strong")?.textContent === "large-format.pdf"',
+  )
+  assert.equal(
+    await js('document.querySelector(".pattern-readout span").textContent'),
+    '915.0 mm × 1220.0 mm',
+  )
+  await click('#tab-size')
+  await inputValue('#scale', 50)
+  await click('.export')
+  await until(
+    'document.querySelector(".status").textContent.includes("Saved piece.pdf")',
+  )
+  const printed = await PDFDocument.load(await fs.readFile(output))
+  assert.equal(printed.getPageCount(), 10)
+  assert.ok(Math.abs(printed.getPage(1).getWidth() / P - 215.9) < 0.01)
+  assert.ok(Math.abs(printed.getPage(1).getHeight() / P - 279.4) < 0.01)
+  await js('void (window.confirm = () => true)')
+  inputFile = input
+  await click('#tab-pattern')
+  await click('.import')
+  await until('!!document.querySelector(".page-selector[open]")')
+  await click('.select-tail')
+  await click('.selector-apply')
+  await until('document.querySelectorAll(".source-page").length === 2')
+  await button('Align pages by marks')
+  await pick(112, 50)
+  await pick(125, 58)
+  await button('Move page 2')
+  await until('!!document.querySelector(".sheet-warning")')
+  await button('Join at overlap midpoint')
+  await until(
+    'document.querySelectorAll(".source-page image[mask]").length === 2',
+  )
+  await click('.preview-export')
+  await until(
+    'document.querySelectorAll(".pdf-page-list > button").length >= 2',
+  )
+  await js('document.querySelectorAll(".pdf-page-list > button")[1].click()')
+  await until(
+    '!!document.querySelector(".pdf-sheet:nth-child(2) canvas")?.width && !document.querySelector(".save-preview").disabled',
+  )
+  const seamPixels = await js(`(() => {
+    const canvas = document.querySelector('.pdf-sheet:nth-child(2) canvas')
+    const ctx = canvas.getContext('2d')
+    return [112, 115].map(x => [...ctx.getImageData(
+      Math.round((x + 10) * canvas.width / 215.9),
+      Math.round(104 * canvas.height / 279.4), 1, 1,
+    ).data].slice(0, 3))
+  })()`)
+  assert.deepEqual(seamPixels, [
+    [255, 0, 0],
+    [0, 0, 255],
+  ])
   console.log(
-    'Canvas tools passed, including cancellation, invalid inputs, save recovery, keyboard rotation, vector snapping/free Alt placement, overlap joins, and reopening calibrated PNG/JPEG scans with EXIF orientation.',
+    'Canvas tools passed, including piece dimensions, keyboard selection, joins, scan reopen, rejected imports, and large-format Letter export.',
   )
 }
 

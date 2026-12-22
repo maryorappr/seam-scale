@@ -89,11 +89,9 @@ async function run() {
   let cancelSave = false
   let saves = 0
   let closeResponse = 2
-  dialog.showOpenDialog = async (_window, options) => ({
+  dialog.showOpenDialog = async () => ({
     canceled: false,
-    filePaths: [
-      options.title.includes('project') ? selectedProject : selectedInput,
-    ],
+    filePaths: [selectedInput],
   })
   dialog.showSaveDialog = async (_window, options) => {
     saves++
@@ -185,11 +183,26 @@ async function run() {
   const pieces = () =>
     Menu.getApplicationMenu().getMenuItemById('pieces').click()
   pieces()
-  await until('!!document.querySelector(".add-piece")')
+  await until(
+    '!!document.querySelector(".add-piece") && !document.querySelector(".import").disabled',
+  )
+  const widths = await evaluate(
+    'Array.from(document.querySelectorAll(".piece-row svg"),el=>el.viewBox.baseVal.width)',
+  )
+  assert.equal(
+    widths.length,
+    2,
+    'Only the two visible size-layer outlines should be detected',
+  )
+  for (const width of widths)
+    assert.ok(
+      Math.abs(width - ((60 * 25.4) / 72) * 1.5) < 0.001,
+      'Expected the actual visible vector path at 150%',
+    )
   await click('.add-piece')
   await inputValue('piece-name', 'Eyes')
   await click('.apply-piece')
-  await click('.toggle-piece-editor')
+  await click('#tab-size')
   await click('.save-project-as')
   await until(
     'document.querySelector(".status").textContent.includes("Saved project saved.seamproject") && !document.querySelector(".save-project").disabled',
@@ -201,7 +214,7 @@ async function run() {
   assert.equal(manifest.settings.scale, '150')
   assert.equal(manifest.assembly.columns, 1)
   assert.equal(manifest.assembly.rows, 2)
-  assert.equal(manifest.pieces[0].name, 'Eyes')
+  assert.ok(manifest.pieces.some((piece) => piece.name === 'Eyes'))
   assert.equal(
     Object.values(manifest.layerVisibility).filter((value) => !value).length,
     1,
@@ -209,7 +222,8 @@ async function run() {
   await fs.rename(input, path.join(temp, 'moved-original.pdf'))
   await inputValue('scale', 175)
   await click('.toggle-project-library')
-  await click('.browse-projects')
+  selectedInput = selectedProject
+  await click('.new-project')
   await until(
     'document.querySelector("#scale").value === "150" && !document.querySelector(".save-project").disabled',
   )
@@ -222,13 +236,14 @@ async function run() {
     true,
   )
   pieces()
-  await until('!!document.querySelector(".piece-editor")')
+  await until(
+    '!!document.querySelector(".piece-editor") && !document.querySelector(".import").disabled',
+  )
   assert.ok(
     await evaluate(
       'document.querySelector(".piece-editor").textContent.includes("Eyes")',
     ),
   )
-  await click('.toggle-piece-editor')
   await click('#tab-pattern')
   const dialogsBeforeSave = saves
   await click('.save-project')
@@ -274,9 +289,10 @@ async function run() {
   selectedProject = path.join(temp, 'corrupt.seamproject')
   await fs.writeFile(selectedProject, Buffer.from('PK\x03\x04bad archive'))
   await click('.toggle-project-library')
-  await click('.browse-projects')
+  selectedInput = selectedProject
+  await click('.new-project')
   await until(
-    'document.querySelector(".error")?.textContent.length > 0 && !document.querySelector(".save-project").disabled',
+    'document.querySelector(".error")?.textContent.length > 0 && !document.querySelector(".new-project").disabled',
   )
   assert.equal(await evaluate('document.querySelector("#scale").value'), '160')
   await click('.show-workspace')

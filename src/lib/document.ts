@@ -70,6 +70,8 @@ export type PatternPiece = {
   // Explicit user-defined region in unscaled assembled-pattern millimeters.
   region: { x: number; y: number; width: number; height: number }
   outline?: CanvasPoint[]
+  detected?: boolean
+  removed?: boolean
   scalePercent?: number
   resizeInPattern?: boolean
   // Top-left of the transformed crop bounds in assembled-pattern millimeters.
@@ -79,7 +81,11 @@ export type PatternPiece = {
 }
 // Stored in projects for compatibility with existing sheet IDs and exclusions.
 // These are per-project output decisions, never defaults for the next PDF.
-export const DEFAULT_OUTPUT = { retileAt100: false, keepSheets: false }
+export const DEFAULT_OUTPUT = {
+  printLayout: 'standard' as 'standard' | 'whole' | 'pages',
+  retileAt100: false,
+  keepSheets: false,
+}
 export type WorkspaceDocument = DocumentSettings &
   typeof DEFAULT_OUTPUT & {
     patterns: Pattern[]
