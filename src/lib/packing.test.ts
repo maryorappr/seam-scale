@@ -49,6 +49,36 @@ it.each([0, 0.5])(
   },
 )
 
+it('keeps both facing cut edges on their own pieces inside a single millimetre', () => {
+  const pixels = new Uint8ClampedArray(600 * 600 * 4).fill(255)
+  const lines = [
+    [60, 301],
+    [304, 540],
+  ].flatMap(([left, right]) => {
+    for (let y = 60; y < 300; y++) {
+      pixels[(y * 600 + left) * 4] = 0
+      pixels[(y * 600 + right - 1) * 4] = 0
+    }
+    return edges([
+      { x: left / 6, y: 10 },
+      { x: right / 6, y: 10 },
+      { x: right / 6, y: 50 },
+      { x: left / 6, y: 50 },
+    ])
+  })
+  const known = detectLines(lines, 100, 100).map((outline) => ({
+    ...outlineBounds(outline),
+    outline,
+  }))
+  expect(known).toHaveLength(2)
+  const [a, b] = artworkBoxes(pixels, 600, 600, 6, known).sort(
+    (a, b) => a.x - b.x,
+  )
+  expect(a.x + a.width).toBeCloseTo(301 / 6, 8)
+  expect(b.x).toBeCloseTo(304 / 6, 8)
+  expect([a.mask, b.mask]).toEqual([undefined, undefined])
+})
+
 it('keeps an offset piece whole after scaling and quarter-turns it if needed', async () => {
   const pattern = await demoPattern()
   const doc = {

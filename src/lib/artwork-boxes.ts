@@ -8,7 +8,7 @@ type Region = Box & { outline?: CanvasPoint[] }
 function labelRegion(
   b: Region,
   id: number,
-  cells: Int32Array,
+  cells: Int16Array,
   cols: number,
   rows: number,
   unit: number,
@@ -47,12 +47,26 @@ export function artworkBoxes(
   ppm: number,
   known: Region[],
 ) {
-  const step = Math.max(1, Math.round(ppm))
+  // Never put facing edges of known pieces in one coarse detection cell.
+  // The source render is bounded to 16 megapixels by findArtwork.
+  const coarse = Math.max(1, Math.round(ppm))
+  const near = coarse / ppm
+  const crowded = known.some((a, i) =>
+    known.some(
+      (b, j) =>
+        j < i &&
+        a.x < b.x + b.width + near &&
+        b.x < a.x + a.width + near &&
+        a.y < b.y + b.height + near &&
+        b.y < a.y + a.height + near,
+    ),
+  )
+  const step = crowded ? 1 : coarse
   // A white border gives exterior flood fill a starting point even when ink
   // reaches a page edge.
   const cols = Math.ceil(width / step) + 2
   const rows = Math.ceil(height / step) + 2
-  const cells = new Int32Array(rows * cols)
+  const cells = new Int16Array(rows * cols)
   const visible = (i: number) =>
     pixels[i + 3] && Math.min(pixels[i], pixels[i + 1], pixels[i + 2]) < 254
   for (let y = 0; y < height; y++) {
@@ -66,15 +80,17 @@ export function artworkBoxes(
   })
   // Four-connected background leaves the inside of even a diagonal
   // outline attached to its enclosing piece.
-  const stack = [0]
+  // Each cell is queued at most once per pass. Reuse the same storage.
+  const stack = new Uint32Array(cells.length)
+  let size = 1
   cells[0] = -2
   const adjacent = [-1, 1, -cols, cols]
-  while (stack.length) {
-    const i = stack.pop()!
+  while (size) {
+    const i = stack[--size]
     for (const offset of adjacent)
       if (cells[i + offset] === 0) {
         cells[i + offset] = -2
-        stack.push(i + offset)
+        stack[size++] = i + offset
       }
   }
   const neighbors = [...adjacent, -cols - 1, -cols + 1, cols - 1, cols + 1]
@@ -83,18 +99,18 @@ export function artworkBoxes(
   if (known.length) {
     for (let i = 0; i < cells.length; i++) {
       if (cells[i] > 0 && neighbors.some((delta) => cells[i + delta] === -1))
-        stack.push(i)
+        stack[size++] = i
     }
-    for (let i = 0; i < stack.length; i++) {
+    for (let i = 0; i < size; i++) {
       const index = stack[i]
       for (const delta of neighbors) {
         const next = index + delta
         if (cells[next] !== -1) continue
         cells[next] = cells[index]
-        stack.push(next)
+        stack[size++] = next
       }
     }
-    stack.length = 0
+    size = 0
     for (let index = 0; index < cells.length; index++) {
       const id = cells[index]
       if (id <= 0) continue
@@ -129,13 +145,13 @@ export function artworkBoxes(
     if (cells[start] !== -1) continue
     const id = boxes.length + 1
     cells[start] = id
-    stack.push(start)
+    stack[size++] = start
     let left = width,
       top = height,
       right = 0,
       bottom = 0
-    while (stack.length) {
-      const index = stack.pop()!
+    while (size) {
+      const index = stack[--size]
       const x = ((index % cols) - 1) * step,
         y = (Math.floor(index / cols) - 1) * step
       if (x <= left || y <= top || x + step >= right || y + step >= bottom)
@@ -151,7 +167,7 @@ export function artworkBoxes(
         const next = index + offset
         if (cells[next] === 0 || cells[next] === -1) {
           cells[next] = id
-          stack.push(next)
+          stack[size++] = next
         }
       }
     }
