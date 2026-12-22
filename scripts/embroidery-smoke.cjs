@@ -189,6 +189,16 @@ async function run() {
     )) !== 'travel.pes'
   )
     await new Promise((resolve) => setTimeout(resolve, 50))
+  // This jump is encodable in PES, but the entered field cannot contain it.
+  assert.equal(
+    await js("!!document.querySelector('.embroidery [role=alert]')"),
+    false,
+  )
+  assert.equal(await js("document.querySelector('.save-pes').disabled"), true)
+  assert.match(await hoopStatus(), /travel exceeds/i)
+  await js("document.querySelector('.fit-embroidery-hoop').click()")
+  assert.match(await hoopStatus(), /fit when centered/)
+  assert.equal(await js("document.querySelector('.save-pes').disabled"), false)
   await setField('.embroidery input[type=number]', 150)
   assert.match(
     await js("document.querySelector('.embroidery [role=alert]').innerText"),
@@ -196,7 +206,7 @@ async function run() {
   )
   assert.equal(await js("document.querySelector('.save-pes').disabled"), true)
   assert.equal(await js("!!document.querySelector('.embroidery canvas')"), true)
-  assert.match(await hoopStatus(), /fit when centered/)
+  assert.match(await hoopStatus(), /travel exceeds/i)
   await js(`{
     const input=document.querySelector('.embroidery input[type=file]')
     const design=new Uint8Array(550+9+456)

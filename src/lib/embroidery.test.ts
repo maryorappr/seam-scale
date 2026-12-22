@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   centeredHoopFit,
+  commandField,
   fitScaleToHoop,
   hoopScaleLimits,
   resizeRunningStitches,
@@ -26,6 +27,25 @@ it('measures stitched spans independently of the origin and travel-only moves', 
   expect(centeredHoopFit(stitchBounds!, 10, 5.9)).toBe(false)
   expect(centeredHoopFit(stitchBounds!, 10, 0)).toBeNull()
   expect(centeredHoopFit(stitchBounds!, Infinity, 6)).toBeNull()
+})
+
+it('checks all machine commands against the field centered on stitched artwork', () => {
+  const moves: Move[] = [stitch(180), { kind: 'jump', x: 900, y: 850 }]
+  const stats = inspectMoves(moves)
+  expect(centeredHoopFit(stats.stitchBounds!, 20, 10)).toBe(true)
+  const field = commandField(stats)!
+  expect(centeredHoopFit(field, 20, 10)).toBe(false)
+  // Even a field spanning all commands is too small if the stitches remain centered.
+  expect(centeredHoopFit(field, 90, 85)).toBe(false)
+  expect(centeredHoopFit(field, 162, 170)).toBe(true)
+  const rotated = commandField(inspectMoves(rotateStitches(moves, 90)))!
+  expect(centeredHoopFit(rotated, 162, 170)).toBe(false)
+  expect(centeredHoopFit(rotated, 170, 162)).toBe(true)
+  const offset = commandField(
+    inspectMoves([{ kind: 'jump', x: -400, y: -200 }, stitch(-300, -200)]),
+  )!
+  expect(centeredHoopFit(offset, 10, 10)).toBe(false)
+  expect(centeredHoopFit(offset, 70, 40)).toBe(true)
 })
 
 describe('hoop orientation and maximum scale', () => {

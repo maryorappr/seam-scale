@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   centeredHoopFit,
+  commandField,
   fitScaleToHoop,
   hoopScaleLimits,
   inspectMoves,
@@ -249,13 +250,16 @@ export function EmbroideryTool({
   const bounds = preview?.stats.stitchBounds
   const width = Number(hoopWidth)
   const height = Number(hoopHeight)
-  const limits = original?.stitchBounds
-    ? hoopScaleLimits(original.stitchBounds, width, height)
+  const originalField = original && commandField(original)
+  const limits = originalField
+    ? hoopScaleLimits(originalField, width, height)
     : null
   const hoop = useMemo(() => {
-    const fits = bounds ? centeredHoopFit(bounds, width, height) : null
-    return fits === null ? null : { width, height, fits }
-  }, [bounds, width, height])
+    const field = preview && commandField(preview.stats)
+    const fits = field ? centeredHoopFit(field, width, height) : null
+    const stitchesFit = bounds && centeredHoopFit(bounds, width, height)
+    return fits === null ? null : { width, height, fits, stitchesFit }
+  }, [bounds, preview, width, height])
 
   function applyHoopFit() {
     if (!source || !limits || loading) return
@@ -266,15 +270,17 @@ export function EmbroideryTool({
         rotation === 90 ? height : width,
         rotation === 90 ? width : height,
         (scale) =>
-          inspectMoves(
-            regenerate(
-              source.design.moves,
-              sections,
-              scale,
-              settings[-1],
-              settings,
-            ).moves,
-          ).stitchBounds,
+          commandField(
+            inspectMoves(
+              regenerate(
+                source.design.moves,
+                sections,
+                scale,
+                settings[-1],
+                settings,
+              ).moves,
+            ),
+          ),
       )
       setLinked(false)
       setPercent(String(fitted))
@@ -546,7 +552,7 @@ export function EmbroideryTool({
                 {limits && (
                   <>
                     <p className="hoop-limits">
-                      <strong>Geometric maximum scale</strong>
+                      <strong>Maximum scale including travel</strong>
                       <span>
                         Original (0°) · {displayScale(limits[0])}
                         {limits[0] > limits[90] && ' · More room'}
@@ -576,8 +582,10 @@ export function EmbroideryTool({
                 <div role="status">
                   {hoop
                     ? hoop.fits
-                      ? 'Stitches fit when centered in this field.'
-                      : 'Stitches exceed this field when centered.'
+                      ? 'Stitches and travel fit when centered in this field.'
+                      : hoop.stitchesFit
+                        ? 'Stitches fit, but machine travel exceeds this field. Reduce the scale or use a larger field.'
+                        : 'Stitches exceed this field when centered.'
                     : invalidField
                       ? 'Enter a positive usable width and height or clear both fields.'
                       : limits
