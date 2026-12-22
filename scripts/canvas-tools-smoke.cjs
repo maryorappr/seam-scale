@@ -87,7 +87,7 @@ async function run() {
   await until(
     '!!document.querySelector(".pattern-canvas") && !document.querySelector(".import").disabled',
   )
-  await js('window.confirm = () => true')
+  await js('void (window.confirm = () => true)')
   cancelOpen = true
   await click('.import')
   await until(
@@ -156,9 +156,20 @@ async function run() {
   })()`)
   await button('Pan')
   await click('.fit-canvas')
-  const pick = (x, y, s = 1, altKey = false) =>
+  const pick = (x, y, altKey = false) =>
     js(
-      `(()=>{const canvas=document.querySelector('.pattern-canvas');const p=new DOMPoint(10+${x * s},10+${y * s}).matrixTransform(canvas.getScreenCTM());document.querySelector('.point-picker rect').dispatchEvent(new MouseEvent('click',{clientX:p.x,clientY:p.y,bubbles:true,altKey:${altKey}}))})()`,
+      `(() => {
+        const canvas = document.querySelector('.pattern-canvas')
+        const matrix = canvas.getScreenCTM()
+        const p = new DOMPoint(10 + ${x}, 10 + ${y}).matrixTransform(matrix)
+        const event = new MouseEvent('click', {
+          clientX: p.x, clientY: p.y, bubbles: true, altKey: ${altKey},
+        })
+        document.querySelector('.point-picker rect').dispatchEvent(event)
+        // Use the browser's actual event coordinates after CSS pixel rounding.
+        const picked = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse())
+        return [picked.x - 10, picked.y - 10]
+      })()`,
     )
   await button('Align pages by marks')
   await pick(112, 50)
@@ -224,21 +235,22 @@ async function run() {
   await until(
     'document.querySelector(".canvas-tool .hint")?.textContent.includes("Hold Alt")',
   )
-  await pick(89, 43)
+  await pick(89, 44)
   const snapped = await js(
     'document.querySelector(".point-picker polyline").getAttribute("points").split(",").map(Number)',
   )
   assert.ok(Math.abs(snapped[1] - 42.5) < 0.01)
   await button('Undo point')
-  await pick(89, 43, 1, true)
+  const expectedFree = await pick(89, 44, true)
   const free = await js(
     'document.querySelector(".point-picker polyline").getAttribute("points").split(",").map(Number)',
   )
   assert.ok(
-    Math.abs(free[1] - 43) < 0.01,
-    'Alt places a free point instead of snapping',
+    Math.hypot(free[0] - expectedFree[0], free[1] - expectedFree[1]) < 0.01,
+    `Alt places a free point instead of snapping (got ${free}, snapped ${snapped})`,
   )
   await button('Undo point')
+  assert.ok(free[1] > snapped[1] + 0.5)
   await pick(78, 20)
   await pick(162, 20)
   await pick(155, 70)
