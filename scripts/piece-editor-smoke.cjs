@@ -86,6 +86,11 @@ async function run() {
     thickness: 1,
   })
   art.drawText('Pocket', { x: 60 * P, y: 78 * P, size: 14 })
+  // One overlong caption, and two individually valid captions whose
+  // combined length with a space exceeds the project name limit.
+  art.drawText('A'.repeat(201), { x: 41 * P, y: 22 * P, size: 0.3 })
+  art.drawText('B'.repeat(100), { x: 30 * P, y: 88 * P, size: 3 })
+  art.drawText('C'.repeat(100), { x: 30 * P, y: 94 * P, size: 3 })
   const shared = await pdf.embedPage(art)
   for (const x of [0, 130])
     pdf.addPage([150 * P, 130 * P]).drawPage(shared, { x: -x * P })
@@ -230,6 +235,11 @@ async function run() {
     js(
       'Array.from(document.querySelectorAll(".piece-row polygon"),el=>el.getAttribute("points"))',
     )
+  const names = () =>
+    js(
+      'Array.from(document.querySelectorAll(".piece-info strong"), el=>el.textContent)',
+    )
+  assert.deepEqual(await names(), ['Piece 1', 'Piece 2'])
   const original = await shapes()
   const firstWidth = () =>
     js('document.querySelector(".piece-row svg").viewBox.baseVal.width')
@@ -382,6 +392,7 @@ async function run() {
   await button('Close outline')
   assert.equal(await count(), 3)
   const edited = await shapes()
+  const editedNames = await names()
   await click('.save-project')
   await until('!!document.querySelector("#library-project-name")')
   await inputValue('#library-project-name', 'Edited pieces')
@@ -397,6 +408,7 @@ async function run() {
   await until('document.querySelectorAll(".join-marker").length>=2')
   assert.equal(await count(), 3)
   assert.deepEqual(await shapes(), edited)
+  assert.deepEqual(await names(), editedNames)
   await click('#tab-pattern')
   await fs.writeFile(input, await framedGrid())
   await click('.import')

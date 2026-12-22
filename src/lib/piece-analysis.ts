@@ -482,8 +482,12 @@ export async function analyzePieces(
           captions.filter((c) => inside(c.point, outline)).map((c) => c.label),
         ),
       ]
-      if (names.length > 0 && names.length <= 2)
-        art.names!.set(outline, names.join(' '))
+      // Leave oversized labels unnamed so the workspace assigns a unique
+      // numbered name that the project reader can reopen.
+      if (names.length > 0 && names.length <= 2) {
+        const name = names.join(' ')
+        if (name.length <= 200) art.names!.set(outline, name)
+      }
     }
     art.outlines.push(...outlines)
     for (const line of marks) art.marks.push(line)
