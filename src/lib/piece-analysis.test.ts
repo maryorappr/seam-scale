@@ -216,3 +216,31 @@ it('clips crossing marks once and maintains registration when only pen paths are
   expect(combined.width).toBe(130)
   expect(combined.count).toBe(2)
 })
+
+it('keeps both outlines when separate pieces meet at a corner or share an open guide', () => {
+  for (const gap of [0, 10]) {
+    const corner = p(80 + gap, 50 + gap)
+    const second = [corner, p(120, corner.y), p(120, 85), p(corner.x, 85)]
+    const lines = [...edges(ring), ...edges(second)]
+    if (gap) lines.push([ring[2], corner])
+    expect(detectLines(lines, 150, 100).map(outlineBounds)).toEqual([
+      outlineBounds(ring),
+      outlineBounds(second),
+    ])
+  }
+})
+
+it('does not label a piece joined when it merely ends at the seam', () => {
+  for (const x of [0, 80]) {
+    expect(joinIndicators(ring, [[p(x, 0), p(x, 100)]])).toEqual([])
+  }
+  expect(
+    joinIndicators([p(20, 10), p(50, 30), p(20, 50)], [[p(50, 0), p(50, 100)]]),
+  ).toEqual([])
+  expect(
+    joinIndicators(
+      [p(20, 10), p(50, 30), p(80, 40), p(20, 50)],
+      [[p(50, 0), p(50, 100)]],
+    ),
+  ).toEqual([p(50, 30), p(50, 45)])
+})

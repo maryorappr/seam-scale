@@ -44,3 +44,16 @@ it('recognizes reversed vector paths with small rounding differences', () => {
     ),
   ).toBeCloseTo(10.02)
 })
+
+it('does not auto-join using one diagonal that matches as both a path and a crossing', () => {
+  const p = (x: number, y: number) => ({ x, y })
+  expect(
+    vectorOverlap(
+      [[p(90, 20), p(100, 25)]],
+      [[p(100, 20), p(110, 25)]],
+      'x',
+      100,
+      100,
+    ),
+  ).toBeUndefined()
+})

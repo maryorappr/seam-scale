@@ -460,6 +460,8 @@ async function run() {
     borderColor: rgb(0.78, 0.78, 0.78),
   })
   await click('#tab-pattern')
+  // Replacing the edited grid prompts for confirmation even in a hidden window.
+  await js('void (window.confirm = () => true)')
   await fs.writeFile(input, await dense.save())
   await click('.import')
   await until(

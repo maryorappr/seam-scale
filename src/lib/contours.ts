@@ -175,19 +175,34 @@ export function enclosedRings(
   const rings: Point[][] = []
   for (const start of nodes)
     for (const first of start.links) {
-      const points: Point[] = []
+      const points: Point[] = [start.p]
+      const positions = new Map([[start.p, 0]])
       let a = start,
-        b = first,
-        twiceArea = 0
+        b = first
       do {
         a.links.delete(b)
-        points.push(a.p)
-        twiceArea += a.p.x * b.p.y - a.p.y * b.p.x
+        // Two pieces touching at a vertex (or linked by a guide) share
+        // an exterior walk. Close each loop as we revisit its junction.
+        const previous = positions.get(b.p)
+        if (previous === undefined) {
+          positions.set(b.p, points.length)
+          points.push(b.p)
+        } else {
+          const cycle = points.slice(previous)
+          let twiceArea = 0
+          for (let i = 0; i < cycle.length; i++) {
+            const p = cycle[i],
+              q = cycle[(i + 1) % cycle.length]
+            twiceArea += p.x * q.y - p.y * q.x
+            if (i) positions.delete(p)
+          }
+          if (twiceArea > 0) rings.push(cycle)
+          points.length = previous + 1
+        }
         const next = turns.get(b)!.get(a)!
         a = b
         b = next
       } while (a !== start || b !== first)
-      if (twiceArea > 0) rings.push(points)
     }
   return rings
 }
