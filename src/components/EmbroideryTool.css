@@ -126,3 +126,17 @@
     position: static;
   }
 }
+.embroidery .pes-piece,
+.embroidery .pes-pass-list label {
+  display: flex;
+  align-items: center;
+  margin: 8px 0;
+}
+.embroidery .pes-pass-list {
+  max-height: 160px;
+  overflow: auto;
+}
+.embroidery .pes-passes summary {
+  cursor: pointer;
+  font-weight: 600;
+}

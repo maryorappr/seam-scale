@@ -13,6 +13,10 @@ import { detectSections } from '../lib/stitch-sections'
 import { regenerate, type Overrides } from '../lib/regenerate'
 import { StitchControls } from './StitchControls'
 import { readPes, writePes, maxPesBytes, type PesDesign } from '../lib/pes'
+import {
+  embroideryPasses,
+  selectEmbroideryPasses,
+} from '../lib/embroidery-passes'
 import './EmbroideryTool.css'
 
 function dimensions(stats: Bounds) {
@@ -35,11 +39,13 @@ function Preview({
   bounds,
   hoop,
   range,
+  highlights,
 }: {
   moves: readonly Move[]
   bounds: Bounds
   hoop: { width: number; height: number; fits: boolean } | null
   range?: { from: number; top: number; to: number }
+  highlights?: { from: number; to: number }[]
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
@@ -82,39 +88,85 @@ function Preview({
     ctx.stroke()
     for (const { kind, x, y } of moves)
       if (kind === 'stitch') ctx.fillRect(x * scale - 2, y * scale - 2, 4, 4)
-    if (range) {
-      ctx.lineWidth = 4
-      for (const [from, to, color] of [
-        [range.from, range.top, '#316ce4'],
-        [range.top, range.to, '#d04a17'],
-      ] as const) {
-        const start = moves[from - 1] ?? { x: 0, y: 0 }
-        ctx.beginPath()
-        ctx.moveTo(start.x * scale, start.y * scale)
-        for (let i = from; i < to; i++)
-          ctx.lineTo(moves[i].x * scale, moves[i].y * scale)
-        ctx.strokeStyle = color
-        ctx.stroke()
-      }
+    const highlight = (from: number, to: number, color: string) => {
+      const start = moves[from - 1] ?? { x: 0, y: 0 }
+      ctx.lineWidth = 5
+      ctx.beginPath()
+      ctx.moveTo(start.x * scale, start.y * scale)
+      for (let i = from; i < to; i++)
+        ctx.lineTo(moves[i].x * scale, moves[i].y * scale)
+      ctx.strokeStyle = color
+      ctx.stroke()
     }
-  }, [moves, bounds, hoop, range])
+    if (range) {
+      highlight(range.from, range.top, '#316ce4')
+      highlight(range.top, range.to, '#d04a17')
+    }
+    if (highlights)
+      for (const { from, to } of highlights) highlight(from, to, '#d04a17')
+  }, [moves, bounds, hoop, range, highlights])
   return (
     <canvas
       ref={canvas}
       width={900}
       height={700}
-      aria-label="Embroidery stitch preview"
+      aria-label={
+        highlights
+          ? 'Selected passes in the original design'
+          : 'Embroidery stitch preview'
+      }
     />
   )
 }
 
-export function EmbroideryTool({ disabled }: { disabled: boolean }) {
+export function EmbroideryTool({
+  disabled,
+  piece,
+}: {
+  disabled: boolean
+  piece?: { name: string; percent: number }
+}) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const [source, setSource] = useState<{
+  const [fileSource, setSource] = useState<{
     name: string
     design: PesDesign
   } | null>(null)
+  const [passIds, setPassIds] = useState<number[]>([])
+  const passes = useMemo(
+    () => fileSource && embroideryPasses(fileSource.design.moves),
+    [fileSource],
+  )
+  const context = useMemo(() => {
+    if (!fileSource || !passes || !passIds.length) return null
+    return {
+      moves: fileSource.design.moves,
+      bounds: inspectMoves(fileSource.design.moves).stitchBounds!,
+      highlights: passes.filter((_, i) => passIds.includes(i)),
+    }
+  }, [fileSource, passes, passIds])
+  const selection = useMemo(
+    () =>
+      fileSource && passes && passIds.length
+        ? selectEmbroideryPasses(fileSource.design, passes, passIds)
+        : null,
+    [fileSource, passes, passIds],
+  )
+  const source = useMemo(
+    () =>
+      selection && fileSource
+        ? { name: fileSource.name, design: selection.design }
+        : fileSource,
+    [fileSource, selection],
+  )
   const [percent, setPercent] = useState('100')
+  const [linked, setLinked] = useState(false)
+  const scale = linked && piece ? piece.percent : Number(percent)
+  function choosePasses(ids: number[]) {
+    setPassIds(ids)
+    setSelected(-1)
+    setSettings({})
+    setFitError('')
+  }
   const [rotation, setRotation] = useState<EmbroideryRotation>(0)
   const [hoopWidth, setHoopWidth] = useState('')
   const [hoopHeight, setHoopHeight] = useState('')
@@ -136,6 +188,8 @@ export function EmbroideryTool({ disabled }: { disabled: boolean }) {
       const design = readPes(new Uint8Array(await file.arrayBuffer()))
       setSource({ name: file.name, design })
       setPercent('100')
+      setLinked(false)
+      setPassIds([])
       setRotation(0)
       setFitError('')
       setSettings({})
@@ -157,7 +211,7 @@ export function EmbroideryTool({ disabled }: { disabled: boolean }) {
         result: regenerate(
           source.design.moves,
           sections,
-          Number(percent),
+          scale,
           settings[-1],
           settings,
         ),
@@ -167,7 +221,7 @@ export function EmbroideryTool({ disabled }: { disabled: boolean }) {
         error: e instanceof Error ? e.message : 'Cannot resize this design.',
       }
     }
-  }, [source, percent, sections, settings])
+  }, [source, scale, sections, settings])
   const result = computation?.result
   const preview = useMemo(() => {
     if (!result?.moves) return null
@@ -179,7 +233,11 @@ export function EmbroideryTool({ disabled }: { disabled: boolean }) {
     try {
       return {
         bytes: writePes(source.design, preview.moves, {
-          refreshIcons: rotation === 90,
+          refreshIcons:
+            !!selection ||
+            rotation === 90 ||
+            scale !== 100 ||
+            Object.keys(settings).length > 0,
         }),
       }
     } catch (e) {
@@ -187,7 +245,7 @@ export function EmbroideryTool({ disabled }: { disabled: boolean }) {
         error: e instanceof Error ? e.message : 'Cannot write this PES design.',
       }
     }
-  }, [source, preview, rotation])
+  }, [source, preview, rotation, selection, scale, settings])
   const bounds = preview?.stats.stitchBounds
   const width = Number(hoopWidth)
   const height = Number(hoopHeight)
@@ -218,6 +276,7 @@ export function EmbroideryTool({ disabled }: { disabled: boolean }) {
             ).moves,
           ).stitchBounds,
       )
+      setLinked(false)
       setPercent(String(fitted))
       setFitError('')
     } catch (e) {
@@ -225,8 +284,11 @@ export function EmbroideryTool({ disabled }: { disabled: boolean }) {
     }
   }
 
+  const invalidField = (hoopWidth !== '' || hoopHeight !== '') && !limits
+  const saveBlocked = loading || hoop?.fits === false || invalidField
+
   function save() {
-    if (!output?.bytes || !source || loading) return
+    if (!output?.bytes || !source || saveBlocked) return
     const url = URL.createObjectURL(
       new Blob([output.bytes], { type: 'application/octet-stream' }),
     )
@@ -236,7 +298,8 @@ export function EmbroideryTool({ disabled }: { disabled: boolean }) {
     link.download =
       source.name.replace(/\.pes$/i, '') +
       '-' +
-      Number(percent) +
+      (selection ? 'part-' + (Math.min(...passIds) + 1) + '-' : '') +
+      scale +
       'pct' +
       angle +
       '.pes'
@@ -284,13 +347,118 @@ export function EmbroideryTool({ disabled }: { disabled: boolean }) {
                 <br />
                 {original.stitches.toLocaleString()} stitches
               </p>
+              {passes && passes.length > 1 && (
+                <details className="pes-passes">
+                  <summary>
+                    {selection
+                      ? passIds.length + ' selected passes'
+                      : 'Separate motifs'}
+                  </summary>
+                  <p>
+                    Travel separates passes. Overlapping passes are grouped.
+                    Check the preview for missing underlay or outlines. Changing
+                    passes resets stitch settings.
+                  </p>
+                  <label>
+                    Motif
+                    <select
+                      value={selection ? 'custom' : 'all'}
+                      onChange={(event) => {
+                        const id = event.target.value
+                        choosePasses(
+                          id === 'all'
+                            ? []
+                            : passes.flatMap((pass, index) =>
+                                pass.group === Number(id) ? [index] : [],
+                              ),
+                        )
+                      }}
+                    >
+                      <option value="all">Whole design</option>
+                      {selection && (
+                        <option value="custom" disabled>
+                          Selected passes
+                        </option>
+                      )}
+                      {[...new Set(passes.map((pass) => pass.group))].map(
+                        (group, i) => (
+                          <option key={group} value={group}>
+                            Motif {i + 1}
+                          </option>
+                        ),
+                      )}
+                    </select>
+                  </label>
+                  {context && (
+                    <>
+                      <Preview {...context} hoop={null} />
+                      <small>
+                        Orange shows selected passes in the original design.
+                      </small>
+                    </>
+                  )}
+                  <div className="pes-pass-list">
+                    {passes.map((pass, i) => (
+                      <label key={i}>
+                        <input
+                          type="checkbox"
+                          checked={!selection || passIds.includes(i)}
+                          disabled={passIds.length === 1 && passIds.includes(i)}
+                          onChange={(event) => {
+                            const next = event.target.checked
+                              ? [...passIds, i]
+                              : (selection
+                                  ? passIds
+                                  : passes.map((_, index) => index)
+                                ).filter((id) => id !== i)
+                            choosePasses(
+                              next.length === passes.length ? [] : next,
+                            )
+                          }}
+                        />
+                        {i + 1} · Color pass {pass.color + 1} ·{' '}
+                        {dimensions(pass.bounds)}
+                      </label>
+                    ))}
+                  </div>
+                  {selection && (
+                    <p>
+                      Original center from file origin (right, down) ·{' '}
+                      {selection.centerX / 10}, {selection.centerY / 10} mm.
+                      Export recenters the selection and trims between passes.
+                    </p>
+                  )}
+                </details>
+              )}
+              {fileSource && !passes && (
+                <p>
+                  More than 512 passes. Only whole-design export is available.
+                </p>
+              )}
+              {piece && (
+                <label className="pes-piece">
+                  <input
+                    type="checkbox"
+                    checked={linked}
+                    onChange={(event) => {
+                      if (!event.target.checked)
+                        setPercent(String(piece.percent))
+                      setLinked(event.target.checked)
+                      setFitError('')
+                    }}
+                  />
+                  Follow selected piece scale · {piece.name} (
+                  {displayScale(piece.percent)})
+                </label>
+              )}
               <label>
                 Scale (%)
                 <input
                   type="number"
                   min="0"
                   step="any"
-                  value={percent}
+                  value={linked && piece ? piece.percent : percent}
+                  disabled={linked && !!piece}
                   onChange={(event) => {
                     setPercent(event.target.value)
                     setFitError('')
@@ -398,7 +566,9 @@ export function EmbroideryTool({ disabled }: { disabled: boolean }) {
                         limits[rotation] <= 0
                       }
                     >
-                      Fit to hoop
+                      {linked && piece
+                        ? 'Unlink and fit to hoop'
+                        : 'Fit to hoop'}
                     </button>
                   </>
                 )}
@@ -408,14 +578,16 @@ export function EmbroideryTool({ disabled }: { disabled: boolean }) {
                     ? hoop.fits
                       ? 'Stitches fit when centered in this field.'
                       : 'Stitches exceed this field when centered.'
-                    : limits
-                      ? 'Fit is available when the stitch preview is ready.'
-                      : 'Enter the machine’s usable width and height to preview fit.'}
+                    : invalidField
+                      ? 'Enter a positive usable width and height or clear both fields.'
+                      : limits
+                        ? 'Fit is available when the stitch preview is ready.'
+                        : 'Enter the machine’s usable width and height to preview fit.'}
                 </div>
               </fieldset>
               <button
                 className="save-pes"
-                disabled={!output?.bytes || loading}
+                disabled={!output?.bytes || saveBlocked}
                 onClick={save}
               >
                 Save PES copy
