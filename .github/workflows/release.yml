@@ -4,6 +4,12 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the verified desktop builds to GitHub Releases
+        type: boolean
+        required: true
+        default: false
 
 permissions:
   contents: read
@@ -22,10 +28,27 @@ jobs:
       APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
 
+  authorize-publish:
+    name: Authorize production publishing
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish == true
+    runs-on: ubuntu-latest
+    permissions: {}
+    outputs:
+      allowed: ${{ steps.ref.outputs.allowed }}
+    steps:
+      - name: Verify the exact main ref
+        id: ref
+        shell: bash
+        run: |
+          # GitHub Actions expression string comparisons ignore case.
+          if [[ "$GITHUB_REF" == 'refs/heads/main' ]]; then
+            printf 'allowed=true\n' >> "$GITHUB_OUTPUT"
+          fi
+
   publish:
     name: Release a new package version
-    needs: checks
-    if: github.ref == 'refs/heads/main'
+    needs: [checks, authorize-publish]
+    if: needs.authorize-publish.outputs.allowed == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write

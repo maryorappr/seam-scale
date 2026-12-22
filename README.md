@@ -24,3 +24,7 @@ Open a PNG or JPEG. Choose **Calibrate scan**, pick two points whose real-world 
 ## Save your work
 
 Choose **Save project** to keep your source, arrangement, and settings editable. Reopen it from **Projects**. Use **Save as…** to keep a portable copy, and **Open project file…** to open one.
+
+## Development
+
+See the [native Codex workflow](docs/CODEX-WORKFLOW.md) and [development handoff](docs/DEVELOPMENT-STATUS.md).

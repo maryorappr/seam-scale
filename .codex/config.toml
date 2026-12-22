@@ -1,0 +1,11 @@
+# Custom roles inherit the primary chat's subscription model and sandbox.
+sandbox_mode = "workspace-write"
+approval_policy = "on-request"
+
+[agents]
+max_threads = 4
+max_depth = 1
+
+[features]
+goals = true
+multi_agent_v2 = true
