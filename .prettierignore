@@ -3,3 +3,7 @@ dist
 release
 package-lock.json
 public
+
+# Historical acceptance records preserved as authored
+docs/PHASE-1-ACCEPTANCE-CHECKLIST.md
+docs/PHASE-2-COMPLETION-BRIEF.md

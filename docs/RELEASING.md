@@ -1,28 +1,24 @@
-# Checks and automatic releases
+# Checks and owner-approved releases
 
 ## Normal procedure
 
-1. Develop on a branch and open a pull request.
-2. For a release-worthy change, bump package.json and package-lock.json using `npm version <version> --no-git-tag-version`.
+1. Develop on a branch and open a draft pull request. Record the independent QA verdict and the full reviewed commit in the PR.
+2. For a release-worthy change, bump `package.json` and `package-lock.json` using `npm version <version> --no-git-tag-version`.
 3. The pull request runs formatting, lint, unit tests, native tests, and portable packaging on Windows. Apple silicon and Intel runners exercise the desktop smoke test, build disk images, and check the packaged apps' architectures and signatures.
-4. Merge to main. Main runs the same checks again for the exact merged commit.
-5. If that package version has no existing release, the workflow creates `v<version>` at the tested commit and publishes the Windows executable and both macOS disk images with `SHA256SUMS.txt` and release notes.
-6. If the version already has a release, checks still run but publication is skipped. Failures prevent publishing. Beta/RC versions are marked as prereleases.
-
-This gives automatic releases after merges without generating a new release for every documentation-only commit. Direct pushes to main use the same checks/version gate. Do not create or move a conflicting version tag: an existing tag pointing at a different commit is rejected. Existing releases/assets are not overwritten.
+4. After owner-approved merge, an enabled main workflow runs checks and packages the exact main commit. Record Windows native and physical printer acceptance in the [Phase 1 checklist](PHASE-1-ACCEPTANCE-CHECKLIST.md) before release.
+5. After the owner approves publication, select **Actions → Main checks and release → Run workflow**, branch **main**, and enable **Publish the verified desktop builds to GitHub Releases**. Confirm the intended version and SHA. If the workflow is disabled, the owner can enable it after the gated workflow is on main.
+6. The manual run must pass its checks before publishing `v<version>` with the Windows executable, both macOS disk images, and `SHA256SUMS.txt`. An existing release is skipped. Beta and RC versions become prereleases. Keep conflicting tags intact and resolve the version issue before publication.
 
 ## Workflows
 
-- `checks.yml`: pull-request/manual checks and reusable Windows and macOS builds.
-- `release.yml`: main push/manual orchestration; publishing job depends on successful checks.
+- `checks.yml` runs PR/manual checks and reusable Windows and macOS builds.
+- `release.yml` checks main pushes and manual runs. Its publishing job requires an explicit publish input on an exact main dispatch and successful checks.
 
-Actions are pinned to verified official commit hashes. Test/build jobs have read-only repository permissions. Only the publish job has contents write permission. Pull-request jobs do not receive release credentials. Artifacts are named for the exact commit; checksums are verified before upload to a release. Electron-builder publishing is disabled so only the release job publishes.
-
-GitHub publishing uses the scoped `GITHUB_TOKEN`. Repository/organization Actions policy must allow the configured jobs. If an account plan, policy, or disabled workflow blocks execution, resolve that explicitly rather than weakening tests or publishing manually around a failed check.
+Actions are pinned to official commit hashes. Build jobs have read-only repository permissions. The publish job alone has contents write permission. Artifacts are named for the workflow SHA. The publish job uses the scoped `GITHUB_TOKEN` and verifies checksums before upload. Electron-builder runs with publishing disabled. If a repository policy or disabled workflow blocks execution, record the blocker and resolve it before publication.
 
 ## macOS signing and notarization
 
-Without Apple credentials, the workflow publishes ad hoc signed macOS builds. Users may need [Apple's Open Anyway steps](https://support.apple.com/en-us/102445) on their first launch. To enable Developer ID signing and notarization on `main`, add these Actions secrets for an Apple Developer account.
+Without Apple credentials, the workflow builds ad hoc signed macOS disk images. Users may need [Apple's Open Anyway steps](https://support.apple.com/en-us/102445) on their first launch. To enable Developer ID signing and notarization on `main`, add these Actions secrets for an Apple Developer account.
 
 | Secret                        | Value                                                                                     |
 | ----------------------------- | ----------------------------------------------------------------------------------------- |
